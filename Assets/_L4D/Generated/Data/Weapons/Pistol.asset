@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: Pistol
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uAD8C\uCD1D"
+  slot: 1
+  modelPrefab: {fileID: 5914147410060493109, guid: c4f47e48e1538334ca9d42ef11e5c2a6, type: 3}
+  holdOffset: {x: -0.14, y: -0.1, z: 0.42}
+  damage: 36
+  pellets: 1
+  range: 80
+  falloffStart: 25
+  minDamageScale: 0.6
+  penetration: 0
+  stagger: 0
+  fireMode: 0
+  roundsPerMinute: 400
+  magazineSize: 15
+  maxReserve: 0
+  infiniteReserve: 1
+  reloadTime: 1.6
+  shellReload: 0
+  shellReloadTime: 0.45
+  drawTime: 0.3
+  hipSpread: 1.8
+  aimSpread: 0.7
+  bloomPerShot: 0.6
+  maxBloom: 3
+  bloomRecovery: 7
+  aimSmoothTime: 0.06
+  maxAimSpeed: 1400
+  sway: 0.4
+  moveBobScale: 0.7
+  recoilPitch: 2.4
+  recoilYaw: 0.8
+  cameraKick: 0.35
+  sounds:
+    fire:
+      id: Pistol_Fire
+      clips:
+      - {fileID: 8300000, guid: f95a02b5d81389d46a94d55ddb718322, type: 3}
+      - {fileID: 8300000, guid: d0044659c7db54a46a7562049f18881d, type: 3}
+      - {fileID: 8300000, guid: b044a9426469ecb46ab6559173af4b2f, type: 3}
+      volume: 0.75
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 5
+      maxDistance: 100
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 20
+    dryFire:
+      id: DryFire
+      clips:
+      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
+      volume: 0.6
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 100
+    draw:
+      id: Draw_Light
+      clips:
+      - {fileID: 8300000, guid: 783d79e649ad6b14a875cf6481860c68, type: 3}
+      volume: 0.5
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 120
+    reloadStart:
+      id: Pistol_MagOut
+      clips:
+      - {fileID: 8300000, guid: eb3be2bc10b3cfd4ca62e0a74cb7fa01, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadMid:
+      id: Pistol_MagIn
+      clips:
+      - {fileID: 8300000, guid: 81e5d83e01c52a1468b3dde579a0d73a, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadEnd:
+      id: Pistol_Rack
+      clips:
+      - {fileID: 8300000, guid: 0ed99f054175b484c8c5d095a56aad93, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    shellInsert:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycle:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycleDelay: 0.3

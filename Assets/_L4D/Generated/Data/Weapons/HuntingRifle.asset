@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: HuntingRifle
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uD5CC\uD305 \uB77C\uC774\uD50C"
+  slot: 0
+  modelPrefab: {fileID: 4052094928194511485, guid: 161a08c8e63400f4593eae1e37206744, type: 3}
+  holdOffset: {x: -0.02, y: -0.07, z: 0.02}
+  damage: 90
+  pellets: 1
+  range: 250
+  falloffStart: 150
+  minDamageScale: 0.85
+  penetration: 5
+  stagger: 0.5
+  fireMode: 0
+  roundsPerMinute: 240
+  magazineSize: 15
+  maxReserve: 150
+  infiniteReserve: 0
+  reloadTime: 3
+  shellReload: 0
+  shellReloadTime: 0.45
+  drawTime: 0.6
+  hipSpread: 3.5
+  aimSpread: 0.05
+  bloomPerShot: 1
+  maxBloom: 4
+  bloomRecovery: 5
+  aimSmoothTime: 0.22
+  maxAimSpeed: 500
+  sway: 0.8
+  moveBobScale: 1.4
+  recoilPitch: 5
+  recoilYaw: 1
+  cameraKick: 0.8
+  sounds:
+    fire:
+      id: Hunting_Fire
+      clips:
+      - {fileID: 8300000, guid: 28290070d5e8bcf428060df76cf87597, type: 3}
+      - {fileID: 8300000, guid: e66474ede31ddd54e97200c3a861353f, type: 3}
+      - {fileID: 8300000, guid: c207939b136a5384abf8f9c73d91a009, type: 3}
+      volume: 0.85
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 7
+      maxDistance: 160
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 15
+    dryFire:
+      id: DryFire
+      clips:
+      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
+      volume: 0.6
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 100
+    draw:
+      id: Draw_Heavy
+      clips:
+      - {fileID: 8300000, guid: 14ef55912bca4bf4aa159e0f29663136, type: 3}
+      volume: 0.55
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 120
+    reloadStart:
+      id: Hunting_MagOut
+      clips:
+      - {fileID: 8300000, guid: b1f3e79f0aebab240b9f1b704dc3e4d3, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadMid:
+      id: Hunting_MagIn
+      clips:
+      - {fileID: 8300000, guid: 35861beafb0fdcd41991d535d2331acf, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadEnd:
+      id: Hunting_Rack
+      clips:
+      - {fileID: 8300000, guid: 13a92d9dbe76d9c4fa5fbd99ddcaeb35, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    shellInsert:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycle:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycleDelay: 0.3

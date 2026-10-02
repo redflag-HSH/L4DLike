@@ -1,0 +1,153 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: PumpShotgun
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uD38C\uD504 \uC0F7\uAC74"
+  slot: 0
+  modelPrefab: {fileID: 4811184215470301442, guid: 32e9dc2b70b34df4eabc37d249f3f382, type: 3}
+  holdOffset: {x: -0.02, y: -0.08, z: 0.06}
+  damage: 22
+  pellets: 10
+  range: 40
+  falloffStart: 8
+  minDamageScale: 0.25
+  penetration: 0
+  stagger: 1
+  fireMode: 0
+  roundsPerMinute: 70
+  magazineSize: 8
+  maxReserve: 56
+  infiniteReserve: 0
+  reloadTime: 0.45
+  shellReload: 1
+  shellReloadTime: 0.45
+  drawTime: 0.5
+  hipSpread: 5.5
+  aimSpread: 4.5
+  bloomPerShot: 0
+  maxBloom: 0
+  bloomRecovery: 10
+  aimSmoothTime: 0.16
+  maxAimSpeed: 650
+  sway: 0.7
+  moveBobScale: 1.15
+  recoilPitch: 7
+  recoilYaw: 2
+  cameraKick: 1.2
+  sounds:
+    fire:
+      id: Shotgun_Fire
+      clips:
+      - {fileID: 8300000, guid: ab2834ff6cc51a74bba79d00ed533439, type: 3}
+      - {fileID: 8300000, guid: dca60165041d440429caf10b421ac3d0, type: 3}
+      - {fileID: 8300000, guid: ba553e085dc6a5f4186706488cb56fdd, type: 3}
+      volume: 0.85
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 6
+      maxDistance: 120
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 20
+    dryFire:
+      id: DryFire
+      clips:
+      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
+      volume: 0.6
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 100
+    draw:
+      id: Draw_Heavy
+      clips:
+      - {fileID: 8300000, guid: 14ef55912bca4bf4aa159e0f29663136, type: 3}
+      volume: 0.55
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 120
+    reloadStart:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    reloadMid:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    reloadEnd:
+      id: Shotgun_Pump
+      clips:
+      - {fileID: 8300000, guid: 11154fa7177768540ad6dd1fcc2a8adc, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    shellInsert:
+      id: Shotgun_Shell
+      clips:
+      - {fileID: 8300000, guid: 65a9ff7d8fbf88a4b8cf736d3e0962c2, type: 3}
+      - {fileID: 8300000, guid: 124d6a1f609fa3443920024f57b15901, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    cycle:
+      id: Shotgun_Pump
+      clips:
+      - {fileID: 8300000, guid: 11154fa7177768540ad6dd1fcc2a8adc, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    cycleDelay: 0.32

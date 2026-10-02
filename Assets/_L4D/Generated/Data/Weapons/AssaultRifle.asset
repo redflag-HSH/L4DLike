@@ -1,0 +1,153 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: AssaultRifle
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uB3CC\uACA9\uC18C\uCD1D"
+  slot: 0
+  modelPrefab: {fileID: 670850141808054289, guid: 7fb47dd94b459024fa5f14eafd6ec33f, type: 3}
+  holdOffset: {x: -0.02, y: -0.07, z: 0.05}
+  damage: 33
+  pellets: 1
+  range: 150
+  falloffStart: 60
+  minDamageScale: 0.7
+  penetration: 2
+  stagger: 0
+  fireMode: 1
+  roundsPerMinute: 700
+  magazineSize: 50
+  maxReserve: 360
+  infiniteReserve: 0
+  reloadTime: 2.3
+  shellReload: 0
+  shellReloadTime: 0.45
+  drawTime: 0.5
+  hipSpread: 2.4
+  aimSpread: 0.5
+  bloomPerShot: 0.3
+  maxBloom: 3.5
+  bloomRecovery: 6
+  aimSmoothTime: 0.14
+  maxAimSpeed: 750
+  sway: 0.65
+  moveBobScale: 1.1
+  recoilPitch: 1.3
+  recoilYaw: 0.55
+  cameraKick: 0.25
+  sounds:
+    fire:
+      id: Rifle_Fire
+      clips:
+      - {fileID: 8300000, guid: 54a8627b895c5d443af3b6d5923ccb81, type: 3}
+      - {fileID: 8300000, guid: 53cf1e4e41d0feb47ae4e852ce908473, type: 3}
+      - {fileID: 8300000, guid: 8da82babfc81aa546b08a045be95add4, type: 3}
+      - {fileID: 8300000, guid: fc35c7eb8e88d3c4b8439efe7a6bc50a, type: 3}
+      volume: 0.75
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 6
+      maxDistance: 130
+      spatialBlend: 1
+      maxVoices: 8
+      stealOldest: 1
+      cooldown: 0
+      priority: 20
+    dryFire:
+      id: DryFire
+      clips:
+      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
+      volume: 0.6
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 100
+    draw:
+      id: Draw_Heavy
+      clips:
+      - {fileID: 8300000, guid: 14ef55912bca4bf4aa159e0f29663136, type: 3}
+      volume: 0.55
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 120
+    reloadStart:
+      id: Rifle_MagOut
+      clips:
+      - {fileID: 8300000, guid: c0f8b1b6dcca9194282b481e6b648dc7, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadMid:
+      id: Rifle_MagIn
+      clips:
+      - {fileID: 8300000, guid: 48d7ebaef1a28ac4ab6707a277dfec2b, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    reloadEnd:
+      id: Rifle_Rack
+      clips:
+      - {fileID: 8300000, guid: 7a5b685aa588d0e42893baa2b42d2ba2, type: 3}
+      volume: 0.7
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 1
+      maxDistance: 15
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 90
+    shellInsert:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycle:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycleDelay: 0.3
