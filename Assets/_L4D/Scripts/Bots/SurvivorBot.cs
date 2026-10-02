@@ -1,0 +1,576 @@
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace L4D
+{
+    // 생존자 봇: 플레이어와 같은 모터/무기(드래그 관성 포함)를 코드로 조종한다.
+    // 우선순위: 다운 중 사격 > 팀원 소생 > 회복 > (전투 + 추종) > 아이템 줍기
+    [RequireComponent(typeof(SurvivorMotor))]
+    public class SurvivorBot : MonoBehaviour
+    {
+        [Header("Formation")]
+        [Tooltip("리더 기준 대형 위치 (x = 오른쪽, z = 앞)")]
+        public Vector3 formationOffset = new Vector3(-1.8f, 0f, -1.8f);
+        public float followSlack = 2.5f;
+        public float sprintDistance = 15f;
+        public float teleportDistance = 60f;
+
+        [Header("Combat")]
+        public float engageRange = 30f;
+        public float aimRange = 12f;
+        public float shoveRange = 1.3f;
+        [Tooltip("조준 오차 초기값 (m) → 시간에 따라 줄어듦")]
+        public float aimErrorStart = 0.7f;
+        public float aimErrorSettle = 0.35f;
+        [Range(0f, 1f)] public float headshotChance = 0.3f;
+        [Tooltip("총구가 조준점과 이 각도 이내여야 쏜다 (드래그가 따라붙은 뒤)")]
+        public float fireAngleTolerance = 3f;
+        public Vector2 semiAutoDelay = new Vector2(0.12f, 0.3f);
+
+        [Header("Support")]
+        public float healThreshold = 40f;
+        public float pillsThreshold = 50f;
+        public float safeRadius = 10f;
+        public float itemSearchRadius = 10f;
+
+        public string CurrentActivity { get; private set; } = "";
+
+        SurvivorMotor _motor;
+        WeaponHandler _weapons;
+        SurvivorHealth _health;
+        SurvivorItems _items;
+        Interactor _interactor;
+        Survivor _self;
+
+        NavMeshPath _path;
+        Vector3[] _corners = new Vector3[0];
+        int _cornerIndex;
+        Vector3 _pathGoal;
+        float _nextRepath;
+
+        // 현재 교전 대상 (커먼 좀비 또는 특수 감염자)
+        Transform _target;
+        Health _targetHealth;
+        SpecialInfected _targetSpecial;
+        bool _aimHead;
+        Vector3 _aimError;
+        float _nextTargetScan, _nextSemiShot;
+
+        float _stuckTimer;
+        Vector3 _lastPos;
+
+        static readonly Collider[] ItemBuffer = new Collider[24];
+
+        void Awake()
+        {
+            _motor = GetComponent<SurvivorMotor>();
+            _weapons = GetComponent<WeaponHandler>();
+            _health = GetComponent<SurvivorHealth>();
+            _items = GetComponent<SurvivorItems>();
+            _interactor = GetComponent<Interactor>();
+            _self = GetComponent<Survivor>();
+            _path = new NavMeshPath();
+            if (_interactor != null) _interactor.readInput = false;
+            if (_health != null) _health.Incapacitated += () =>
+            {
+                _items?.Holster();
+                _interactor?.CancelHold();
+                _weapons.Equip(WeaponSlot.Secondary);
+            };
+        }
+
+        void Update()
+        {
+            if (_health != null && _health.IsDead)
+            {
+                _motor.SetMoveInput(Vector3.zero, false, false);
+                _weapons.TriggerHeld = _weapons.TriggerPressed = false;
+                return;
+            }
+            float dt = Time.deltaTime;
+            float now = Time.time;
+            Survivor leader = Survivor.Player != null && Survivor.Player.IsAlive ? Survivor.Player : FirstOtherAlive();
+
+            ScanTarget(now);
+            Vector3 move = Vector3.zero;
+            bool sprint = false;
+            bool wantFire = false;
+            bool busy = false;
+
+            if (_health != null && _health.IsPinned)
+            {
+                // 제압당함: 팀원을 기다린다
+                CurrentActivity = "잡힘";
+                _motor.SetMoveInput(Vector3.zero, false, false);
+                _weapons.TriggerHeld = _weapons.TriggerPressed = false;
+                return;
+            }
+            if (_health != null && _health.IsIncapacitated)
+            {
+                CurrentActivity = "다운";
+            }
+            else if (TryRescue(ref move)) { }
+            else if (TryRevive(dt, ref move, ref busy)) { }
+            else if (TryHeal(dt, ref busy)) { }
+            else
+            {
+                if (_items != null && _items.Equipped != ItemType.None && !_items.IsUsing) _items.Holster();
+                if (!TryFetchItem(leader, ref move)) FollowLeader(leader, ref move, ref sprint);
+            }
+
+            wantFire = !busy && HasTarget;
+            if (wantFire) sprint = false;
+            DriveWeapons(now, dt, wantFire, sprint, leader);
+            _motor.SetMoveInput(move, sprint, false);
+            UpdateFacing(move, dt);
+            CheckStuck(move, dt, leader);
+        }
+
+        Survivor FirstOtherAlive()
+        {
+            foreach (Survivor s in Survivor.All)
+                if (s != _self && s.IsAlive) return s;
+            return null;
+        }
+
+        // ---------------- Combat ----------------
+
+        bool HasTarget => _target != null && _targetHealth != null && _targetHealth.IsAlive;
+
+        void ScanTarget(float now)
+        {
+            if (now < _nextTargetScan) return;
+            _nextTargetScan = now + Random.Range(0.2f, 0.3f);
+
+            Vector3 eye = _self.HeadPosition;
+            Transform best = null;
+            Health bestHealth = null;
+            SpecialInfected bestSpecial = null;
+            float bestScore = float.MaxValue;
+            float range2 = engageRange * engageRange;
+
+            // 특수 감염자 우선 (팀원을 제압 중이면 최우선)
+            foreach (SpecialInfected sp in SpecialInfected.All)
+            {
+                if (sp.IsDead) continue;
+                Vector3 p = sp.transform.position;
+                float d2 = (p - transform.position).sqrMagnitude;
+                if (d2 > range2 * 1.7f) continue;
+                if (!PhysicsUtil.HasLineOfSight(eye, p + Vector3.up * 1f)) continue;
+                float score = sp.Pinned != null ? 0f : d2 * 0.4f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = sp.transform;
+                    bestHealth = sp.Health;
+                    bestSpecial = sp;
+                }
+            }
+
+            foreach (CommonInfected z in CommonInfected.All)
+            {
+                Vector3 zp = z.transform.position;
+                float d2 = (zp - transform.position).sqrMagnitude;
+                if (d2 > range2) continue;
+                // 추적 중이거나 가까운 좀비를 우선 (배회 좀비는 가까울 때만)
+                if (z.IsCalm && d2 > 100f) continue;
+                if (!PhysicsUtil.HasLineOfSight(eye, zp + Vector3.up * 1.2f)) continue;
+                float score = d2 * (z.CurrentState == CommonInfected.State.Attack ? 0.3f : 1f);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = z.transform;
+                    bestHealth = z.GetComponent<Health>();
+                    bestSpecial = null;
+                }
+            }
+
+            if (best != _target)
+            {
+                _target = best;
+                _targetHealth = bestHealth;
+                _targetSpecial = bestSpecial;
+                _aimHead = bestSpecial == null && Random.value < headshotChance;
+                _aimError = Random.insideUnitSphere * aimErrorStart;
+            }
+        }
+
+        // 조준점: 헌터가 누군가를 깔고 있으면 낮게, 큰 탱크는 체격에 맞춰
+        Vector3 TargetAimPoint()
+        {
+            float scale = _target.lossyScale.y;
+            float height = _aimHead ? 1.62f : 1.15f;
+            if (_targetSpecial != null && _targetSpecial.Type == SpecialType.Hunter && _targetSpecial.Pinned != null) height = 0.8f;
+            return _target.position + Vector3.up * (height * scale);
+        }
+
+        void DriveWeapons(float now, float dt, bool wantFire, bool sprint, Survivor leader)
+        {
+            WeaponHandler w = _weapons;
+            w.Lowered = sprint && _motor.IsSprinting;
+            w.MoveSpeed01 = Mathf.Clamp01(_motor.PlanarVelocity.magnitude / _motor.runSpeed);
+            w.Crouching = _motor.IsCrouching || (_health != null && _health.IsIncapacitated);
+            w.Airborne = !_motor.IsGrounded;
+            w.TriggerHeld = false;
+            w.TriggerPressed = false;
+
+            if (!HasTarget)
+            {
+                w.IsAiming = false;
+                // 할 일 없으면 리더가 보는 방향 멀리를 본다
+                Vector3 fwd = leader != null ? leader.transform.forward : transform.forward;
+                w.AimPoint = transform.position + Vector3.up * 1.4f + fwd * 15f;
+                if (w.Current != null && w.Current.magazine < w.Current.data.magazineSize * 0.5f) w.RequestReload();
+                return;
+            }
+
+            // 사람다운 조준: 오차가 시간에 따라 줄어든다
+            _aimError = Vector3.Lerp(_aimError, Random.insideUnitSphere * 0.08f, 1f - Mathf.Exp(-dt / aimErrorSettle));
+            Vector3 point = TargetAimPoint() + _aimError;
+            w.AimPoint = point;
+            float dist = Vector3.Distance(transform.position, _target.position);
+            w.IsAiming = dist > aimRange && !sprint;
+
+            if (!wantFire) return;
+            if (dist < shoveRange && Vector3.Angle(transform.forward, _target.position - transform.position) < 60f)
+            {
+                w.TryShove();
+                return;
+            }
+
+            if (w.Current == null) return;
+            if (w.Current.magazine == 0)
+            {
+                w.RequestReload();
+                return;
+            }
+            if (w.AimError > fireAngleTolerance || !LineOfFireClear(point)) return;
+
+            if (w.Current.data.fireMode == FireMode.Auto) w.TriggerHeld = true;
+            else if (now >= _nextSemiShot)
+            {
+                w.TriggerPressed = true;
+                _nextSemiShot = now + w.Current.data.FireInterval + Random.Range(semiAutoDelay.x, semiAutoDelay.y);
+            }
+        }
+
+        // 사선에 (서 있는) 다른 생존자가 있으면 쏘지 않는다
+        bool LineOfFireClear(Vector3 point)
+        {
+            Vector3 from = _weapons.MuzzlePosition;
+            Vector3 d = point - from;
+            if (AlarmCarInLine(from, d.normalized)) return false;
+            if (!PhysicsUtil.Raycast(from, d.normalized, d.magnitude, 1 << Layers.Survivor, transform, out RaycastHit hit)) return true;
+            var s = hit.collider.GetComponent<Survivor>();
+            return s != null && (s.IsIncapacitated || s.IsPinned);
+        }
+
+        // 빗나간 탄/관통탄이 경보차를 울리지 않게: 탄퍼짐 원뿔(+차의 겉보기 크기) 안에 보이는 경보차가 있으면 쏘지 않는다
+        bool AlarmCarInLine(Vector3 from, Vector3 dir)
+        {
+            float range = _weapons.Current != null ? _weapons.Current.data.range : 100f;
+            float cone = _weapons.CurrentSpread + 1.5f;
+            foreach (CarAlarm a in CarAlarm.All)
+            {
+                if (a.Triggered) continue;
+                Vector3 to = a.transform.position + Vector3.up * 0.8f - from;
+                float dist = to.magnitude;
+                if (dist > range || dist < 0.5f) continue;
+                if (Vector3.Angle(dir, to) > cone + Mathf.Atan2(2.4f, dist) * Mathf.Rad2Deg) continue;
+                // 벽 너머라면 괜찮다
+                if (!Physics.Raycast(from, to / dist, out RaycastHit hit, dist, Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ||
+                    hit.collider.GetComponentInParent<CarAlarm>() == a) return true;
+            }
+            return false;
+        }
+
+        // 제압당한 팀원 구출: 가까우면 달려가 밀친다 (헌터는 헌터를, 스모커는 끌려가는 팀원을). 멀면 사격에 맡긴다
+        bool TryRescue(ref Vector3 move)
+        {
+            foreach (Survivor s in Survivor.All)
+            {
+                if (s == _self || !s.IsPinned) continue;
+                SpecialInfected pinner = s.SurvivorHealth.PinnedBy;
+                if (pinner == null || Vector3.Distance(transform.position, pinner.transform.position) > 10f) continue;
+
+                CurrentActivity = "구출";
+                bool smoker = pinner.Type == SpecialType.Smoker;
+                Vector3 spot = smoker ? s.Position : pinner.transform.position;
+                float reach = smoker ? 0.7f : shoveRange;
+                if (FlatDistance(transform.position, spot) > reach)
+                {
+                    move = PathDirection(spot, out _);
+                    return true;
+                }
+                _weapons.TryShove();
+                return true;
+            }
+            return false;
+        }
+
+        // ---------------- Support ----------------
+
+        bool TryRevive(float dt, ref Vector3 move, ref bool busy)
+        {
+            if (_interactor == null) return false;
+            SurvivorHealth downed = null;
+            float best = float.MaxValue;
+            foreach (Survivor s in Survivor.All)
+            {
+                if (s == _self || !s.IsIncapacitated) continue;
+                float d = (s.Position - transform.position).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    downed = s.SurvivorHealth;
+                }
+            }
+            if (downed == null)
+            {
+                if (_interactor.HoldTarget is ReviveTarget) _interactor.CancelHold();
+                return false;
+            }
+
+            CurrentActivity = "소생";
+            if (_interactor.IsHolding)
+            {
+                busy = true;
+                _interactor.TickHold(dt);
+                return true;
+            }
+            float dist = Mathf.Sqrt(best);
+            if (dist > 1.3f)
+            {
+                move = PathDirection(downed.transform.position, out float remaining);
+                return true;
+            }
+            var revive = downed.GetComponentInChildren<ReviveTarget>();
+            if (revive != null)
+            {
+                _interactor.BeginUse(revive);
+                busy = _interactor.IsHolding;
+            }
+            return true;
+        }
+
+        bool TryHeal(float dt, ref bool busy)
+        {
+            if (_items == null || _health == null) return false;
+            if (_items.IsUsing)
+            {
+                busy = true;
+                CurrentActivity = "치료";
+                bool other = _items.UsingOnOther;
+                _items.Tick(!other, other, dt);
+                return true;
+            }
+
+            bool safe = NoThreatWithin(safeRadius);
+            if (_items.HasPills && _health.Total < pillsThreshold)
+            {
+                _items.Equip(ItemType.Pills);
+                _items.Tick(true, false, dt);
+                busy = true;
+                return true;
+            }
+            if (_items.HasMedkit && safe)
+            {
+                if (_health.Total < healThreshold)
+                {
+                    _items.Equip(ItemType.Medkit);
+                    _items.Tick(true, false, dt);
+                    busy = _items.IsUsing;
+                    return busy;
+                }
+                // 체력이 넉넉하면 빈사 상태 팀원 치료
+                SurvivorHealth weak = WeakTeammateNearby();
+                if (weak != null && _health.Total > 60f)
+                {
+                    Vector3 to = weak.transform.position - transform.position;
+                    to.y = 0f;
+                    transform.rotation = Quaternion.LookRotation(to);
+                    _weapons.AimPoint = weak.transform.position + Vector3.up;
+                    _items.Equip(ItemType.Medkit);
+                    _items.Tick(false, true, dt);
+                    busy = _items.IsUsing;
+                    return busy;
+                }
+            }
+            return false;
+        }
+
+        SurvivorHealth WeakTeammateNearby()
+        {
+            foreach (Survivor s in Survivor.All)
+            {
+                if (s == _self || s.SurvivorHealth == null) continue;
+                SurvivorHealth h = s.SurvivorHealth;
+                if (h.IsDead || h.IsIncapacitated || h.Total >= 30f) continue;
+                if (s.Items != null && s.Items.HasMedkit) continue;
+                if (Vector3.Distance(s.Position, transform.position) < 2f) return h;
+            }
+            return null;
+        }
+
+        bool NoThreatWithin(float radius)
+        {
+            float r2 = radius * radius;
+            foreach (CommonInfected z in CommonInfected.All)
+                if (!z.IsCalm && (z.transform.position - transform.position).sqrMagnitude < r2) return false;
+            return true;
+        }
+
+        // 필요한 아이템이 근처에 있으면 주우러 간다
+        bool TryFetchItem(Survivor leader, ref Vector3 move)
+        {
+            if (HasTarget) return false;
+            // 리더와 너무 멀어지면서까지 줍지 않는다
+            if (leader != null && Vector3.Distance(leader.Position, transform.position) > 12f) return false;
+            int n = Physics.OverlapSphereNonAlloc(transform.position, itemSearchRadius, ItemBuffer, 1 << Layers.Interactable, QueryTriggerInteraction.Collide);
+            Interactable want = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var it = ItemBuffer[i].GetComponentInParent<Interactable>();
+                if (it == null || !Wants(it) || !it.CanInteract(_interactor)) continue;
+                float d = (it.FocusPoint - transform.position).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    want = it;
+                }
+            }
+            if (want == null) return false;
+
+            CurrentActivity = "아이템";
+            if (Mathf.Sqrt(best) < 1.6f)
+            {
+                _interactor.BeginUse(want);
+                return false;
+            }
+            move = PathDirection(want.FocusPoint, out _);
+            return true;
+        }
+
+        bool Wants(Interactable it)
+        {
+            switch (it)
+            {
+                case ItemPickup item:
+                    return _items != null && !_items.Has(item.item);
+                case WeaponPickup weapon:
+                    return weapon.weapon.slot == WeaponSlot.Primary && _weapons.GetSlot(WeaponSlot.Primary) == null;
+                case AmmoPile _:
+                    WeaponInstance p = _weapons.GetSlot(WeaponSlot.Primary);
+                    return p != null && p.reserve < p.data.maxReserve * 0.5f;
+                default:
+                    return false;
+            }
+        }
+
+        // ---------------- Movement ----------------
+
+        void FollowLeader(Survivor leader, ref Vector3 move, ref bool sprint)
+        {
+            if (leader == null) return;
+            CurrentActivity = HasTarget ? "전투" : "추종";
+            Vector3 slot = leader.Position + leader.transform.rotation * formationOffset;
+            float toLeader = Vector3.Distance(transform.position, leader.Position);
+            float toSlot = Vector3.Distance(transform.position, slot);
+
+            if (toLeader > teleportDistance) TryTeleportNear(leader);
+            if (toSlot < followSlack && toLeader < followSlack + 3f) return;
+
+            Vector3 dir = PathDirection(slot, out float remaining);
+            float urgency = Mathf.Clamp01((toSlot - followSlack * 0.5f) / 4f);
+            move = dir * Mathf.Max(0.35f, urgency);
+            sprint = toLeader > sprintDistance && !HasTarget;
+        }
+
+        Vector3 PathDirection(Vector3 goal, out float remaining)
+        {
+            float now = Time.time;
+            if (now >= _nextRepath || (goal - _pathGoal).sqrMagnitude > 4f)
+            {
+                _nextRepath = now + 0.35f;
+                _pathGoal = goal;
+                if (NavMesh.SamplePosition(transform.position, out NavMeshHit a, 2f, NavMesh.AllAreas) &&
+                    NavMesh.SamplePosition(goal, out NavMeshHit b, 3f, NavMesh.AllAreas) &&
+                    NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, _path) && _path.status != NavMeshPathStatus.PathInvalid)
+                {
+                    _corners = _path.corners;
+                    _cornerIndex = 1;
+                }
+                else
+                {
+                    _corners = new[] { transform.position, goal };
+                    _cornerIndex = 1;
+                }
+            }
+
+            while (_cornerIndex < _corners.Length - 1 && FlatDistance(transform.position, _corners[_cornerIndex]) < 0.6f)
+                _cornerIndex++;
+
+            remaining = FlatDistance(transform.position, goal);
+            if (_cornerIndex >= _corners.Length) return Vector3.zero;
+            Vector3 to = _corners[_cornerIndex] - transform.position;
+            to.y = 0f;
+            return to.sqrMagnitude > 0.01f ? to.normalized : Vector3.zero;
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        void UpdateFacing(Vector3 move, float dt)
+        {
+            if (_health != null && _health.IsIncapacitated && !HasTarget) return;
+            Vector3 look;
+            if (HasTarget) look = _target.position - transform.position;
+            else if (move.sqrMagnitude > 0.01f) look = move;
+            else return;
+            look.y = 0f;
+            if (look.sqrMagnitude < 0.001f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1f - Mathf.Exp(-10f * dt));
+        }
+
+        void CheckStuck(Vector3 move, float dt, Survivor leader)
+        {
+            if (move.sqrMagnitude < 0.05f)
+            {
+                _stuckTimer = 0f;
+                _lastPos = transform.position;
+                return;
+            }
+            if ((transform.position - _lastPos).sqrMagnitude > 0.25f)
+            {
+                _stuckTimer = 0f;
+                _lastPos = transform.position;
+                return;
+            }
+            _stuckTimer += dt;
+            if (_stuckTimer > 1.5f) _nextRepath = 0f;
+            if (_stuckTimer > 6f && leader != null)
+            {
+                TryTeleportNear(leader);
+                _stuckTimer = 0f;
+            }
+        }
+
+        // 리더 뒤쪽, 아무에게도 보이지 않는 곳으로 순간이동 (L4D 봇 따라잡기)
+        void TryTeleportNear(Survivor leader)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 p = leader.Position - leader.transform.forward * Random.Range(4f, 8f) + Random.insideUnitSphere * 3f;
+                if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas)) continue;
+                if (i < 7 && Survivor.Player != null && PhysicsUtil.HasLineOfSight(Survivor.Player.HeadPosition, hit.position + Vector3.up)) continue;
+                _motor.Teleport(hit.position + Vector3.up * 0.05f);
+                _nextRepath = 0f;
+                return;
+            }
+        }
+    }
+}

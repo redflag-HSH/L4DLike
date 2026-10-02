@@ -1,0 +1,325 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace L4D
+{
+    // 생존자 상태 HUD: 좌하단 팀 체력 패널, 피격 플래시/방향, 행동 진행 바, 다운/전멸 오버레이
+    [DefaultExecutionOrder(210)]
+    public class SurvivorHUD : MonoBehaviour
+    {
+        public Survivor player;
+        public ThirdPersonCamera cam;
+
+        class Row
+        {
+            public Survivor survivor;
+            public RectTransform root;
+            public Text name, hp, status, items;
+            public Image perm, temp;
+        }
+
+        HUD _hud;
+        readonly List<Row> _rows = new List<Row>();
+        int _rowCount = -1;
+        RectTransform _panel;
+
+        Image _flash;
+        float _flashAlpha;
+
+        const int DirCount = 4;
+        readonly Image[] _dirs = new Image[DirCount];
+        readonly float[] _dirAlpha = new float[DirCount];
+        readonly Vector3[] _dirSource = new Vector3[DirCount];
+        int _dirCursor;
+
+        Text _actionLabel;
+        GameObject _actionBar;
+        Image _actionFill;
+
+        Text _incapText;
+        GameObject _incapBar;
+        Image _incapFill;
+
+        Text _bigText, _subText;
+
+        Image _bileOverlay;
+        Text _bossName;
+        GameObject _bossBar;
+        Image _bossFill;
+
+        void Start()
+        {
+            _hud = HUD.I;
+            Build();
+            if (player != null && player.SurvivorHealth != null) player.SurvivorHealth.Damaged += OnPlayerDamaged;
+        }
+
+        void Build()
+        {
+            RectTransform root = _hud.Root;
+
+            _flash = _hud.Img("DamageFlash", root, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0.6f, 0f, 0f, 0f));
+            _flash.rectTransform.anchorMin = Vector2.zero;
+            _flash.rectTransform.anchorMax = Vector2.one;
+            _flash.rectTransform.SetAsFirstSibling();
+
+            _bileOverlay = _hud.Img("BileOverlay", root, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0.35f, 0.5f, 0.05f, 0f));
+            _bileOverlay.rectTransform.anchorMin = Vector2.zero;
+            _bileOverlay.rectTransform.anchorMax = Vector2.one;
+            _bileOverlay.rectTransform.SetAsFirstSibling();
+
+            _bossName = _hud.Txt("BossName", root, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(600f, 34f), 26, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.8f), HUD.Weight.Bold);
+            _bossBar = _hud.Bar("BossBar", root, new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(620f, 14f), out _bossFill, new Color(0.85f, 0.2f, 0.12f));
+
+            for (int i = 0; i < DirCount; i++)
+                _dirs[i] = _hud.Img("DamageDir", root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(70f, 9f), new Color(0.9f, 0.1f, 0.05f, 0f), HUD.WhiteSprite);
+
+            _panel = _hud.Rect("TeamPanel", root, Vector2.zero, new Vector2(40f, 40f), new Vector2(380f, 300f));
+            _panel.pivot = Vector2.zero;
+
+            _actionLabel = _hud.Txt("ActionLabel", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -215f), new Vector2(600f, 36f), 26, TextAnchor.MiddleCenter, Color.white, HUD.Weight.Title);
+            _actionBar = _hud.Bar("ActionBar", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -245f), new Vector2(320f, 10f), out _actionFill, new Color(0.45f, 0.85f, 0.45f));
+
+            _incapText = _hud.Txt("IncapText", root, new Vector2(0.5f, 0.5f), new Vector2(0f, 230f), new Vector2(900f, 40f), 30, TextAnchor.MiddleCenter, new Color(1f, 0.4f, 0.35f), HUD.Weight.Title);
+            _incapBar = _hud.Bar("IncapBar", root, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(360f, 10f), out _incapFill, new Color(0.85f, 0.15f, 0.1f));
+
+            _bigText = _hud.Txt("BigText", root, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1400f, 90f), 72, TextAnchor.MiddleCenter, Color.white, HUD.Weight.Bold);
+            _subText = _hud.Txt("SubText", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(1400f, 40f), 28, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.8f), HUD.Weight.Title);
+        }
+
+        Row MakeRow(Survivor s, int index)
+        {
+            bool isPlayer = s.isPlayer;
+            float h = isPlayer ? 70f : 52f;
+            var r = new Row { survivor = s };
+            r.root = _hud.Rect($"Row_{s.displayName}", _panel, Vector2.zero, Vector2.zero, new Vector2(isPlayer ? 360f : 300f, h));
+            r.root.pivot = Vector2.zero;
+
+            _hud.Img("Bg", r.root, new Vector2(0.5f, 0.5f), Vector2.zero, r.root.sizeDelta, new Color(0f, 0f, 0f, 0.35f));
+            _hud.Img("Swatch", r.root, new Vector2(0f, 0.5f), new Vector2(5f, 0f), new Vector2(6f, h - 10f), s.color, HUD.WhiteSprite);
+
+            r.name = _hud.Txt("Name", r.root, new Vector2(0f, 1f), new Vector2(18f, -4f), new Vector2(200f, 30f), isPlayer ? 24 : 20, TextAnchor.UpperLeft, Color.white, HUD.Weight.Title);
+            r.name.rectTransform.pivot = new Vector2(0f, 1f);
+            r.hp = _hud.Txt("HP", r.root, new Vector2(1f, 1f), new Vector2(-10f, -2f), new Vector2(120f, 34f), isPlayer ? 30 : 22, TextAnchor.UpperRight, Color.white, HUD.Weight.Bold);
+            r.hp.rectTransform.pivot = new Vector2(1f, 1f);
+            r.status = _hud.Txt("Status", r.root, new Vector2(0f, 1f), new Vector2(isPlayer ? 130f : 100f, -6f), new Vector2(120f, 26f), 18, TextAnchor.UpperLeft, new Color(1f, 0.4f, 0.35f), HUD.Weight.Title);
+            r.status.rectTransform.pivot = new Vector2(0f, 1f);
+            r.items = _hud.Txt("Items", r.root, new Vector2(1f, 1f), new Vector2(isPlayer ? -80f : -60f, -8f), new Vector2(160f, 22f), 16, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.75f));
+            r.items.rectTransform.pivot = new Vector2(1f, 1f);
+
+            float barW = r.root.sizeDelta.x - 36f;
+            GameObject bar = _hud.Bar("HPBar", r.root, new Vector2(0f, 0f), new Vector2(18f, isPlayer ? 14f : 10f), new Vector2(barW, isPlayer ? 12f : 8f), out r.temp, new Color(1f, 1f, 1f, 0.45f));
+            var barRt = (RectTransform)bar.transform;
+            barRt.pivot = new Vector2(0f, 0.5f);
+            r.perm = _hud.Img("Perm", bar.transform, new Vector2(0f, 0.5f), Vector2.zero, barRt.sizeDelta, Color.green, HUD.WhiteSprite);
+            r.perm.rectTransform.pivot = new Vector2(0f, 0.5f);
+            r.perm.type = Image.Type.Filled;
+            r.perm.fillMethod = Image.FillMethod.Horizontal;
+            return r;
+        }
+
+        void RebuildRows()
+        {
+            foreach (Row r in _rows) Destroy(r.root.gameObject);
+            _rows.Clear();
+            var list = new List<Survivor>(Survivor.All);
+            list.Sort((a, b) => b.isPlayer.CompareTo(a.isPlayer));
+            float y = 0f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                Row r = MakeRow(list[i], i);
+                r.root.anchoredPosition = new Vector2(0f, y);
+                y += r.root.sizeDelta.y + 8f;
+                _rows.Add(r);
+            }
+            _rowCount = Survivor.All.Count;
+        }
+
+        void LateUpdate()
+        {
+            if (_hud == null) return;
+            if (_rowCount != Survivor.All.Count) RebuildRows();
+            foreach (Row r in _rows) UpdateRow(r);
+            UpdateDamageFx();
+            UpdateAction();
+            UpdateOverlays();
+        }
+
+        static Color HealthColor(float total) =>
+            total >= 40f ? new Color(0.35f, 0.85f, 0.35f) : total >= 25f ? new Color(0.95f, 0.8f, 0.2f) : new Color(0.95f, 0.25f, 0.2f);
+
+        void UpdateRow(Row r)
+        {
+            if (r.survivor == null) return;
+            SurvivorHealth h = r.survivor.SurvivorHealth;
+            r.name.text = r.survivor.displayName;
+            if (h == null) return;
+
+            if (h.IsIncapacitated)
+            {
+                r.perm.fillAmount = h.IncapHealth / h.maxIncapHealth;
+                r.perm.color = new Color(0.85f, 0.15f, 0.1f);
+                r.temp.fillAmount = 0f;
+                r.hp.text = Mathf.CeilToInt(h.IncapHealth).ToString();
+            }
+            else
+            {
+                r.perm.fillAmount = h.Current / h.maxHealth;
+                r.perm.color = HealthColor(h.Total);
+                r.temp.fillAmount = h.Total / h.maxHealth;
+                r.hp.text = Mathf.CeilToInt(h.Total).ToString();
+            }
+            r.hp.color = h.IsDead ? Color.gray : Color.white;
+
+            r.status.text = h.IsDead ? "사망" : h.IsPinned ? "잡힘" : h.IsIncapacitated ? "다운" : h.IsBiled ? "담즙" : h.IsBlackAndWhite ? "흑백" : "";
+            r.status.color = h.IsBlackAndWhite && !h.IsIncapacitated && !h.IsDead ? new Color(0.8f, 0.8f, 0.8f) : new Color(1f, 0.4f, 0.35f);
+
+            SurvivorItems items = r.survivor.Items;
+            r.items.text = items == null ? "" : (items.HasMedkit ? "[구급] " : "") + (items.HasPills ? "[진통]" : "");
+        }
+
+        void OnPlayerDamaged(DamageInfo info)
+        {
+            _flashAlpha = Mathf.Min(0.45f, _flashAlpha + Mathf.Clamp(info.amount * 0.04f, 0.08f, 0.3f));
+            if (cam != null) cam.AddShake(Mathf.Clamp(info.amount * 0.08f, 0.2f, 1.2f));
+            if (info.attacker != null && info.attacker != player.gameObject)
+            {
+                _dirSource[_dirCursor] = info.attacker.transform.position;
+                _dirAlpha[_dirCursor] = 1f;
+                _dirCursor = (_dirCursor + 1) % DirCount;
+            }
+        }
+
+        void UpdateDamageFx()
+        {
+            float dt = Time.deltaTime;
+            _flashAlpha = Mathf.MoveTowards(_flashAlpha, 0f, dt * 0.9f);
+            _flash.color = new Color(0.6f, 0f, 0f, _flashAlpha);
+
+            for (int i = 0; i < DirCount; i++)
+            {
+                _dirAlpha[i] = Mathf.MoveTowards(_dirAlpha[i], 0f, dt * 0.8f);
+                Image img = _dirs[i];
+                img.color = new Color(0.9f, 0.1f, 0.05f, _dirAlpha[i] * 0.85f);
+                if (_dirAlpha[i] <= 0f || player == null || cam == null) continue;
+                Vector3 to = _dirSource[i] - player.Position;
+                float bearing = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg - cam.Yaw;
+                float a = bearing * Mathf.Deg2Rad;
+                img.rectTransform.anchoredPosition = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 150f;
+                img.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -bearing);
+            }
+        }
+
+        void UpdateAction()
+        {
+            string label = null;
+            float progress = 0f;
+            if (player != null)
+            {
+                SurvivorItems items = player.Items;
+                var interactor = player.GetComponent<Interactor>();
+                SurvivorHealth h = player.SurvivorHealth;
+                if (items != null && items.IsUsing)
+                {
+                    label = items.UsingOnOther
+                        ? $"{items.UseTarget.GetComponent<Survivor>().displayName} 치료 중"
+                        : items.Equipped == ItemType.Medkit ? "치료 중" : "진통제 복용 중";
+                    progress = items.UseProgress;
+                }
+                else if (interactor != null && interactor.IsHolding)
+                {
+                    label = interactor.HoldTarget is ReviveTarget ? "소생시키는 중" : "사용 중";
+                    progress = interactor.HoldProgress;
+                }
+                else if (h != null && h.IsIncapacitated && h.BeingRevivedProgress > 0f)
+                {
+                    label = "소생 받는 중";
+                    progress = h.BeingRevivedProgress;
+                }
+            }
+            bool show = label != null;
+            _actionLabel.enabled = show;
+            _actionBar.SetActive(show);
+            if (!show) return;
+            _actionLabel.text = label;
+            _actionFill.fillAmount = progress;
+        }
+
+        void UpdateOverlays()
+        {
+            SurvivorHealth h = player != null ? player.SurvivorHealth : null;
+            bool incap = h != null && h.IsIncapacitated;
+            bool pinned = h != null && h.IsPinned;
+            _incapText.enabled = incap || pinned;
+            _incapBar.SetActive(incap);
+            if (pinned) _incapText.text = "잡혔습니다! 팀원이 구해줘야 합니다";
+            else if (incap) _incapText.text = h.IsBlackAndWhite ? "다운됨! 이번이 마지막입니다" : "다운됨! 팀원의 도움을 기다리세요";
+            if (incap) _incapFill.fillAmount = h.IncapHealth / h.maxIncapHealth;
+
+            // 담즙: 녹색으로 시야를 가린다
+            float bile = h != null && h.IsBiled ? 0.32f + Mathf.Sin(Time.time * 3f) * 0.05f : 0f;
+            Color bc = _bileOverlay.color;
+            bc.a = Mathf.MoveTowards(bc.a, bile, Time.deltaTime * 0.6f);
+            _bileOverlay.color = bc;
+
+            // 탱크 보스 바
+            Tank tank = null;
+            foreach (SpecialInfected s in SpecialInfected.All)
+                if (s is Tank t) tank = t;
+            _bossName.enabled = tank != null;
+            _bossBar.SetActive(tank != null);
+            if (tank != null)
+            {
+                _bossName.text = "탱크";
+                _bossFill.fillAmount = tank.Health.Normalized;
+            }
+
+            GameFlow flow = GameFlow.I;
+            ChapterInfo chapter = ChapterInfo.I;
+            string big = null, sub = null;
+            if (flow != null && flow.IsGameOver)
+            {
+                string stats = GameStats.I != null ? GameStats.I.Summary() + "\n" : "";
+                int sec = Mathf.CeilToInt(flow.RestartIn);
+                if (!flow.Victory)
+                {
+                    big = "전멸했습니다";
+                    sub = $"{stats}{sec}초 후 챕터 재시작";
+                }
+                else if (flow.CampaignComplete)
+                {
+                    big = "구조 성공! 캠페인 완료";
+                    sub = $"{stats}{Campaign.TotalsSummary()}\n{sec}초 후 처음부터";
+                }
+                else if (chapter != null)
+                {
+                    big = $"챕터 {chapter.chapter} 클리어";
+                    sub = $"{stats}{sec}초 후 챕터 {chapter.chapter + 1}: {chapter.nextTitle}";
+                }
+                else
+                {
+                    big = "탈출 성공";
+                    sub = $"{stats}{sec}초 후 재시작";
+                }
+            }
+            else if (chapter != null && Time.timeSinceLevelLoad < 4.5f)
+            {
+                // 챕터 제목 카드
+                big = $"챕터 {chapter.chapter}";
+                sub = chapter.title;
+            }
+            else if (h != null && h.IsDead)
+            {
+                big = "사망했습니다";
+                var pc = player.GetComponent<PlayerController>();
+                sub = pc != null && pc.Spectating != null ? $"관전 중: {pc.Spectating.displayName}" : "팀원들이 계속 싸우고 있습니다";
+            }
+            _hud.CombatHidden = (h != null && h.IsDead) || (flow != null && flow.IsGameOver);
+            _bigText.enabled = big != null;
+            _subText.enabled = sub != null;
+            if (big != null) _bigText.text = big;
+            if (sub != null) _subText.text = sub;
+        }
+    }
+}

@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace L4D
+{
+    // 챕터 사이에 이어지는 캠페인 상태 (씬 로드를 넘어 유지되는 정적 데이터).
+    // L4D 규칙: 챕터를 클리어하면 체력/흑백/무기/탄약/아이템이 다음 챕터로 이어진다.
+    //   사망한 생존자는 50 HP 권총만으로 부활, 다운 상태였던 생존자는 소생된 상태(1 + 임시 29)로 시작.
+    //   전멸하면 챕터 시작 때 상태로 다시 시작한다 (캡처는 클리어할 때만 하므로 그대로 재적용된다).
+    public static class Campaign
+    {
+        public class SurvivorState
+        {
+            public bool dead, incapacitated;
+            public float health, tempHealth;
+            public int incapCount;
+            public bool medkit, pills;
+            public WeaponData primary;
+            public int magazine, reserve;
+        }
+
+        static readonly Dictionary<string, SurvivorState> Carry = new Dictionary<string, SurvivorState>();
+
+        // 캠페인 누적 통계 (클리어한 챕터만)
+        public static float TotalTime { get; private set; }
+        public static int TotalCommonKills { get; private set; }
+        public static int TotalSpecialKills { get; private set; }
+        public static int ChaptersCleared { get; private set; }
+        public static bool HasCarry => Carry.Count > 0;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Reset();
+
+        public static void Reset()
+        {
+            Carry.Clear();
+            TotalTime = 0f;
+            TotalCommonKills = TotalSpecialKills = ChaptersCleared = 0;
+        }
+
+        // 챕터 클리어 순간의 팀 상태 저장 + 통계 누적
+        public static void CompleteChapter()
+        {
+            Carry.Clear();
+            foreach (Survivor s in Survivor.All)
+            {
+                SurvivorHealth h = s.SurvivorHealth;
+                var st = new SurvivorState { dead = h == null || h.IsDead };
+                if (!st.dead)
+                {
+                    st.incapacitated = h.IsIncapacitated;
+                    st.health = h.Current;
+                    st.tempHealth = h.TempHealth;
+                    st.incapCount = h.IncapCount;
+                    if (s.Items != null)
+                    {
+                        st.medkit = s.Items.HasMedkit;
+                        st.pills = s.Items.HasPills;
+                    }
+                    WeaponInstance p = s.Weapons != null ? s.Weapons.GetSlot(WeaponSlot.Primary) : null;
+                    if (p != null)
+                    {
+                        st.primary = p.data;
+                        st.magazine = p.magazine;
+                        st.reserve = p.reserve;
+                    }
+                }
+                Carry[s.displayName] = st;
+            }
+            if (GameStats.I != null)
+            {
+                TotalTime += GameStats.I.Elapsed;
+                TotalCommonKills += GameStats.I.CommonKills;
+                TotalSpecialKills += GameStats.I.SpecialKills;
+            }
+            ChaptersCleared++;
+        }
+
+        // 챕터 시작 시 저장된 상태를 적용 (없으면 기본 상태 그대로)
+        public static void ApplyTo(Survivor s)
+        {
+            if (!Carry.TryGetValue(s.displayName, out SurvivorState st)) return;
+            SurvivorHealth h = s.SurvivorHealth;
+            if (h == null) return;
+
+            if (st.dead)
+            {
+                h.ApplyCarriedState(50f, 0f, 0);
+                return;
+            }
+            if (st.incapacitated) h.ApplyCarriedState(1f, h.reviveTempHealth - 1f, st.incapCount);
+            else h.ApplyCarriedState(st.health, st.tempHealth, st.incapCount);
+
+            if (s.Items != null)
+            {
+                if (st.medkit) s.Items.Give(ItemType.Medkit);
+                if (st.pills) s.Items.Give(ItemType.Pills);
+            }
+            if (st.primary != null && s.Weapons != null)
+            {
+                s.Weapons.Give(st.primary);
+                WeaponInstance p = s.Weapons.GetSlot(WeaponSlot.Primary);
+                if (p != null)
+                {
+                    p.magazine = st.magazine;
+                    p.reserve = st.reserve;
+                }
+            }
+        }
+
+        public static string TotalsSummary()
+        {
+            int t = Mathf.FloorToInt(TotalTime);
+            return $"총 시간 {t / 60:00}:{t % 60:00}   좀비 {TotalCommonKills}   특수 감염자 {TotalSpecialKills}";
+        }
+
+        public static string Describe()
+        {
+            if (Carry.Count == 0) return "carry=none";
+            var sb = new System.Text.StringBuilder($"cleared={ChaptersCleared} total=[{TotalsSummary()}] ");
+            foreach (var kv in Carry)
+            {
+                SurvivorState st = kv.Value;
+                sb.Append(st.dead ? $"[{kv.Key} dead] " :
+                    $"[{kv.Key} hp={st.health:F0}+{st.tempHealth:F0} incap={st.incapacitated}({st.incapCount}) " +
+                    $"{(st.primary != null ? $"{st.primary.name} {st.magazine}/{st.reserve}" : "-")} med={st.medkit} pills={st.pills}] ");
+            }
+            return sb.ToString();
+        }
+    }
+}
