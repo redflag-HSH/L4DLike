@@ -35,6 +35,7 @@ namespace L4D
         public SurvivorHealth Health { get; private set; }
         public SurvivorItems Items { get; private set; }
         public Interactor Interactor { get; private set; }
+        public Flashlight Flashlight { get; private set; }
         public bool IsAiming { get; private set; }
         public bool FacingAim => IsAiming || _combatTimer > 0f;
         public Vector2 MoveInput { get; private set; }
@@ -50,6 +51,7 @@ namespace L4D
             Health = GetComponent<SurvivorHealth>();
             Items = GetComponent<SurvivorItems>();
             Interactor = GetComponent<Interactor>();
+            Flashlight = GetComponent<Flashlight>();
             if (Weapons != null)
             {
                 Weapons.Fired += NotifyCombatAction;
@@ -112,6 +114,9 @@ namespace L4D
             bool moveLocked = dead || incap || pinned || (busy && dragging == null) || Motor.InputLocked || ControlsLocked;
             // 제압당하면 아무것도 못 한다 (팀원이 구해줘야 함)
             bool canAct = mouseCaptured && !ControlsLocked && !pinned;
+
+            // 손전등 (T): 살아 있으면 다운/제압 중에도 켜고 끌 수 있다
+            if (Flashlight != null && !dead && mouseCaptured && input.Pressed(input.Flashlight)) Flashlight.Toggle();
 
             UpdateSpectate(dead);
             cam.LookEnabled = !dead || Spectating != null;

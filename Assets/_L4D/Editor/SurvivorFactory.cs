@@ -1,3 +1,4 @@
+using UnityEditor;
 using UnityEngine;
 using static L4D.EditorTools.L4DBuildUtil;
 
@@ -19,6 +20,31 @@ namespace L4D.EditorTools
             NetBuildUtil.AddNetworkObject(go, dontDestroyWithOwner: true);
             NetBuildUtil.AddNetworkTransform(go, ownerAuthority: true, fullRotation: false);
             return NetBuildUtil.Save(go, "Survivor");
+        }
+
+        // 빛줄기: 가산 블렌드 파티클 셰이더 (정점 알파로 끝이 흐려진다, 색은 MaterialPropertyBlock)
+        static Material BeamMat(string name)
+        {
+            EnsureFolder(MaterialDir);
+            string path = $"{MaterialDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0.15f));
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 2f); // Additive
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.SetFloat("_Cull", 2f); // 뒷면 제거: 메시가 양면이라 바깥(가까운 쪽)+안쪽(먼 쪽) 두 겹이 보인다
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static GameObject Build(string name, Color shirt, Vector3 position, float yaw)
@@ -71,6 +97,28 @@ namespace L4D.EditorTools
             GameObject pills = Part(aimPivot, PrimitiveType.Cylinder, "PillsModel", new Vector3(-0.12f, -0.08f, 0.32f), new Vector3(0.06f, 0.06f, 0.06f), pillsOrange);
             pills.SetActive(false);
 
+            // 손전등: 총 앞쪽에 달린 스포트라이트 + 렌즈 + 원격용 빛줄기 (Flashlight 가 켜고 끈다)
+            Transform flashRoot = Empty(aimPivot, "Flashlight", new Vector3(-0.035f, -0.045f, 0.58f));
+            var spot = flashRoot.gameObject.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.range = 30f;
+            spot.spotAngle = 52f;
+            spot.innerSpotAngle = 26f;
+            spot.intensity = 5f;
+            spot.shadows = LightShadows.None;
+            spot.enabled = false;
+            GameObject lens = Part(flashRoot, PrimitiveType.Cylinder, "Lens", new Vector3(0f, 0f, -0.02f), new Vector3(0.055f, 0.012f, 0.055f),
+                Mat("Flashlight_Lens", new Color(0.85f, 0.85f, 0.8f), 0.8f, 0f, Color.black), Quaternion.Euler(90f, 0f, 0f));
+            lens.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var beamGo = new GameObject("Beam");
+            beamGo.transform.SetParent(flashRoot, false);
+            beamGo.AddComponent<MeshFilter>();
+            var beam = beamGo.AddComponent<MeshRenderer>();
+            beam.sharedMaterial = BeamMat("Flashlight_Beam");
+            beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            beam.receiveShadows = false;
+            beam.enabled = false;
+
             Transform legL = Empty(model, "LegL", new Vector3(-0.13f, 0.9f, 0f));
             Part(legL, PrimitiveType.Cube, "Mesh", new Vector3(0f, -0.45f, 0f), new Vector3(0.17f, 0.9f, 0.2f), pants);
             Transform legR = Empty(model, "LegR", new Vector3(0.13f, 0.9f, 0f));
@@ -117,6 +165,11 @@ namespace L4D.EditorTools
 
             root.AddComponent<Interactor>();
             root.AddComponent<SurvivorAudio>();
+
+            var flashlight = root.AddComponent<Flashlight>();
+            flashlight.spot = spot;
+            flashlight.beam = beam;
+            flashlight.lens = lens.GetComponent<Renderer>();
 
             SetLayerRecursive(root, Layers.Survivor);
 

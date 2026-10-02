@@ -104,7 +104,7 @@ namespace L4D
                 SurvivorMotor m = player.Motor;
                 sb.Append($"pos={player.transform.position:F2} vel={m.Velocity:F2} speed={m.PlanarVelocity.magnitude:F2} ");
                 sb.Append($"grounded={m.IsGrounded} crouch={m.CrouchAmount:F2} sprint={m.IsSprinting} aim={player.IsAiming} ");
-                sb.Append($"bodyYaw={player.transform.eulerAngles.y:F1} ");
+                sb.Append($"bodyYaw={player.transform.eulerAngles.y:F1} light={(player.Flashlight != null && player.Flashlight.IsOn ? "on" : "off")} ");
                 Interactor it = player.Interactor;
                 if (it != null)
                 {
@@ -589,7 +589,8 @@ namespace L4D
             {
                 WeaponInstance w = s.Weapons != null ? s.Weapons.Current : null;
                 SurvivorHealth h = s.SurvivorHealth;
-                sb.Append($"[{s.displayName} {(s.IsBot ? "bot" : $"c{s.ControllerId}")}{(s.IsMine ? "*" : "")} owner={(s.IsSpawned ? s.OwnerClientId.ToString() : "-")} " +
+                var fl = s.GetComponent<Flashlight>();
+                sb.Append($"[{s.displayName} {(s.IsBot ? "bot" : $"c{s.ControllerId}")}{(s.IsMine ? "*" : "")} owner={(s.IsSpawned ? s.OwnerClientId.ToString() : "-")} light={(fl != null && fl.IsOn ? "on" : "off")} " +
                           $"pos={s.Position:F1} yaw={s.transform.eulerAngles.y:F0} hp={(h != null ? h.Total : 0f):F0}{(s.IsIncapacitated ? "(down)" : "")} " +
                           $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} aim={s.Weapons.AimForward:F2}] ");
             }

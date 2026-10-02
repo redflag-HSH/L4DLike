@@ -45,6 +45,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 | E | 줍기·문·버튼 / 홀드: 소생(5초) — **홀드 중 이동하면 팀원을 끌고 간다**(배틀필드식, 웅크린 채 느리게) |
 | 1 / 2 / 4 / 5 · Q · 휠 | 주무기 / 권총 / 구급상자 / 진통제 · 직전 무기 · 순환 |
 | 아이템 들고 LMB / RMB 홀드 | 자신에게 사용 / 앞의 팀원에게 사용(진통제는 전달) |
+| T | 손전등 켜기/끄기 (봇은 리더를 따라 켬) |
 | Esc / F10 | 커서 잠금 토글 / 세션 나가기 |
 
 ## 4. 폴더 구조
@@ -96,6 +97,7 @@ Builds/          플레이어 빌드 출력 (gitignore)
 
 **시스템별 복제**
 - 사격: 소유자가 로컬 히트스캔 → `ShotRpc(SendTo.NotMe)` 에 착탄 결과(점·대상 NetworkObjectId·피해·헤드샷·트레이서)를 실어 보냄 → 서버가 `TakeDamage`(피해량은 무기 최대×4 로 자름) + 소음, 다른 피어는 섬광/총성/트레이서/착탄 재현. 처치 히트마커는 복제된 체력으로 예측. **클라이언트 판정을 신뢰한다(협동 게임, 치트 방지 없음)**
+- 손전등: 켜짐 상태만 소유자 쓰기 NV, 빛/렌즈/빛줄기/소리는 각 피어가 상태 변화로 재현 (중간 참가 시 딸깍 없이 현재 상태로)
 - 무기: 총구 각도(`AimNet`)와 무기 상태(`LoadoutNet`: 주/보조·현재 슬롯·탄약·재장전)를 소유자 쓰기 NV 로. 원격은 모델 교체·재장전 3단 소리를 상태 변화로 재현. 지급/탄약 보충은 서버가 판단해 `GiveRpc/SetAmmoRpc/RefillRpc(SendTo.Owner)`. 원격 플레이어의 교체될 무기(드롭)는 서버가 보이는 상태로 계산해 `DroppedWeapon` 프리팹을 스폰
 - 밀치기: 소유자가 원뿔 판정 → `ShoveRpc` (서버가 경직/구출/피해)
 - 체력: `SurvivorHealth` 는 영구 HP + "임시 HP 값 + 서버 시각" (각 피어가 같은 감소식으로 계산, 매 프레임 전송 없음), 다운 체력도 같은 방식. 플래그/다운 횟수/담즙 끝 시각/제압자/끄는 사람/소생 진행 복제. 피격 이벤트는 `DamagedRpc`, 다운/소생/사망은 플래그 변화로 클라이언트에서도 같은 C# 이벤트를 올림 → 목소리·HUD·음악이 그대로
@@ -164,6 +166,7 @@ Builds/          플레이어 빌드 출력 (gitignore)
 
 - `WeaponData` 에셋은 **처음 생성할 때만** 프리셋을 넣는다(인스펙터 튜닝 보존). 코드 프리셋을 바꿨으면 `Reset Weapon Stats`.
 - 밀치기: 2m·70° 원뿔, 쿨다운 0.6초, 4연속부터 피로 1.2초.
+- **손전등** (2026-10-03, `Flashlight`): 조준 피벗 앞의 스포트라이트(30m, 52°, 따뜻한 흰색에 슬롯 색 18% 섞음)라 드래그된 총구 방향을 비춘다. 팀원 구별용으로 다른 사람 화면에는 슬롯 색 렌즈(발광)와 가산 블렌드 빛줄기 원뿔(9m, 정점 알파로 끝이 흐려짐)이 보이고, 내 화면에선 내 빛줄기를 숨긴다. 카메라가 남의 빛줄기 원뿔 안이나 축 근처(반지름+3.5m)에 들어오면 그 빛줄기를 흐려 화면이 뿌옇게 덮이지 않게 한다. 그림자는 내 손전등만(비용). 켜짐 = 소유자 쓰기 NV, 봇(서버)은 `Survivor.Leader` 의 상태를 따른다. 켜고 끌 때 딸깍(`flashlightClick`), 사망하면 꺼짐. 원뿔 메시는 런타임 생성, 빛줄기 머티리얼 `Flashlight_Beam`(URP Particles/Unlit 가산)·렌즈 `Flashlight_Lens` 는 `SurvivorFactory` 가 만든다
 
 ### 생존자 체력 (`SurvivorHealth`, L4D 규칙)
 - 영구 HP 100 + 임시 HP(초당 0.27 감소). 피해는 임시 HP부터 깎인다. 아군 사격은 10%.
@@ -258,7 +261,7 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 **멀티 루프:** (빌드가 낡았으면 `menu L4DLike/Build Player (Windows Dev)`) → 에디터 `open 챕터` + `play`(자동 호스트) → `run_player.sh -l4dclient 127.0.0.1 -l4dname 테스터` (~15초 뒤 슬롯 인계) → 양쪽 `invoke L4D.DevTools.NetStatus/TeamInfo` 로 비교, 클라이언트 조작은 `pb.sh`, 호스트 조작은 `ub.sh` → `pb.sh quit`. 반대로 빌드를 호스트(`-l4dhost`)로, 에디터는 `open L4D_Menu` + `play` + `invoke L4D.DevTools.Join 127.0.0.1` 로 클라이언트 쪽을 에디터에서 볼 수 있다. `sync.sh` 로 에디터 플레이가 멈추면 클라이언트는 메뉴로 돌아가므로 `pb.sh "invoke L4D.DevTools.Join 127.0.0.1"` 로 재접속
 
 **DevTools** (`invoke L4D.DevTools.X 인자`, 인자는 문자열 하나)
-- 네트워크: `NetStatus`(역할·클라이언트·RTT·조종자) · `TeamInfo`(생존자별 조종자/소유자/위치/체력/무기) · `Join ip[:port]` · `Host [챕터]` · `Leave` · `SetName 닉`
+- 네트워크: `NetStatus`(역할·클라이언트·RTT·조종자) · `TeamInfo`(생존자별 조종자/소유자/손전등/위치/체력/무기) · `Join ip[:port]` · `Host [챕터]` · `Leave` · `SetName 닉`
 - **게임 상태를 바꾸는 명령(스폰/피해/승리/봇/디렉터 등)은 호스트에서만 효과**가 있고, 입력·카메라·`Report`·`Interactables`·`GoToInteractable 이름` 은 각자 자기 생존자 기준
 - 입력: `Move x,y` · `Look dx,dy`(프레임당) · `Hold/Release/Press 액션명[,…]`(Fire, Aim, Sprint, Crouch, Jump, Reload, Interact, Shove, Slot1~5 …) · `Clear` · `SetYaw yaw,pitch` · `AimAt x,y,z`
 - 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차, holstered/drag, 끄는 중이면 dragDist 포함) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
@@ -285,5 +288,15 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 **완료 (모두 플레이 검증):** 0 도구 · 1 TPS 이동/카메라 · 2 무기+드래그+이중 레티클 · 3 커먼 좀비 · 4 생존자 체력 규칙 · 5 AI 디렉터 · 6 봇 3명 · 7 특수 감염자 4종 · 8 캠페인 챕터 1 · 9 사운드 디자인(절차 합성 효과음·목소리·적응형 음악·차폐·잔향) · 10 캠페인 5챕터(챕터 진행/상태 이월, 질주·피날레) · 추가: 이동 시 스프레드 → 조준 보빙, 총-몸 각도 제한, 사망/다운 중 상호작용 차단, 끌면서 소생 · **11 온라인 4인 협동**(NGO 호스트 권한, 메뉴/접속/슬롯 인계·복귀, 모든 시스템 복제, 에디터 호스트 + 빌드 클라이언트 / 빌드 호스트 + 에디터 클라이언트로 검증: 이동·사격 피해·사망·다운/끌기 소생 양방향·헌터 제압/밀치기 구출·무기 줍기/드롭·챕터 전환 이월·중간 참가·퇴장 봇 복귀·90초 부하 무오류)
 
 **다음 후보 (미구현):** Unity Relay/Lobby(포트 포워딩 없이 인터넷 접속), 호스트 이전, 서버 측 사격 검증/지연 보상, 대역폭 최적화(좀비 NT 틱 조절) · 투척무기(파이프폭탄 삐삐음이 좀비를 끌어당김, 화염병, 담즙병) · 근접무기 · Witch(울음소리 경고)/Charger/Jockey/Spitter · 메인/일시정지 메뉴, 옵션(감도, **효과음/음악 볼륨**), 난이도 · 좀비 풀링 · 실제 모델/애니메이션(+실제 녹음 사운드로 교체: `AudioFactory.Assign`의 클립만 바꾸면 됨) · 챕터 선택 메뉴 · 두 번째 캠페인 · (필요 시) Netcode 멀티
+
+**수정 예정 버그 (보고됨, 아직 안 고침)**
+- **[네트워크] 줍기 아이템이 클라이언트에서 사라지지 않음** (2026-10-02 보고: 호스트가 진통제를 가져갔는데 클라이언트 화면엔 그대로 남음)
+  - 추정 원인: 수량이 0 이 되면 `Net.Despawn` 이 in-scene 오브젝트를 `Despawn(false)` + 서버에서만 `SetActive(false)` 한다. NGO 는 클라이언트에서 디스폰만 하고 비활성화하지 않으며(`OnDespawnNonAuthorityObject`, DestroyGameObject=false), 같은 프레임에 디스폰돼 `_remaining = 0` NV 변경도 전달되지 않는다 → 클라이언트엔 보이고 프롬프트도 뜨지만 서버는 무시
+  - 영향: `ItemPickup`(구급상자/진통제, 수량 1), 수량이 있는 in-scene `WeaponPickup`. 떨군 무기(동적 스폰, `Despawn(true)`)는 정상. 중간 참가자도 같은 문제일 가능성
+  - 수정 방향: in-scene 줍기는 디스폰하지 말고 스폰 상태로 둔 채 `_remaining` NV(0 = 숨김)로 모든 피어가 렌더러/트리거를 끄게 하거나, 디스폰 전에 숨김 RPC 를 보낸다. 확인: 호스트가 줍고 클라이언트 `DevTools.Interactables` 에서 사라지는지, 중간 참가자에게도 안 보이는지
+- **[이동] 비탈/경사로를 내려갈 때 공중 판정** (2026-10-02 보고)
+  - 추정 원인: `SurvivorMotor` 는 접지 중 수직 속도를 -2 m/s 로만 붙인다(`if (IsGrounded && _verticalSpeed < 0f) _verticalSpeed = -2f`). 내려가는 경사에서 필요한 하강 속도(수평 속도 × tan 경사각, 예: 달리기 5.2 m/s·30° ≈ 3 m/s, 스프린트 ≈ 4.4 m/s)가 이보다 크면 캡슐이 바닥에서 떨어져 `CharacterController.isGrounded` 가 꺼진다 → `IsGrounded = false`
+  - 영향 (`IsGrounded` 를 쓰는 곳 전부): 공중 가속 4 m/s² 로 조작이 둔해짐, 스프린트 해제, 점프 불가, 무기 `Airborne` → 탄퍼짐 ×2·드래그 ×1.4·보빙 정지, 다리 공중 자세(`SurvivorVisual`), 발소리 끊김·착지음(`SurvivorAudio`). 복제되는 `MotorNet.grounded` 를 통해 다른 피어 화면에서도 공중 자세로 보임. 캠페인 계단/비계 경사로(챕터 2·3), 테스트 야드 경사로에서 재현될 것
+  - 수정 방향: 직전 프레임에 접지했고 점프/넉백 상승 중이 아니면 아래로 짧게(스텝 높이 + 여유, 약 0.5m) SphereCast 해서 바닥에 붙이는 ground snap, 또는 하강 속도를 수평 속도 × tan(slopeLimit) 만큼 주기. 판정용으로 짧은 접지 유예(코요테 타임 ~0.1초)를 두면 계단 끝 깜빡임도 줄어든다. 확인: 경사로를 달려/스프린트로 내려가며 `DevTools.Report` 의 `grounded` 가 계속 True 인지, 탄퍼짐(spread)이 2배로 튀지 않는지
 
 **알려진 한계:** (네트워크) 클라이언트 사격 판정 신뢰(치트 방지 없음) · 직접 IP 접속만(외부는 UDP 포트 포워딩) · 호스트가 나가면 세션 종료 · 클라이언트에서 피격 RPC 가 체력 NV 보다 먼저 오면 다운되는 순간 신음이 한 번 더 날 수 있음 · DevTools 상태 명령은 호스트 전용 · (기존) 봇이 가장 가까운 무기(대개 SMG)를 골라 무기 구성이 겹침 · 봇 전투력이 강한 편 · 보빙 주기/발소리 주기가 다리 애니메이션과 독립적 · 좀비는 벽 타기/낙하 링크 없음 · 그림자 포인트 라이트가 많아 섀도 아틀라스 경고 로그 · **플레이어가 죽으면 봇은 목표(세이프룸/버튼/스위치/탑승)를 스스로 진행하지 못하고 버틴다**(전멸하거나 재시작) · 질주 이벤트는 가만히 있으면 순식간에 압도됨(달려야 함) · 합성 목소리는 모음 위주라 말(대사)은 없음 · AudioMixer 없이 코드로 믹스(버스별 볼륨은 `MusicDirector`/`SoundDef.volume`) · 표면 재질별 발소리/착탄 구분 없음(콘크리트 하나)

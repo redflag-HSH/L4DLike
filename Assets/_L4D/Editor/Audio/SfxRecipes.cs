@@ -493,6 +493,17 @@ namespace L4D.EditorTools
             return Finish(y);
         }
 
+        // 손전등 스위치: 고무 버튼을 누르는 딸깍 + 놓는 딸깍 (짧고 건조하게)
+        public static float[] FlashlightClick(Rng rng)
+        {
+            var y = Buffer(0.18f);
+            AddClick(y, rng, 0f, 3400f, 0.9f, 0.0015f, 0.01f);
+            AddClick(y, rng, 0.004f, 1500f, 0.35f, 0.002f, 0.006f);
+            AddClick(y, rng, 0.07f, 2600f, 0.5f, 0.0015f, 0.008f);
+            Filter(y, F.High, 600f);
+            return Finish(y);
+        }
+
         public static float[] PickupItem(Rng rng)
         {
             var y = Buffer(0.4f);

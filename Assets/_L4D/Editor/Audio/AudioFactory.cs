@@ -134,6 +134,7 @@ namespace L4D.EditorTools
             Gen("Items/PickupWeapon", S.PickupWeapon);
             Gen("Items/PickupAmmo", S.PickupAmmo);
             Gen("Items/PickupItem", S.PickupItem);
+            Gen("Items/FlashlightClick", S.FlashlightClick);
 
             // 커먼 좀비
             Gen("Infected/Groan", 6, S.Groan);
@@ -305,6 +306,7 @@ namespace L4D.EditorTools
             b.pickupWeapon = Def("Items/PickupWeapon", 0.6f, 1f, 12f, 2, 100);
             b.pickupAmmo = Def("Items/PickupAmmo", 0.6f, 1f, 12f, 2, 100);
             b.pickupItem = Def("Items/PickupItem", 0.6f, 1f, 12f, 2, 100);
+            b.flashlightClick = Def("Items/FlashlightClick", 0.45f, 1f, 10f, 3, 140, 0.95f, 1.05f);
 
             // 좀비 목소리는 개체가 많아 동시 재생 수/쿨다운으로 합창을 제한한다
             b.zombieGroan = Def("Infected/Groan", 0.5f, 2f, 22f, 5, 180, 0.9f, 1.12f, 0.25f);

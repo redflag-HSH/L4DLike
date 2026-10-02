@@ -44,6 +44,7 @@ namespace L4D
         public SoundDef pickupWeapon;
         public SoundDef pickupAmmo;
         public SoundDef pickupItem;
+        public SoundDef flashlightClick;
 
         [Header("Common Infected")]
         public SoundDef zombieGroan;
