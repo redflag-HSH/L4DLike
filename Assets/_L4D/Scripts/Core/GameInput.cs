@@ -11,7 +11,7 @@ namespace L4D
         static GameInput _instance;
         public static GameInput I => _instance ??= new GameInput();
 
-        public readonly InputAction Move, Look, Fire, Aim, Reload, Interact, Shove, Jump, Crouch, Sprint, Scroll, SwapLast, Pause;
+        public readonly InputAction Move, Look, Fire, Aim, Reload, Interact, Shove, Jump, Crouch, Sprint, Scroll, SwapLast, Pause, Leave;
         public readonly InputAction[] Slots = new InputAction[5];
 
         readonly InputActionMap _map;
@@ -46,6 +46,8 @@ namespace L4D
             Scroll = _map.AddAction("Scroll", InputActionType.Value, "<Mouse>/scroll/y");
             SwapLast = _map.AddAction("SwapLast", InputActionType.Button, "<Keyboard>/q");
             Pause = _map.AddAction("Pause", InputActionType.Button, "<Keyboard>/escape");
+            // 세션 나가기 (메뉴로)
+            Leave = _map.AddAction("Leave", InputActionType.Button, "<Keyboard>/f10");
 
             for (int i = 0; i < Slots.Length; i++)
                 Slots[i] = _map.AddAction($"Slot{i + 1}", InputActionType.Button, $"<Keyboard>/{i + 1}");

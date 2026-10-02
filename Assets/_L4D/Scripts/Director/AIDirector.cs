@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace L4D
@@ -6,7 +7,9 @@ namespace L4D
     // L4D 식 AI 디렉터: 생존자 긴장도(intensity)로 템포를 조절해 호드를 몰아쳤다가 쉬게 한다.
     //   BuildUp → (긴장도 최고치) SustainPeak → PeakFade → Relax → BuildUp
     // 배회 좀비 개체 수 유지, 시야 밖 호드 스폰, 패닉 이벤트(크레센도/차량 경보) 처리.
-    public class AIDirector : MonoBehaviour
+    // 네트워크: 서버에서만 돈다. 스폰한 감염자는 네트워크 오브젝트로 Spawn, 알림/스팅어/호드 함성은 NetFx 로 모두에게.
+    //   템포와 패닉 여부는 복제해 클라이언트 음악(전투 강도)에 쓰고, 생존자별 긴장도는 Survivor.Intensity 로 복제한다.
+    public class AIDirector : NetBehaviour
     {
         public static AIDirector I { get; private set; }
 
@@ -56,10 +59,13 @@ namespace L4D
         public float panicWaveInterval = 12f;
         public Vector2Int panicWaveSize = new Vector2Int(14, 22);
 
-        public Tempo CurrentTempo { get; private set; } = Tempo.Inactive;
+        readonly NetworkVariable<byte> _tempoNet = new NetworkVariable<byte>(0, Everyone, ServerWrite);
+        readonly NetworkVariable<bool> _panicNet = new NetworkVariable<bool>(false, Everyone, ServerWrite);
+
+        public Tempo CurrentTempo => Auth ? _tempo : (Tempo)_tempoNet.Value;
         public float MaxIntensity { get; private set; }
         public float NextMobIn => Mathf.Max(0f, _nextMobTime - Time.time);
-        public bool PanicActive => _panicWavesLeft > 0;
+        public bool PanicActive => Auth ? _panicWavesLeft > 0 : _panicNet.Value;
         public int PendingSpawns => _pending.Count;
 
         struct Pending
@@ -74,6 +80,7 @@ namespace L4D
         readonly Dictionary<Survivor, float> _lastRise = new Dictionary<Survivor, float>();
         readonly List<Pending> _pending = new List<Pending>();
         readonly HashSet<SurvivorHealth> _hooked = new HashSet<SurvivorHealth>();
+        Tempo _tempo = Tempo.Inactive;
         float _tempoSince, _nextMobTime, _nextPopulationTick, _nextSpecialTime;
         int _panicWavesLeft;
         float _nextPanicWave;
@@ -85,16 +92,17 @@ namespace L4D
             CommonInfected.AnyDied += OnInfectedDied;
         }
 
-        void OnDestroy()
+        public override void OnDestroy()
         {
             CommonInfected.AnyDied -= OnInfectedDied;
             if (I == this) I = null;
+            base.OnDestroy();
         }
 
         void Start()
         {
             _prefab = GameDatabase.I != null ? GameDatabase.I.commonInfected : null;
-            if (autoActivate) Activate();
+            if (autoActivate && Auth) Activate();
         }
 
         public bool TankAlive
@@ -109,7 +117,7 @@ namespace L4D
 
         public void Activate()
         {
-            if (CurrentTempo != Tempo.Inactive) return;
+            if (!Auth || _tempo != Tempo.Inactive) return;
             SetTempo(Tempo.BuildUp);
             ScheduleNextMob();
             _nextSpecialTime = Time.time + Random.Range(specialInterval.x, specialInterval.y);
@@ -117,16 +125,19 @@ namespace L4D
 
         void SetTempo(Tempo t)
         {
-            CurrentTempo = t;
+            _tempo = t;
             _tempoSince = Time.time;
+            _tempoNet.Value = (byte)t;
         }
 
         void ScheduleNextMob() => _nextMobTime = Time.time + Random.Range(mobInterval.x, mobInterval.y);
 
         void Update()
         {
+            if (!Auth) return;
             HookSurvivors();
-            if (CurrentTempo == Tempo.Inactive || _prefab == null) return;
+            if (_panicNet.Value != _panicWavesLeft > 0) _panicNet.Value = _panicWavesLeft > 0;
+            if (_tempo == Tempo.Inactive || _prefab == null) return;
             if (GameFlow.I != null && GameFlow.I.IsGameOver) return;
 
             float now = Time.time;
@@ -160,15 +171,19 @@ namespace L4D
 
         public void AddIntensity(Survivor s, float amount)
         {
+            if (!Auth || s == null) return;
             _intensity.TryGetValue(s, out float v);
             _intensity[s] = Mathf.Clamp01(v + amount);
             _lastRise[s] = Time.time;
+            s.Intensity = _intensity[s];
         }
 
-        public float IntensityOf(Survivor s) => _intensity.TryGetValue(s, out float v) ? v : 0f;
+        // 서버는 직접 계산값, 클라이언트는 복제된 값
+        public float IntensityOf(Survivor s) => s == null ? 0f : Auth ? (_intensity.TryGetValue(s, out float v) ? v : 0f) : s.Intensity;
 
         void OnInfectedDied(CommonInfected z)
         {
+            if (!Auth) return;
             foreach (Survivor s in Survivor.All)
                 if (s.IsAlive && (s.Position - z.transform.position).sqrMagnitude < nearbyKillRadius * nearbyKillRadius)
                     AddIntensity(s, nearbyKillIntensity);
@@ -183,6 +198,7 @@ namespace L4D
                 _lastRise.TryGetValue(s, out float last);
                 if (now - last > decayDelay) v = Mathf.Max(0f, v - decayRate * dt);
                 _intensity[s] = v;
+                s.Intensity = v;
                 if (s.IsAlive) MaxIntensity = Mathf.Max(MaxIntensity, v);
             }
         }
@@ -191,7 +207,7 @@ namespace L4D
 
         void UpdateTempo(float now)
         {
-            switch (CurrentTempo)
+            switch (_tempo)
             {
                 case Tempo.BuildUp:
                     if (MaxIntensity >= peakThreshold) SetTempo(Tempo.SustainPeak);
@@ -214,7 +230,7 @@ namespace L4D
 
         void UpdateMobTimer(float now)
         {
-            bool mobsAllowed = (CurrentTempo == Tempo.BuildUp || CurrentTempo == Tempo.SustainPeak) && !TankAlive;
+            bool mobsAllowed = (_tempo == Tempo.BuildUp || _tempo == Tempo.SustainPeak) && !TankAlive;
             if (!mobsAllowed || PanicActive)
             {
                 // 휴식 중엔 타이머를 멈춘다
@@ -223,7 +239,7 @@ namespace L4D
             }
             if (now < _nextMobTime) return;
             if (SpawnMob(Random.Range(mobSize.x, mobSize.y + 1), "호드가 몰려옵니다!") > 0)
-                MusicDirector.Stinger(Sfx.Bank.stingerHorde);
+                NetFx.Stinger(Sfx.Bank.stingerHorde);
             ScheduleNextMob();
         }
 
@@ -231,31 +247,33 @@ namespace L4D
 
         public void TriggerPanic(string message = "패닉 이벤트! 호드가 몰려옵니다!", int waves = -1)
         {
-            if (CurrentTempo == Tempo.Inactive) Activate();
+            if (!Auth) return;
+            if (_tempo == Tempo.Inactive) Activate();
             // 진행 중인 패닉(특히 질주/피날레의 무한 패닉)을 짧게 덮어쓰지 않는다. 첫 웨이브는 2초 안에
             bool wasActive = PanicActive;
             _panicWavesLeft = Mathf.Max(_panicWavesLeft, waves > 0 ? waves : panicWaves);
             if (!wasActive || _nextPanicWave > Time.time + 2f) _nextPanicWave = Time.time + 2f;
-            MusicDirector.Stinger(Sfx.Bank.stingerPanic, 1f, true);
-            if (HUD.I != null) HUD.I.Toast(message, 4f);
+            NetFx.Stinger(Sfx.Bank.stingerPanic, 1f, true);
+            NetFx.Toast(message, 4f);
         }
 
         // 질주 이벤트/피날레: StopPanic 전까지 웨이브가 끝없이 온다
         public void StartEndlessPanic(string message, bool stinger = true)
         {
-            if (CurrentTempo == Tempo.Inactive) Activate();
+            if (!Auth) return;
+            if (_tempo == Tempo.Inactive) Activate();
             _panicWavesLeft = int.MaxValue;
             _nextPanicWave = Time.time + 2f;
-            if (stinger) MusicDirector.Stinger(Sfx.Bank.stingerPanic, 1f, true);
-            if (message != null && HUD.I != null) HUD.I.Toast(message, 4f);
+            if (stinger) NetFx.Stinger(Sfx.Bank.stingerPanic, 1f, true);
+            if (message != null) NetFx.Toast(message, 4f);
         }
 
         public void StopPanic()
         {
-            if (_panicWavesLeft <= 0) return;
+            if (!Auth || _panicWavesLeft <= 0) return;
             _panicWavesLeft = 0;
             _pending.Clear(); // 아직 나오지 않은 웨이브는 취소
-            if (CurrentTempo != Tempo.Relax && CurrentTempo != Tempo.Inactive) SetTempo(Tempo.PeakFade);
+            if (_tempo != Tempo.Relax && _tempo != Tempo.Inactive) SetTempo(Tempo.PeakFade);
         }
 
         void UpdatePanic(float now)
@@ -267,13 +285,14 @@ namespace L4D
             if (endless && _pending.Count > 24) return;
             if (!endless) _panicWavesLeft--;
             SpawnMob(Random.Range(panicWaveSize.x, panicWaveSize.y + 1), null);
-            if (_panicWavesLeft == 0 && CurrentTempo != Tempo.Relax) SetTempo(Tempo.PeakFade);
+            if (_panicWavesLeft == 0 && _tempo != Tempo.Relax) SetTempo(Tempo.PeakFade);
         }
 
         // ---------------- Spawning ----------------
 
         public int SpawnMob(int count, string toast, Survivor target = null)
         {
+            if (!Auth) return 0;
             Survivor anchor = target != null ? target : PickAnchorSurvivor();
             if (anchor == null) return 0;
 
@@ -297,17 +316,18 @@ namespace L4D
                     target = target,
                 });
             }
-            if (toast != null && HUD.I != null) HUD.I.Toast(toast, 3f);
+            if (toast != null) NetFx.Toast(toast, 3f);
             // 호드가 오는 방향에서 멀리 함성이 들린다 (방향 단서)
-            Sfx.Play(Sfx.Bank.hordeRoar, points[0] + Vector3.up * 2f);
+            NetFx.Sound(Sfx.Bank.hordeRoar, points[0] + Vector3.up * 2f);
             return count;
         }
 
         // 담즙 맞은 생존자에게 호드 (부머)
         public void BileMob(Survivor target)
         {
-            if (CurrentTempo == Tempo.Inactive) Activate();
-            MusicDirector.Stinger(Sfx.Bank.stingerHorde);
+            if (!Auth) return;
+            if (_tempo == Tempo.Inactive) Activate();
+            NetFx.Stinger(Sfx.Bank.stingerHorde);
             SpawnMob(Random.Range(bileMobSize.x, bileMobSize.y + 1), null, target);
             foreach (CommonInfected z in CommonInfected.All)
                 if ((z.transform.position - target.Position).sqrMagnitude < 40f * 40f) z.BeginChase(target);
@@ -317,7 +337,7 @@ namespace L4D
 
         void UpdateSpecials(float now)
         {
-            bool allowed = CurrentTempo == Tempo.BuildUp || CurrentTempo == Tempo.SustainPeak;
+            bool allowed = _tempo == Tempo.BuildUp || _tempo == Tempo.SustainPeak;
             if (!allowed || TankAlive)
             {
                 _nextSpecialTime += Time.deltaTime;
@@ -333,6 +353,7 @@ namespace L4D
 
         public SpecialInfected SpawnSpecial(SpecialType type)
         {
+            if (!Auth) return null;
             GameDatabase db = GameDatabase.I;
             GameObject prefab = type switch
             {
@@ -346,8 +367,9 @@ namespace L4D
             float min = type == SpecialType.Tank ? 25f : specialMinDistance;
             float max = type == SpecialType.Tank ? 45f : specialMaxDistance;
             if (!SpawnFinder.Find(anchor.Position, min, max, 0.7f, true, out Vector3 p)) return null;
-            GameObject go = Instantiate(prefab, p, Quaternion.identity, transform);
-            if (type == SpecialType.Tank && HUD.I != null) HUD.I.Toast("탱크가 나타났다!", 4f);
+            GameObject go = Instantiate(prefab, p, Quaternion.identity);
+            Net.Spawn(go);
+            if (type == SpecialType.Tank) NetFx.Toast("탱크가 나타났다!", 4f);
             return go.GetComponent<SpecialInfected>();
         }
 
@@ -369,7 +391,8 @@ namespace L4D
             if (!UnityEngine.AI.NavMesh.SamplePosition(position, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return null;
             // 호드 지터 + 재샘플링이 벽 너머 세이프룸 바닥으로 넘어가는 경우까지 막는다
             if (SpawnFinder.InNoSpawnZone(hit.position)) return null;
-            GameObject go = Instantiate(_prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), transform);
+            GameObject go = Instantiate(_prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            Net.Spawn(go);
             return go.GetComponent<CommonInfected>();
         }
 
@@ -385,13 +408,13 @@ namespace L4D
                 float near = SpawnFinder.NearestSurvivorDistance(z.transform.position);
                 if (near > despawnDistance && SpawnFinder.IsHidden(z.transform.position))
                 {
-                    Destroy(z.gameObject);
+                    Net.Despawn(z.gameObject);
                     continue;
                 }
                 calm++;
             }
 
-            if (CurrentTempo == Tempo.PeakFade) return;
+            if (_tempo == Tempo.PeakFade) return;
             int room = Mathf.Min(wandererCount - calm, maxCommons - all.Count, 4);
             Survivor anchor = PickAnchorSurvivor();
             if (anchor == null) return;

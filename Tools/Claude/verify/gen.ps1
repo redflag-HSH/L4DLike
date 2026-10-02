@@ -53,7 +53,11 @@ $extra
 
 $rt = Get-Refs "$proj\Assembly-CSharp.csproj"
 $ed = Get-Refs "$proj\Assembly-CSharp-Editor.csproj"
-$ed.Refs = $ed.Refs | Where-Object { $_ -notmatch "Assembly-CSharp\.dll$" }
+# editor csproj can lag behind package changes: also give it every runtime reference (deduped)
+$names = @{}
+foreach ($r in $ed.Refs) { $names[[IO.Path]::GetFileName($r)] = $true }
+$extra = @($rt.Refs | Where-Object { -not $names.ContainsKey([IO.Path]::GetFileName($_)) })
+$ed.Refs = @($ed.Refs + $extra) | Where-Object { $_ -notmatch "Assembly-CSharp\.dll$" }
 
 Write-Proj "L4DRuntime" $rt "$proj\Assets\_L4D\**\*.cs" "$proj\Assets\_L4D\**\Editor\**\*.cs" ""
 $pr = "  <ItemGroup><ProjectReference Include=`"..\L4DRuntime\L4DRuntime.csproj`" /></ItemGroup>"

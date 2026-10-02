@@ -2,9 +2,8 @@ using UnityEngine;
 
 namespace L4D
 {
-    // 챕터 씬 정보 (빌더가 배치). 시작 시 이전 챕터 상태를 적용하고, 클리어 시 GameFlow 가 다음 씬을 로드한다.
-    // WeaponHandler.Start(기본 무기 지급) 뒤에 적용해야 하므로 늦게 실행한다.
-    [DefaultExecutionOrder(1000)]
+    // 챕터 씬 정보 (빌더가 배치, 모든 피어 동일한 정적 데이터). 클리어 시 GameFlow 가 다음 씬을 네트워크로 로드한다.
+    // 이전 챕터 상태 적용은 GameFlow 가 생존자를 스폰할 때 서버에서 한다 (Campaign.ApplyTo).
     public class ChapterInfo : MonoBehaviour
     {
         public static ChapterInfo I { get; private set; }
@@ -25,11 +24,6 @@ namespace L4D
         void OnDestroy()
         {
             if (I == this) I = null;
-        }
-
-        void Start()
-        {
-            foreach (Survivor s in Survivor.All) Campaign.ApplyTo(s);
         }
     }
 }

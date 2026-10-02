@@ -3,8 +3,9 @@ using UnityEngine;
 namespace L4D
 {
     // 박스 영역 안의 생존자를 폴링으로 추적 (CharacterController 트리거 이벤트에 의존하지 않음)
+    // 네트워크: 판정은 서버에서만 (게임 진행을 바꾸므로). 안내 메시지(HintZone)처럼 각자 화면에만 영향을 주는 영역은 LocalOnly.
     [RequireComponent(typeof(BoxCollider))]
-    public abstract class SurvivorZone : MonoBehaviour
+    public abstract class SurvivorZone : NetBehaviour
     {
         // 감염자 스폰 금지 영역 (세이프룸). SpawnFinder 가 검사한다
         public static readonly System.Collections.Generic.List<SurvivorZone> SpawnBlockers = new System.Collections.Generic.List<SurvivorZone>();
@@ -13,6 +14,8 @@ namespace L4D
         float _nextCheck;
 
         protected virtual bool BlocksSpawns => false;
+        // true = 모든 피어가 각자 판정 (자기 화면 전용 효과)
+        protected virtual bool LocalOnly => false;
 
         protected virtual void Awake()
         {
@@ -61,8 +64,9 @@ namespace L4D
             return alive > 0;
         }
 
-        void Update()
+        protected virtual void Update()
         {
+            if (!LocalOnly && !Auth) return;
             if (Time.time < _nextCheck) return;
             _nextCheck = Time.time + 0.25f;
             Check();

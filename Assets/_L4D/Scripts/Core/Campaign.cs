@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace L4D
 {
-    // 챕터 사이에 이어지는 캠페인 상태 (씬 로드를 넘어 유지되는 정적 데이터).
+    // 챕터 사이에 이어지는 캠페인 상태 (씬 로드를 넘어 유지되는 정적 데이터). 서버(호스트)에만 존재한다.
     // L4D 규칙: 챕터를 클리어하면 체력/흑백/무기/탄약/아이템이 다음 챕터로 이어진다.
     //   사망한 생존자는 50 HP 권총만으로 부활, 다운 상태였던 생존자는 소생된 상태(1 + 임시 29)로 시작.
     //   전멸하면 챕터 시작 때 상태로 다시 시작한다 (캡처는 클리어할 때만 하므로 그대로 재적용된다).
@@ -76,7 +76,7 @@ namespace L4D
             ChaptersCleared++;
         }
 
-        // 챕터 시작 시 저장된 상태를 적용 (없으면 기본 상태 그대로)
+        // 챕터 시작 시 저장된 상태를 적용 (없으면 기본 상태 그대로). GameFlow 가 생존자를 스폰하기 직전에 서버에서 호출
         public static void ApplyTo(Survivor s)
         {
             if (!Carry.TryGetValue(s.displayName, out SurvivorState st)) return;
@@ -99,12 +99,7 @@ namespace L4D
             if (st.primary != null && s.Weapons != null)
             {
                 s.Weapons.Give(st.primary);
-                WeaponInstance p = s.Weapons.GetSlot(WeaponSlot.Primary);
-                if (p != null)
-                {
-                    p.magazine = st.magazine;
-                    p.reserve = st.reserve;
-                }
+                s.Weapons.SetAmmo(WeaponSlot.Primary, st.magazine, st.reserve);
             }
         }
 

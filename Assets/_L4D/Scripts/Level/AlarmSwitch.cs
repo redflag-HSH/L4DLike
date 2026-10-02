@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace L4D
 {
     // 질주 이벤트의 경보 해제 스위치 (경보가 울리는 동안만 사용 가능). gate 가 있으면 경보를 끄면서 연다
@@ -13,7 +15,7 @@ namespace L4D
         public override void Interact(Interactor who)
         {
             if (gauntlet == null || !gauntlet.IsActive) return;
-            Sfx.Play(Sfx.Bank.panicButton, transform.position);
+            NetFx.Sound(Sfx.Bank.panicButton, transform.position);
             gauntlet.Stop();
             if (gate != null) gate.BeginOpening();
         }

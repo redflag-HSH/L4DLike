@@ -1,9 +1,13 @@
 using System;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace L4D
 {
     // L4D 생존자 체력: 영구 HP + 임시 HP(진통제/소생), 다운(incap) → 소생, 3번째 다운은 사망, 흑백 상태.
+    // 서버 권한: 모든 변경은 서버에서, 상태는 NetworkVariable 로 복제된다.
+    //   임시 HP/다운 체력처럼 시간에 따라 줄어드는 값은 "값 + 서버 시각"으로 보내 각 피어가 같은 식으로 계산한다 (매 프레임 전송 없음).
+    //   이벤트(피격/다운/소생/사망)는 서버에서 바로, 클라이언트에서는 RPC·상태 변화로 같은 이벤트를 다시 올린다 → 목소리/HUD/음악이 그대로 동작
     public class SurvivorHealth : Health
     {
         [Header("Temp Health")]
@@ -26,30 +30,81 @@ namespace L4D
         [Range(0.3f, 1f)] public float hitSlow = 0.8f;
         public float hitSlowTime = 0.35f;
 
-        public float TempHealth { get; private set; }
-        public float Total => Current + TempHealth;
-        public bool IsIncapacitated { get; private set; }
-        public float IncapHealth { get; private set; }
-        public int IncapCount { get; private set; }
-        public bool IsBlackAndWhite => IncapCount >= maxIncaps;
-        public bool IsDead { get; private set; }
-        public float LastDamageTime { get; private set; } = -99f;
-        // 소생 받는 중 (HUD 표시용, ReviveTarget 이 설정)
-        public float BeingRevivedProgress { get; set; }
-        // 끌면서 소생해 주는 팀원 (끌려가는 동안 스스로 몸을 돌리지 않는다)
-        public Survivor DraggedBy { get; set; }
+        const byte FlagIncap = 1, FlagDead = 2;
 
-        // 특수 감염자에게 제압됨 (헌터/스모커). 팀원이 풀어줘야 한다
-        public SpecialInfected PinnedBy { get; set; }
+        readonly NetworkVariable<float> _temp = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        readonly NetworkVariable<float> _tempStamp = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        readonly NetworkVariable<float> _incap = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        readonly NetworkVariable<float> _incapStamp = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        readonly NetworkVariable<byte> _flags = new NetworkVariable<byte>(0, Everyone, ServerWrite);
+        readonly NetworkVariable<byte> _incapCount = new NetworkVariable<byte>(0, Everyone, ServerWrite);
+        readonly NetworkVariable<float> _biledUntil = new NetworkVariable<float>(-1f, Everyone, ServerWrite);
+        readonly NetworkVariable<float> _revive = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        readonly NetworkVariable<NetworkObjectReference> _pinnedBy = new NetworkVariable<NetworkObjectReference>(default, Everyone, ServerWrite);
+        readonly NetworkVariable<NetworkObjectReference> _draggedBy = new NetworkVariable<NetworkObjectReference>(default, Everyone, ServerWrite);
+
+        public float TempHealth
+        {
+            get
+            {
+                if (IsIncapacitated || IsDead) return 0f;
+                return Mathf.Max(0f, _temp.Value - tempDecayRate * Mathf.Max(0f, Net.Now - _tempStamp.Value));
+            }
+        }
+        public float Total => Current + TempHealth;
+        public bool IsIncapacitated => (_flags.Value & FlagIncap) != 0;
+        public float IncapHealth => IsIncapacitated ? Mathf.Max(0f, _incap.Value - incapBleedRate * Mathf.Max(0f, Net.Now - _incapStamp.Value)) : 0f;
+        public int IncapCount => _incapCount.Value;
+        public bool IsBlackAndWhite => IncapCount >= maxIncaps;
+        public bool IsDead => (_flags.Value & FlagDead) != 0;
+        // 이 피어에서 마지막으로 피격 이벤트를 받은 시각 (피격 둔화)
+        public float LastDamageTime { get; private set; } = -99f;
+
+        // 소생 받는 중 (HUD 표시용, ReviveTarget 이 서버에서 설정)
+        public float BeingRevivedProgress
+        {
+            get => _revive.Value;
+            set
+            {
+                if (!Auth) return;
+                if (value == 0f ? _revive.Value != 0f : Mathf.Abs(_revive.Value - value) > 0.004f) _revive.Value = value;
+            }
+        }
+
+        // 끌면서 소생해 주는 팀원 (끌려가는 동안 스스로 몸을 돌리지 않는다). 서버에서 설정
+        Survivor _draggedByLocal;
+        public Survivor DraggedBy
+        {
+            get => Auth ? _draggedByLocal : Resolve<Survivor>(_draggedBy.Value);
+            set
+            {
+                if (!Auth) return;
+                _draggedByLocal = value;
+                _draggedBy.Value = Ref(value);
+            }
+        }
+
+        // 특수 감염자에게 제압됨 (헌터/스모커). 팀원이 풀어줘야 한다. 서버에서 설정
+        SpecialInfected _pinnedByLocal;
+        public SpecialInfected PinnedBy
+        {
+            get => Auth ? _pinnedByLocal : Resolve<SpecialInfected>(_pinnedBy.Value);
+            set
+            {
+                if (!Auth) return;
+                _pinnedByLocal = value;
+                _pinnedBy.Value = Ref(value);
+            }
+        }
         public bool IsPinned => PinnedBy != null;
+
         // 부머 담즙: 시야 방해 + 좀비 집중 공격
-        public float BiledUntil { get; private set; } = -1f;
-        public bool IsBiled => Time.time < BiledUntil;
+        public bool IsBiled => Net.Now < _biledUntil.Value;
 
         public void ApplyBile(float duration)
         {
-            if (IsDead) return;
-            BiledUntil = Mathf.Max(BiledUntil, Time.time + duration);
+            if (!Auth || IsDead) return;
+            _biledUntil.Value = Mathf.Max(_biledUntil.Value, Net.Now + duration);
         }
 
         public override bool IsAlive => !IsDead;
@@ -59,6 +114,7 @@ namespace L4D
         public event Action Healed;
 
         SurvivorMotor _motor;
+        byte _seenFlags;
 
         protected override void Awake()
         {
@@ -67,124 +123,198 @@ namespace L4D
             _motor = GetComponent<SurvivorMotor>();
         }
 
+        public override void OnNetworkSpawn()
+        {
+            _seenFlags = _flags.Value;
+            _flags.OnValueChanged += OnFlagsChanged;
+        }
+
+        public override void OnNetworkDespawn() => _flags.OnValueChanged -= OnFlagsChanged;
+
+        static NetworkObjectReference Ref(Component c)
+        {
+            if (c == null) return default;
+            var no = c.GetComponent<NetworkObject>();
+            return no != null && no.IsSpawned ? new NetworkObjectReference(no) : default;
+        }
+
+        static T Resolve<T>(NetworkObjectReference r) where T : Component =>
+            r.TryGet(out NetworkObject no) && no != null ? no.GetComponent<T>() : null;
+
+        // ---------------- Server: damage ----------------
+
         public override void TakeDamage(in DamageInfo info)
         {
-            if (IsDead || info.amount <= 0f) return;
+            if (!Auth || IsDead || info.amount <= 0f) return;
             float amount = info.amount;
             if (info.attackerTeam == Team.Survivor && info.attacker != gameObject) amount *= friendlyFireScale;
             if (amount <= 0f) return;
 
-            LastDamageTime = Time.time;
+            var applied = info;
+            applied.amount = amount;
             if (IsIncapacitated)
             {
-                IncapHealth -= amount;
-                RaiseDamaged(info);
-                if (IncapHealth <= 0f) Kill(info);
+                SetIncap(IncapHealth - amount);
+                Notify(info);
+                if (IncapHealth <= 0f) Kill(applied);
                 return;
             }
 
             // 임시 HP 부터 깎는다
-            float fromTemp = Mathf.Min(TempHealth, amount);
-            TempHealth -= fromTemp;
+            float temp = TempHealth;
+            float fromTemp = Mathf.Min(temp, amount);
+            SetTemp(temp - fromTemp);
             Current = Mathf.Max(0f, Current - (amount - fromTemp));
-            RaiseDamaged(info);
+            Notify(info);
 
             if (Current <= 0f && TempHealth <= 0f)
             {
-                if (IncapCount >= maxIncaps) Kill(info);
+                if (IncapCount >= maxIncaps) Kill(applied);
                 else Incapacitate();
             }
         }
 
+        // 서버: 이벤트 + 클라이언트 전달 (원래 피해량 기준으로 보내 SurvivorAudio 가 같은 계산을 한다)
+        void Notify(in DamageInfo raw)
+        {
+            LastDamageTime = Time.time;
+            RaiseDamaged(raw);
+            if (IsSpawned && Net.IsOnline)
+                DamagedRpc(raw.amount, raw.point, raw.direction, Net.IdOf(raw.attacker != null ? raw.attacker.transform : null), (byte)raw.attackerTeam, (byte)raw.type);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        void DamagedRpc(float amount, Vector3 point, Vector3 direction, ulong attacker, byte attackerTeam, byte type)
+        {
+            LastDamageTime = Time.time;
+            NetworkObject a = Net.Find(attacker);
+            RaiseDamaged(new DamageInfo
+            {
+                amount = amount, point = point, direction = direction, attacker = a != null ? a.gameObject : null,
+                attackerTeam = (Team)attackerTeam, type = (DamageType)type,
+            });
+        }
+
+        void SetTemp(float value)
+        {
+            _temp.Value = Mathf.Max(0f, value);
+            _tempStamp.Value = Net.Now;
+        }
+
+        void SetIncap(float value)
+        {
+            _incap.Value = Mathf.Max(0f, value);
+            _incapStamp.Value = Net.Now;
+        }
+
+        void SetFlags(bool incap, bool dead)
+        {
+            byte f = (byte)((incap ? FlagIncap : 0) | (dead ? FlagDead : 0));
+            if (_flags.Value == f) return;
+            byte old = _flags.Value;
+            _flags.Value = f;
+            RaiseFlagEvents(old, f);
+        }
+
         void Incapacitate()
         {
-            IsIncapacitated = true;
-            IncapHealth = maxIncapHealth;
-            IncapCount++;
+            SetIncap(maxIncapHealth);
+            _incapCount.Value = (byte)Mathf.Min(255, IncapCount + 1);
             Current = 0f;
-            TempHealth = 0f;
-            Incapacitated?.Invoke();
+            SetTemp(0f);
+            SetFlags(true, false);
         }
 
         void Kill(in DamageInfo info)
         {
             if (PinnedBy != null) PinnedBy.ReleasePin();
-            IsDead = true;
-            IsIncapacitated = false;
             Current = 0f;
-            TempHealth = 0f;
-            IncapHealth = 0f;
-            RaiseDied(info);
+            SetTemp(0f);
+            SetIncap(0f);
+            BeingRevivedProgress = 0f;
+            SetFlags(false, true);
         }
 
         public void Revive()
         {
-            if (!IsIncapacitated || IsDead) return;
-            IsIncapacitated = false;
+            if (!Auth || !IsIncapacitated || IsDead) return;
             BeingRevivedProgress = 0f;
             Current = 1f;
-            TempHealth = reviveTempHealth - 1f;
-            Revived?.Invoke();
+            SetTemp(reviveTempHealth - 1f);
+            SetFlags(false, false);
         }
 
         // 구급상자: 잃은 체력의 80% 회복, 임시 HP 제거, 흑백 해제
         public void HealWithMedkit()
         {
-            if (IsDead || IsIncapacitated) return;
+            if (!Auth || IsDead || IsIncapacitated) return;
             Current = Mathf.Min(maxHealth, Current + (maxHealth - Current) * 0.8f);
-            TempHealth = 0f;
-            IncapCount = 0;
+            SetTemp(0f);
+            _incapCount.Value = 0;
             Healed?.Invoke();
         }
 
-        // 이전 챕터에서 이어받은 상태 (Campaign.ApplyTo)
+        // 이전 챕터에서 이어받은 상태 (Campaign.ApplyTo, 서버에서 스폰 직전)
         public void ApplyCarriedState(float health, float temp, int incapCount)
         {
-            IsDead = false;
-            IsIncapacitated = false;
+            if (!Auth) return;
             Current = Mathf.Clamp(health, 1f, maxHealth);
-            TempHealth = Mathf.Clamp(temp, 0f, maxHealth - Current);
-            IncapCount = Mathf.Clamp(incapCount, 0, maxIncaps);
+            SetTemp(Mathf.Clamp(temp, 0f, maxHealth - Current));
+            _incapCount.Value = (byte)Mathf.Clamp(incapCount, 0, maxIncaps);
+            SetFlags(false, false);
         }
 
         public void AddTempHealth(float amount)
         {
-            if (IsDead || IsIncapacitated) return;
-            TempHealth = Mathf.Min(TempHealth + amount, maxHealth - Current);
+            if (!Auth || IsDead || IsIncapacitated) return;
+            SetTemp(Mathf.Min(TempHealth + amount, maxHealth - Current));
             Healed?.Invoke();
         }
 
         public override void ResetHealth()
         {
+            if (!Auth) return;
             base.ResetHealth();
-            IsDead = false;
-            IsIncapacitated = false;
-            TempHealth = 0f;
-            IncapCount = 0;
+            SetTemp(0f);
+            _incapCount.Value = 0;
+            SetFlags(false, false);
+        }
+
+        // ---------------- Events from state ----------------
+
+        void OnFlagsChanged(byte previous, byte current)
+        {
+            if (IsServer) return; // 서버는 SetFlags 에서 이미 올렸다
+            RaiseFlagEvents(_seenFlags, current);
+        }
+
+        void RaiseFlagEvents(byte old, byte now)
+        {
+            _seenFlags = now;
+            bool wasIncap = (old & FlagIncap) != 0, isIncap = (now & FlagIncap) != 0;
+            bool wasDead = (old & FlagDead) != 0, isDead = (now & FlagDead) != 0;
+            if (!wasDead && isDead) RaiseDied(new DamageInfo { type = DamageType.Bleed, attackerTeam = Team.Neutral });
+            else if (!wasIncap && isIncap) Incapacitated?.Invoke();
+            else if (wasIncap && !isIncap && !isDead) Revived?.Invoke();
         }
 
         void Update()
         {
-            float dt = Time.deltaTime;
             if (IsDead) return;
 
-            if (IsIncapacitated)
-            {
-                IncapHealth -= incapBleedRate * dt;
-                if (IncapHealth <= 0f) Kill(new DamageInfo { type = DamageType.Bleed, attacker = gameObject, attackerTeam = Team.Neutral });
-            }
-            else if (TempHealth > 0f)
-            {
-                TempHealth = Mathf.Max(0f, TempHealth - tempDecayRate * dt);
-            }
+            // 다운 중 출혈사 (서버)
+            if (Auth && IsIncapacitated && IncapHealth <= 0f)
+                Kill(new DamageInfo { type = DamageType.Bleed, attacker = gameObject, attackerTeam = Team.Neutral });
 
+            // 이동 배율/입력 잠금/누운 자세: 복제된 상태로 모든 피어가 같은 값을 계산 (실제로 쓰는 건 소유자)
             if (_motor != null)
             {
                 float speed = Total < limpThreshold ? limpSpeed : 1f;
                 if (Time.time - LastDamageTime < hitSlowTime) speed *= hitSlow;
                 _motor.SpeedMultiplier = speed;
                 _motor.InputLocked = IsIncapacitated || IsPinned;
-                _motor.Prone = IsIncapacitated || (PinnedBy != null && PinnedBy.Type == SpecialType.Hunter);
+                SpecialInfected pinner = PinnedBy;
+                _motor.Prone = IsIncapacitated || (pinner != null && pinner.Type == SpecialType.Hunter);
             }
         }
     }

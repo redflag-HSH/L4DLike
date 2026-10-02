@@ -3,6 +3,7 @@ using UnityEngine;
 namespace L4D
 {
     // 헌터: 웅크려 예비동작 → 포물선 도약 → 생존자를 깔아뭉개고 할퀸다. 팀원이 헌터를 밀치거나 죽여야 풀린다.
+    // 네트워크: 도약 궤적은 서버가 직접 움직이고 NetworkTransform 이 옮긴다. 단계는 복제되어 자세가 맞춰진다.
     public class Hunter : SpecialInfected
     {
         public override SpecialType Type => SpecialType.Hunter;
@@ -20,21 +21,26 @@ namespace L4D
         public float shredDamage = 4f;
         public float shredInterval = 0.4f;
 
-        enum Phase { Stalk, Crouch, Leap, Recover, Pinning }
+        enum Phase : byte { Stalk, Crouch, Leap, Recover, Pinning }
 
-        Phase _phase;
+        Phase CurPhase
+        {
+            get => (Phase)NetPhase;
+            set => NetPhase = (byte)value;
+        }
+
         float _phaseUntil, _nextPounce, _nextShred;
         Vector3 _leapVelocity;
 
-        public bool IsLeaping => _phase == Phase.Leap;
+        public bool IsLeaping => CurPhase == Phase.Leap;
         protected override SoundDef IdleVoice => Sfx.Bank.hunterIdle;
         protected override SoundDef DeathVoice => Sfx.Bank.hunterDeath;
-        public override float PoseCrouch => _phase == Phase.Crouch ? 1f : _phase == Phase.Pinning ? 0.8f : 0.45f;
-        public override float PoseArmsForward => _phase == Phase.Leap || _phase == Phase.Pinning ? 1f : 0.3f;
+        public override float PoseCrouch => CurPhase == Phase.Crouch ? 1f : CurPhase == Phase.Pinning ? 0.8f : 0.45f;
+        public override float PoseArmsForward => CurPhase == Phase.Leap || CurPhase == Phase.Pinning ? 1f : 0.3f;
 
         protected override void Think(float now, float dt)
         {
-            switch (_phase)
+            switch (CurPhase)
             {
                 case Phase.Stalk:
                 {
@@ -47,7 +53,7 @@ namespace L4D
                     float d = DistanceTo(t);
                     if (d <= pounceMaxRange && now >= _nextPounce && CanSee(t, pounceMaxRange + 1f))
                     {
-                        _phase = Phase.Crouch;
+                        CurPhase = Phase.Crouch;
                         _phaseUntil = now + pounceWindup;
                         StopMoving();
                         Say(Sfx.Bank.hunterWarn, 2f); // 도약 직전 날카로운 비명 = 피하거나 밀칠 신호
@@ -60,7 +66,7 @@ namespace L4D
                 case Phase.Crouch:
                     if (Target == null || !Target.IsAlive || Target.IsPinned)
                     {
-                        _phase = Phase.Stalk;
+                        CurPhase = Phase.Stalk;
                         return;
                     }
                     Face(Target.Position, dt);
@@ -70,7 +76,7 @@ namespace L4D
                     UpdateLeap(now, dt);
                     break;
                 case Phase.Recover:
-                    if (now >= _phaseUntil) _phase = Phase.Stalk;
+                    if (now >= _phaseUntil) CurPhase = Phase.Stalk;
                     break;
                 case Phase.Pinning:
                     UpdatePin(now);
@@ -87,7 +93,7 @@ namespace L4D
             Vector3 horizontal = new Vector3(to.x, 0f, to.z) / t;
             _leapVelocity = horizontal + Vector3.up * vy;
             Agent.enabled = false;
-            _phase = Phase.Leap;
+            CurPhase = Phase.Leap;
             _phaseUntil = now + 2.5f;
         }
 
@@ -132,7 +138,7 @@ namespace L4D
         void Land(float now)
         {
             RestoreAgent();
-            _phase = Phase.Recover;
+            CurPhase = Phase.Recover;
             _phaseUntil = now + 0.6f;
             _nextPounce = now + pounceCooldown;
         }
@@ -140,10 +146,10 @@ namespace L4D
         void Pin(Survivor s, float now)
         {
             BeginPin(s);
-            _phase = Phase.Pinning;
+            CurPhase = Phase.Pinning;
             _nextShred = now + shredInterval;
             _manualVelocity = Vector3.zero;
-            Sfx.Play(Sfx.Bank.hunterPounce, s.ChestPosition);
+            NetFx.Sound(Sfx.Bank.hunterPounce, s.ChestPosition);
             s.SurvivorHealth.TakeDamage(new DamageInfo
             {
                 amount = pounceDamage, type = DamageType.Infected, point = s.ChestPosition, direction = transform.forward,
@@ -164,7 +170,7 @@ namespace L4D
             transform.rotation = Quaternion.LookRotation(-victim.transform.forward);
             if (now < _nextShred) return;
             _nextShred = now + shredInterval;
-            Sfx.Play(Sfx.Bank.hunterShred, victim.Position + Vector3.up * 0.4f);
+            NetFx.Sound(Sfx.Bank.hunterShred, victim.Position + Vector3.up * 0.4f);
             victim.SurvivorHealth.TakeDamage(new DamageInfo
             {
                 amount = shredDamage, type = DamageType.Infected, point = victim.ChestPosition, direction = Vector3.down,
@@ -178,15 +184,15 @@ namespace L4D
             // 피해자 옆으로 떨어져 나간다
             transform.position = s.Position + (transform.position - s.Position).normalized * 1.2f;
             RestoreAgent();
-            _phase = Phase.Recover;
+            CurPhase = Phase.Recover;
             _phaseUntil = Time.time + 0.5f;
             _nextPounce = Time.time + pounceCooldown;
         }
 
         public override void Shove(Vector3 direction, GameObject by)
         {
-            if (IsDead) return;
-            if (_phase == Phase.Leap) Land(Time.time); // 공중에서 밀쳐 튕겨냄 (스킷)
+            if (!Auth || IsDead) return;
+            if (CurPhase == Phase.Leap) Land(Time.time); // 공중에서 밀쳐 튕겨냄 (스킷)
             base.Shove(direction, by);
         }
     }

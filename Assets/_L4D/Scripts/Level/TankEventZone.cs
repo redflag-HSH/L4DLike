@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace L4D
 {
-    // 영역에 처음 들어가면 탱크 등장
+    // 영역에 처음 들어가면 탱크 등장 (서버)
     public class TankEventZone : SurvivorZone
     {
         bool _fired;

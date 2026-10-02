@@ -4,7 +4,8 @@ using UnityEngine.UI;
 
 namespace L4D
 {
-    // 생존자 상태 HUD: 좌하단 팀 체력 패널, 피격 플래시/방향, 행동 진행 바, 다운/전멸 오버레이
+    // 생존자 상태 HUD: 좌하단 팀 체력 패널, 피격 플래시/방향, 행동 진행 바, 다운/전멸 오버레이, 접속 상태
+    // 로컬 전용: 이 클라이언트가 조종하는 생존자(Survivor.Local)를 기준으로 그린다. 팀 패널에는 조종자(닉네임/봇)를 표시
     [DefaultExecutionOrder(210)]
     public class SurvivorHUD : MonoBehaviour
     {
@@ -44,15 +45,35 @@ namespace L4D
         Text _bigText, _subText;
 
         Image _bileOverlay;
+        Text _netText;
         Text _bossName;
         GameObject _bossBar;
         Image _bossFill;
+
+        Survivor _boundPlayer;
 
         void Start()
         {
             _hud = HUD.I;
             Build();
-            if (player != null && player.SurvivorHealth != null) player.SurvivorHealth.Damaged += OnPlayerDamaged;
+        }
+
+        // 조종하는 생존자가 바뀌면 (접속, 봇 인계) 피격 이벤트를 다시 연결하고 팀 패널을 다시 만든다
+        void Bind()
+        {
+            Survivor me = Survivor.Local;
+            if (me == _boundPlayer) return;
+            if (_boundPlayer != null && _boundPlayer.SurvivorHealth != null) _boundPlayer.SurvivorHealth.Damaged -= OnPlayerDamaged;
+            _boundPlayer = me;
+            player = me;
+            if (me != null && me.SurvivorHealth != null) me.SurvivorHealth.Damaged += OnPlayerDamaged;
+            if (cam == null) cam = FindAnyObjectByType<ThirdPersonCamera>();
+            _rowCount = -1;
+        }
+
+        void OnDestroy()
+        {
+            if (_boundPlayer != null && _boundPlayer.SurvivorHealth != null) _boundPlayer.SurvivorHealth.Damaged -= OnPlayerDamaged;
         }
 
         void Build()
@@ -68,6 +89,9 @@ namespace L4D
             _bileOverlay.rectTransform.anchorMin = Vector2.zero;
             _bileOverlay.rectTransform.anchorMax = Vector2.one;
             _bileOverlay.rectTransform.SetAsFirstSibling();
+
+            _netText = _hud.Txt("NetStatus", root, new Vector2(1f, 1f), new Vector2(-24f, -18f), new Vector2(520f, 26f), 18, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.6f));
+            _netText.rectTransform.pivot = new Vector2(1f, 1f);
 
             _bossName = _hud.Txt("BossName", root, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(600f, 34f), 26, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.8f), HUD.Weight.Bold);
             _bossBar = _hud.Bar("BossBar", root, new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(620f, 14f), out _bossFill, new Color(0.85f, 0.2f, 0.12f));
@@ -90,7 +114,7 @@ namespace L4D
 
         Row MakeRow(Survivor s, int index)
         {
-            bool isPlayer = s.isPlayer;
+            bool isPlayer = s.IsMine;
             float h = isPlayer ? 70f : 52f;
             var r = new Row { survivor = s };
             r.root = _hud.Rect($"Row_{s.displayName}", _panel, Vector2.zero, Vector2.zero, new Vector2(isPlayer ? 360f : 300f, h));
@@ -124,7 +148,8 @@ namespace L4D
             foreach (Row r in _rows) Destroy(r.root.gameObject);
             _rows.Clear();
             var list = new List<Survivor>(Survivor.All);
-            list.Sort((a, b) => b.isPlayer.CompareTo(a.isPlayer));
+            // 내 생존자 먼저, 나머지는 슬롯 순
+            list.Sort((a, b) => a.IsMine != b.IsMine ? b.IsMine.CompareTo(a.IsMine) : a.Slot.CompareTo(b.Slot));
             float y = 0f;
             for (int i = 0; i < list.Count; i++)
             {
@@ -139,7 +164,9 @@ namespace L4D
         void LateUpdate()
         {
             if (_hud == null) return;
+            Bind();
             if (_rowCount != Survivor.All.Count) RebuildRows();
+            UpdateNetStatus();
             foreach (Row r in _rows) UpdateRow(r);
             UpdateDamageFx();
             UpdateAction();
@@ -153,7 +180,9 @@ namespace L4D
         {
             if (r.survivor == null) return;
             SurvivorHealth h = r.survivor.SurvivorHealth;
-            r.name.text = r.survivor.displayName;
+            // 플레이어가 조종하면 닉네임, 아니면 (봇)
+            r.name.text = r.survivor.IsBot ? $"{r.survivor.displayName} (봇)" :
+                string.IsNullOrEmpty(r.survivor.PlayerName) ? r.survivor.displayName : $"{r.survivor.displayName} · {r.survivor.PlayerName}";
             if (h == null) return;
 
             if (h.IsIncapacitated)
@@ -172,8 +201,14 @@ namespace L4D
             }
             r.hp.color = h.IsDead ? Color.gray : Color.white;
 
-            r.status.text = h.IsDead ? "사망" : h.IsPinned ? "잡힘" : h.IsIncapacitated ? "다운" : h.IsBiled ? "담즙" : h.IsBlackAndWhite ? "흑백" : "";
-            r.status.color = h.IsBlackAndWhite && !h.IsIncapacitated && !h.IsDead ? new Color(0.8f, 0.8f, 0.8f) : new Color(1f, 0.4f, 0.35f);
+            // 상태는 이름 뒤에 색으로 (닉네임이 길어도 겹치지 않게)
+            string status = h.IsDead ? "사망" : h.IsPinned ? "잡힘" : h.IsIncapacitated ? "다운" : h.IsBiled ? "담즙" : h.IsBlackAndWhite ? "흑백" : "";
+            r.status.text = "";
+            if (status.Length > 0)
+            {
+                string hex = h.IsBlackAndWhite && !h.IsIncapacitated && !h.IsDead ? "cccccc" : "ff6659";
+                r.name.text += $"  <color=#{hex}>{status}</color>";
+            }
 
             SurvivorItems items = r.survivor.Items;
             r.items.text = items == null ? "" : (items.HasMedkit ? "[구급] " : "") + (items.HasPills ? "[진통]" : "");
@@ -246,6 +281,22 @@ namespace L4D
             _actionFill.fillAmount = progress;
         }
 
+        // 우상단: 호스트/클라이언트, 접속 인원, 지연
+        void UpdateNetStatus()
+        {
+            if (!Net.IsOnline)
+            {
+                _netText.text = "오프라인";
+                return;
+            }
+            int humans = 0;
+            foreach (Survivor s in Survivor.All)
+                if (!s.IsBot) humans++;
+            string role = Net.IsHost ? "호스트" : "클라이언트";
+            string ping = Net.IsHost ? "" : $" · {Net.Rtt:F0}ms";
+            _netText.text = $"{role} · 플레이어 {humans}/{Net.MaxPlayers}{ping}  [F10 나가기]";
+        }
+
         void UpdateOverlays()
         {
             SurvivorHealth h = player != null ? player.SurvivorHealth : null;
@@ -290,7 +341,7 @@ namespace L4D
                 else if (flow.CampaignComplete)
                 {
                     big = "구조 성공! 캠페인 완료";
-                    sub = $"{stats}{Campaign.TotalsSummary()}\n{sec}초 후 처음부터";
+                    sub = $"{stats}{flow.CampaignTotals}\n{sec}초 후 처음부터";
                 }
                 else if (chapter != null)
                 {

@@ -1,8 +1,10 @@
+using Unity.Netcode;
 using UnityEngine;
 
 namespace L4D
 {
     // 무기 스폰/드롭된 무기. 같은 무기를 들고 있으면 탄약만 보충, 다르면 교체하고 기존 무기를 떨군다.
+    // 네트워크: 남은 수량은 서버 권한(복제). 떨군 무기는 서버가 DroppedWeapon 프리팹을 스폰하고, 무기 종류를 복제해 각 피어가 모양을 만든다.
     public class WeaponPickup : Interactable
     {
         public WeaponData weapon;
@@ -10,10 +12,29 @@ namespace L4D
         public int count = -1;
         public Transform visual;
 
+        readonly NetworkVariable<int> _remaining = new NetworkVariable<int>(-1, Everyone, ServerWrite);
+        // 떨군 무기(동적 스폰)의 종류. -1 = 씬에 배치된 픽업 (weapon 필드 사용)
+        readonly NetworkVariable<sbyte> _weaponIndex = new NetworkVariable<sbyte>(-1, Everyone, ServerWrite);
+
         void Awake()
         {
+            if (Auth) _remaining.Value = count;
             if (visual == null && weapon != null && weapon.modelPrefab != null)
                 visual = BuildVisual(weapon, transform);
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            if (_weaponIndex.Value >= 0) ApplyWeapon(GameDatabase.I.WeaponAt(_weaponIndex.Value));
+        }
+
+        void ApplyWeapon(WeaponData data)
+        {
+            if (data == null || data == weapon && visual != null) return;
+            weapon = data;
+            name = $"Dropped_{data.displayName}";
+            if (visual != null) Destroy(visual.gameObject);
+            visual = BuildVisual(data, transform);
         }
 
         public static Transform BuildVisual(WeaponData data, Transform parent)
@@ -26,6 +47,8 @@ namespace L4D
             return v.transform;
         }
 
+        public override bool CanInteract(Interactor who) => base.CanInteract(who) && weapon != null && _remaining.Value != 0;
+
         public override string GetPrompt(Interactor who)
         {
             WeaponInstance held = who.Weapons != null ? who.Weapons.GetSlot(weapon.slot) : null;
@@ -34,29 +57,36 @@ namespace L4D
 
         public override void Interact(Interactor who)
         {
-            if (who.Weapons == null) return;
+            if (who.Weapons == null || _remaining.Value == 0) return;
             PickupSound(who, Sfx.Bank.pickupWeapon);
             WeaponData dropped = who.Weapons.Give(weapon);
             if (dropped != null && !dropped.infiniteReserve)
                 SpawnDropped(dropped, who.transform.position + who.transform.forward * 0.6f + Vector3.up * 0.3f, who.transform.rotation);
 
-            if (count > 0 && --count == 0) Destroy(gameObject);
+            if (_remaining.Value > 0 && --_remaining.Value == 0) Net.Despawn(gameObject);
         }
 
+        // 서버: 떨군 무기 스폰
         public static WeaponPickup SpawnDropped(WeaponData data, Vector3 position, Quaternion rotation)
         {
             if (Physics.Raycast(position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 5f, Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 position = hit.point + Vector3.up * 0.08f;
 
-            var go = new GameObject($"Dropped_{data.displayName}") { layer = Layers.Interactable };
+            GameDatabase db = GameDatabase.I;
+            GameObject go = db != null && db.droppedWeapon != null
+                ? Instantiate(db.droppedWeapon, position, rotation)
+                : new GameObject("Dropped", typeof(BoxCollider)) { layer = Layers.Interactable };
             go.transform.SetPositionAndRotation(position, rotation);
-            var col = go.AddComponent<BoxCollider>();
+            var col = go.GetComponent<BoxCollider>();
             col.isTrigger = true;
             col.size = new Vector3(0.9f, 0.4f, 0.9f);
-            var pickup = go.AddComponent<WeaponPickup>();
-            pickup.weapon = data;
+            WeaponPickup pickup = go.GetComponent<WeaponPickup>();
+            if (pickup == null) pickup = go.AddComponent<WeaponPickup>();
             pickup.count = 1;
-            pickup.visual = BuildVisual(data, go.transform);
+            pickup._remaining.Value = 1;
+            pickup._weaponIndex.Value = (sbyte)(db != null ? db.IndexOf(data) : -1);
+            pickup.ApplyWeapon(data);
+            Net.Spawn(go);
             return pickup;
         }
     }

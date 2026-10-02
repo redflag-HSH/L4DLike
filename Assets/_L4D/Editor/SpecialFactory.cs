@@ -67,12 +67,30 @@ namespace L4D.EditorTools
                 cloth = Mat("Tank_Skin", new Color(0.68f, 0.72f, 0.58f)),
                 pants = Mat("Tank_Pants", new Color(0.25f, 0.22f, 0.2f)),
                 torso = new Vector3(0.95f, 0.45f, 0.7f), head = 0.22f, armLength = 0.85f, armThickness = 0.28f, legThickness = 0.24f,
-            }, (go, comp, head) =>
-            {
-                ((Tank)comp).rockMaterial = Mat("Tank_Rock", new Color(0.4f, 0.38f, 0.35f));
-            });
+            }, null);
+            db.tankRock = BuildRock(Mat("Tank_Rock", new Color(0.4f, 0.38f, 0.35f)));
 
             EditorUtility.SetDirty(db);
+        }
+
+        // 탱크 바위: 서버 물리 → NetworkTransform
+        static GameObject BuildRock(Material mat)
+        {
+            var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            rock.name = "TankRock";
+            rock.transform.localScale = Vector3.one * 0.9f;
+            rock.GetComponent<Renderer>().sharedMaterial = mat;
+            var rb = rock.AddComponent<Rigidbody>();
+            rb.mass = 80f;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.None;
+            rock.AddComponent<TankRock>();
+            NetBuildUtil.AddNetworkObject(rock);
+            NetBuildUtil.AddNetworkTransform(rock, ownerAuthority: false, fullRotation: true);
+            EnsureFolder(Dir);
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(rock, $"{Dir}/TankRock.prefab");
+            Object.DestroyImmediate(rock);
+            return prefab;
         }
 
         static GameObject Build<T>(string name, float hp, float speed, float scale, float agentRadius, float headMultiplier, Look look,
@@ -146,6 +164,8 @@ namespace L4D.EditorTools
 
             extra?.Invoke(root, comp, head.transform);
             SetLayerRecursive(root, Layers.Infected);
+            NetBuildUtil.AddNetworkObject(root);
+            NetBuildUtil.AddNetworkTransform(root, ownerAuthority: false, fullRotation: true);
 
             EnsureFolder(Dir);
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/{name}.prefab");

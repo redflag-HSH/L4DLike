@@ -3,6 +3,8 @@ using UnityEngine;
 namespace L4D
 {
     // 탱크: 보스. 펀치로 생존자를 날려버리고, 멀면 바위를 던진다. 밀치기/경직 면역.
+    // 네트워크: 펀치 판정/넉백(소유자에게 전달)/바위 스폰은 서버. 바위는 네트워크 프리팹(서버 물리 → NetworkTransform).
+    //   쿵쿵 발소리는 각 피어가 보간된 속도로 낸다.
     public class Tank : SpecialInfected
     {
         public override SpecialType Type => SpecialType.Tank;
@@ -22,11 +24,15 @@ namespace L4D
         public float rockCooldown = 7f;
         public float rockFlightTime = 1.1f;
         public float rockDamage = 24f;
-        public Material rockMaterial;
 
-        enum Phase { Chase, Punch, Throw }
+        enum Phase : byte { Chase, Punch, Throw }
 
-        Phase _phase;
+        Phase CurPhase
+        {
+            get => (Phase)NetPhase;
+            set => NetPhase = (byte)value;
+        }
+
         float _phaseUntil, _nextPunch, _nextRock, _nextStep;
         bool _actionDone;
 
@@ -34,8 +40,8 @@ namespace L4D
         protected override Vector2 IdleInterval => new Vector2(1.6f, 3f);
         protected override SoundDef DeathVoice => Sfx.Bank.tankDeath;
 
-        public override float PoseArmsUp => _phase == Phase.Throw ? 1f : _phase == Phase.Punch ? 0.5f : 0f;
-        public override float PoseArmsForward => _phase == Phase.Punch ? 1f : 0.35f;
+        public override float PoseArmsUp => CurPhase == Phase.Throw ? 1f : CurPhase == Phase.Punch ? 0.5f : 0f;
+        public override float PoseArmsForward => CurPhase == Phase.Punch ? 1f : 0.35f;
 
         static readonly Collider[] Buffer = new Collider[16];
 
@@ -48,7 +54,8 @@ namespace L4D
         protected override void Start()
         {
             base.Start();
-            Say(Sfx.Bank.tankRoar, 3f); // 등장 포효
+            // 등장 포효 (각 피어가 스폰을 보는 순간)
+            Sfx.PlayAttached(Sfx.Bank.tankRoar, transform, VoiceOffset);
         }
 
         protected override void Think(float now, float dt)
@@ -60,14 +67,14 @@ namespace L4D
                 return;
             }
 
-            switch (_phase)
+            switch (CurPhase)
             {
                 case Phase.Chase:
                 {
                     float d = DistanceTo(t);
                     if (d <= punchRange && now >= _nextPunch)
                     {
-                        _phase = Phase.Punch;
+                        CurPhase = Phase.Punch;
                         _phaseUntil = now + punchWindup;
                         _actionDone = false;
                         StopMoving();
@@ -76,7 +83,7 @@ namespace L4D
                     }
                     if (d >= rockMinRange && d <= rockMaxRange && now >= _nextRock && CanSee(t, rockMaxRange))
                     {
-                        _phase = Phase.Throw;
+                        CurPhase = Phase.Throw;
                         _phaseUntil = now + rockWindup;
                         _actionDone = false;
                         StopMoving();
@@ -84,12 +91,6 @@ namespace L4D
                         return;
                     }
                     MoveTo(t.Position, runSpeed);
-                    // 쿵쿵 발소리 (멀리서도 들린다)
-                    if (Velocity.sqrMagnitude > 1f && now >= _nextStep)
-                    {
-                        _nextStep = now + 0.52f;
-                        Sfx.Play(Sfx.Bank.tankStep, transform.position);
-                    }
                     if (d < 4f) Face(t.Position, dt);
                     else FaceVelocity(dt);
                     break;
@@ -104,7 +105,7 @@ namespace L4D
                     if (now >= _phaseUntil + 0.3f)
                     {
                         _nextPunch = now + punchCooldown;
-                        _phase = Phase.Chase;
+                        CurPhase = Phase.Chase;
                     }
                     break;
                 case Phase.Throw:
@@ -117,10 +118,18 @@ namespace L4D
                     if (now >= _phaseUntil + 0.4f)
                     {
                         _nextRock = now + rockCooldown;
-                        _phase = Phase.Chase;
+                        CurPhase = Phase.Chase;
                     }
                     break;
             }
+        }
+
+        // 모든 피어: 쿵쿵 발소리 (멀리서도 들린다)
+        protected override void UpdateVisuals(float dt)
+        {
+            if (Velocity.sqrMagnitude <= 1f || Time.time < _nextStep) return;
+            _nextStep = Time.time + 0.52f;
+            Sfx.Play(Sfx.Bank.tankStep, transform.position);
         }
 
         void Punch()
@@ -140,7 +149,7 @@ namespace L4D
 
         void HitSurvivor(Survivor s, Vector3 dir, float damage)
         {
-            Sfx.Play(Sfx.Bank.tankPunchHit, s.ChestPosition, 1f, 1f, s.isPlayer);
+            NetFx.SoundAttached(Sfx.Bank.tankPunchHit, s, Vector3.up * 1.2f);
             s.SurvivorHealth.TakeDamage(new DamageInfo
             {
                 amount = damage, type = DamageType.Infected, point = s.ChestPosition, direction = dir,
@@ -157,21 +166,17 @@ namespace L4D
             float time = rockFlightTime * Mathf.Clamp(Vector3.Distance(hand, aim) / 25f, 0.7f, 1.3f);
             Vector3 v = (aim - hand) / time - 0.5f * Physics.gravity * time;
 
-            Sfx.Play(Sfx.Bank.tankRockThrow, hand);
-            var rock = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            rock.name = "TankRock";
-            rock.transform.position = hand;
-            rock.transform.localScale = Vector3.one * 0.9f;
-            if (rockMaterial != null) rock.GetComponent<Renderer>().sharedMaterial = rockMaterial;
-            var rb = rock.AddComponent<Rigidbody>();
-            rb.mass = 80f;
-            rb.linearVelocity = v;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            var r = rock.AddComponent<TankRock>();
+            NetFx.Sound(Sfx.Bank.tankRockThrow, hand);
+            GameObject prefab = GameDatabase.I != null ? GameDatabase.I.tankRock : null;
+            if (prefab == null) return;
+            GameObject rock = Instantiate(prefab, hand, Quaternion.identity);
+            var r = rock.GetComponent<TankRock>();
             r.owner = this;
             r.damage = rockDamage;
             r.knockback = punchKnockback * 0.7f;
+            r.Launch(v);
             Physics.IgnoreCollision(rock.GetComponent<Collider>(), GetComponent<Collider>());
+            Net.Spawn(rock);
         }
 
         // 밀치기/경직 면역

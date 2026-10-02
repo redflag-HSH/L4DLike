@@ -5,6 +5,7 @@ namespace L4D
 {
     // 스모커: 거리를 두고 조준 → 혀로 낚아채 끌어당기고, 가까우면 목을 조른다.
     // 풀려나는 조건: 스모커 사망/밀치기, 끌려가는 생존자를 팀원이 밀치기, 시야 차단, 스모커가 일정 피해를 받음.
+    // 네트워크: 끌어당김(희생자 모터의 ForcedVelocity)과 피해는 서버. 혀 선과 끌기 소리는 복제된 단계 + 제압 대상으로 각 피어가 그린다.
     public class Smoker : SpecialInfected
     {
         public override SpecialType Type => SpecialType.Smoker;
@@ -23,18 +24,24 @@ namespace L4D
         public Transform mouth;
         public LineRenderer tongue;
 
-        enum Phase { Position, Aim, Pull, Choke, Recover }
+        enum Phase : byte { Position, Aim, Pull, Choke, Recover }
 
-        Phase _phase;
+        Phase CurPhase
+        {
+            get => (Phase)NetPhase;
+            set => NetPhase = (byte)value;
+        }
+
         float _phaseUntil, _nextTongue, _nextChoke, _blockedTime, _pullDamage;
         int _pullSound;
+        Survivor _soundVictim;
 
         protected override SoundDef IdleVoice => Sfx.Bank.smokerIdle;
         protected override Vector2 IdleInterval => new Vector2(2.5f, 5f);
         protected override SoundDef DeathVoice => Sfx.Bank.smokerDeath;
 
-        public override float PoseArmsUp => _phase == Phase.Aim || _phase == Phase.Pull ? 0.6f : 0f;
-        public override float PoseArmsForward => _phase == Phase.Choke ? 0.8f : 0.2f;
+        public override float PoseArmsUp => CurPhase == Phase.Aim || CurPhase == Phase.Pull ? 0.6f : 0f;
+        public override float PoseArmsForward => CurPhase == Phase.Choke ? 0.8f : 0.2f;
 
         Vector3 MouthPos => mouth != null ? mouth.position : transform.position + Vector3.up * 1.7f;
 
@@ -46,7 +53,7 @@ namespace L4D
 
         protected override void Think(float now, float dt)
         {
-            switch (_phase)
+            switch (CurPhase)
             {
                 case Phase.Position:
                 {
@@ -60,7 +67,7 @@ namespace L4D
                     bool see = CanSee(t, tongueRange);
                     if (see && d >= 4f && d <= tongueRange && now >= _nextTongue)
                     {
-                        _phase = Phase.Aim;
+                        CurPhase = Phase.Aim;
                         _phaseUntil = now + tongueWindup;
                         StopMoving();
                         return;
@@ -75,7 +82,7 @@ namespace L4D
                 case Phase.Aim:
                     if (Target == null || !Target.IsAlive || Target.IsPinned || !CanSee(Target, tongueRange))
                     {
-                        _phase = Phase.Position;
+                        CurPhase = Phase.Position;
                         return;
                     }
                     Face(Target.Position, dt);
@@ -83,11 +90,9 @@ namespace L4D
                     {
                         _pullDamage = 0f;
                         _blockedTime = 0f;
-                        Survivor victim = Target;
-                        BeginPin(victim);
-                        _phase = Phase.Pull;
-                        Sfx.Play(Sfx.Bank.smokerTongue, MouthPos);
-                        _pullSound = Sfx.Loop(Sfx.Bank.smokerPull, victim.transform, 1f, victim.isPlayer);
+                        BeginPin(Target);
+                        CurPhase = Phase.Pull;
+                        NetFx.Sound(Sfx.Bank.smokerTongue, MouthPos);
                     }
                     break;
                 case Phase.Pull:
@@ -95,7 +100,7 @@ namespace L4D
                     UpdateTongue(now, dt);
                     break;
                 case Phase.Recover:
-                    if (now >= _phaseUntil) _phase = Phase.Position;
+                    if (now >= _phaseUntil) CurPhase = Phase.Position;
                     break;
             }
         }
@@ -127,10 +132,10 @@ namespace L4D
             Face(victim.Position, dt);
             Vector3 to = transform.position - victim.Position;
             to.y = 0f;
-            if (_phase == Phase.Pull)
+            if (CurPhase == Phase.Pull)
             {
                 victim.Motor.ForcedVelocity = to.normalized * pullSpeed;
-                if (to.magnitude <= chokeDistance) _phase = Phase.Choke;
+                if (to.magnitude <= chokeDistance) CurPhase = Phase.Choke;
             }
             else
             {
@@ -145,22 +150,33 @@ namespace L4D
                     });
                 }
             }
+        }
 
+        // 모든 피어: 혀 선 + 끌려가는 소리 (복제된 단계/제압 대상)
+        protected override void UpdateVisuals(float dt)
+        {
+            Survivor victim = CurPhase == Phase.Pull || CurPhase == Phase.Choke ? Pinned : null;
             if (tongue != null)
             {
-                tongue.enabled = true;
-                tongue.SetPosition(0, MouthPos);
-                tongue.SetPosition(1, victim.ChestPosition);
+                tongue.enabled = victim != null;
+                if (victim != null)
+                {
+                    tongue.SetPosition(0, MouthPos);
+                    tongue.SetPosition(1, victim.ChestPosition);
+                }
+            }
+            if (victim != _soundVictim)
+            {
+                Sfx.Stop(_pullSound, 0.1f);
+                _pullSound = victim != null ? Sfx.Loop(Sfx.Bank.smokerPull, victim.transform, 1f, victim.IsMine) : 0;
+                _soundVictim = victim;
             }
         }
 
         protected override void OnPinReleased(Survivor s)
         {
-            if (tongue != null) tongue.enabled = false;
-            Sfx.Stop(_pullSound, 0.1f);
-            _pullSound = 0;
             if (IsDead) return;
-            _phase = Phase.Recover;
+            CurPhase = Phase.Recover;
             _phaseUntil = Time.time + 1.5f;
             _nextTongue = Time.time + tongueCooldown;
         }
@@ -173,11 +189,18 @@ namespace L4D
             if (_pullDamage >= breakDamage) ReleasePin();
         }
 
-        protected override void OnDied(DamageInfo info)
+        protected override void OnDeathFx(Vector3 point, Vector3 direction)
         {
-            Vector3 p = transform.position + Vector3.up * 1.2f;
-            base.OnDied(info);
-            FX.SmokeBurst(p);
+            if (tongue != null) tongue.enabled = false;
+            Sfx.Stop(_pullSound, 0.1f);
+            _pullSound = 0;
+            FX.SmokeBurst(transform.position + Vector3.up * 1.2f);
+        }
+
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+            Sfx.Stop(_pullSound, 0f);
         }
     }
 }

@@ -42,6 +42,7 @@ namespace L4D.EditorTools
         {
             RemoveLegacyScene();
             for (int n = 1; n <= L4DSceneBuilder.ChapterCount; n++) BuildChapter(n);
+            MenuSceneBuilder.BuildMenu();
         }
 
         [MenuItem("L4DLike/Build Chapter/1 무너진 거리", priority = 1)] static void Build1() => BuildChapter(1);

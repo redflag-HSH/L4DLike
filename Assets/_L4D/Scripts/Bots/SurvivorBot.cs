@@ -5,6 +5,8 @@ namespace L4D
 {
     // 생존자 봇: 플레이어와 같은 모터/무기(드래그 관성 포함)를 코드로 조종한다.
     // 우선순위: 다운 중 사격 > 팀원 소생 > 회복 > (전투 + 추종) > 아이템 줍기
+    // 네트워크: 서버에서만 켜진다 (봇 슬롯 = 서버 소유). 플레이어가 그 슬롯으로 들어오면 꺼지고, 나가면 다시 켜진다.
+    // 리더는 가장 앞서 있는 플레이어 (모두 봇이거나 플레이어가 죽었으면 살아있는 다른 생존자).
     [RequireComponent(typeof(SurvivorMotor))]
     public class SurvivorBot : MonoBehaviour
     {
@@ -70,13 +72,20 @@ namespace L4D
             _interactor = GetComponent<Interactor>();
             _self = GetComponent<Survivor>();
             _path = new NavMeshPath();
-            if (_interactor != null) _interactor.readInput = false;
             if (_health != null) _health.Incapacitated += () =>
             {
+                if (!enabled) return; // 플레이어가 조종 중이면 PlayerController 가 처리
                 _items?.Holster();
                 _interactor?.CancelHold();
                 _weapons.Equip(WeaponSlot.Secondary);
             };
+        }
+
+        void OnDisable()
+        {
+            if (_motor != null) _motor.SetMoveInput(Vector3.zero, false, false);
+            if (_weapons != null) _weapons.TriggerHeld = _weapons.TriggerPressed = false;
+            if (_interactor != null && _interactor.HoldTarget is ReviveTarget) _interactor.CancelHold();
         }
 
         void Update()
@@ -89,7 +98,8 @@ namespace L4D
             }
             float dt = Time.deltaTime;
             float now = Time.time;
-            Survivor leader = Survivor.Player != null && Survivor.Player.IsAlive ? Survivor.Player : FirstOtherAlive();
+            Survivor leader = Survivor.Leader;
+            if (leader == null || leader == _self) leader = FirstOtherAlive();
 
             ScanTarget(now);
             Vector3 move = Vector3.zero;
@@ -562,6 +572,14 @@ namespace L4D
             }
         }
 
+        // 플레이어 중 누구라도 그 지점을 볼 수 있는가
+        static bool SeenByPlayer(Vector3 point)
+        {
+            foreach (Survivor s in Survivor.All)
+                if (!s.IsBot && s.IsAlive && PhysicsUtil.HasLineOfSight(s.HeadPosition, point)) return true;
+            return false;
+        }
+
         // 리더 뒤쪽, 아무에게도 보이지 않는 곳으로 순간이동 (L4D 봇 따라잡기)
         void TryTeleportNear(Survivor leader)
         {
@@ -569,7 +587,7 @@ namespace L4D
             {
                 Vector3 p = leader.Position - leader.transform.forward * Random.Range(4f, 8f) + Random.insideUnitSphere * 3f;
                 if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas)) continue;
-                if (i < 7 && Survivor.Player != null && PhysicsUtil.HasLineOfSight(Survivor.Player.HeadPosition, hit.position + Vector3.up)) continue;
+                if (i < 7 && SeenByPlayer(hit.position + Vector3.up)) continue;
                 _motor.Teleport(hit.position + Vector3.up * 0.05f);
                 _nextRepath = 0f;
                 return;

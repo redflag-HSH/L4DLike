@@ -4,7 +4,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace L4D
 {
-    // 플레이어 상태 → 전역 포스트프로세스: 흑백(채도), 저체력/다운 붉은 비네트
+    // 플레이어 상태 → 전역 포스트프로세스: 흑백(채도), 저체력/다운 붉은 비네트. 대상은 이 클라이언트가 조종하는 생존자
     public class ScreenEffects : MonoBehaviour
     {
         public Volume volume;
@@ -26,6 +26,8 @@ namespace L4D
 
         void Update()
         {
+            Survivor me = Survivor.Local;
+            if (me != null) target = me.SurvivorHealth;
             if (target == null) return;
             float dt = Time.deltaTime;
 

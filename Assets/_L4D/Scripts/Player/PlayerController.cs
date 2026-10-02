@@ -5,9 +5,11 @@ namespace L4D
     // 로컬 플레이어 입력 → 모터/카메라/무기/아이템.
     // 몸 회전 규칙 (HD2Like 와 동일): 평소엔 이동 방향을 보고, 조준 중이거나 막 사격한 직후엔 카메라 방향을 본다.
     // 다운 중엔 이동 불가 + 권총만, 소생/치료 중엔 이동 불가.
+    // 네트워크: 이 클라이언트가 조종하는 생존자에서만 켜진다 (Survivor 가 켜고 끈다). 켜질 때 씬의 카메라/HUD 를 이 생존자에 연결한다.
     [RequireComponent(typeof(SurvivorMotor))]
     public class PlayerController : MonoBehaviour
     {
+        [Tooltip("런타임에 씬의 ThirdPersonCamera 로 연결된다")]
         public ThirdPersonCamera cam;
 
         [Header("Body Rotation")]
@@ -56,10 +58,30 @@ namespace L4D
             if (Health != null) Health.Incapacitated += OnIncapacitated;
         }
 
-        void Start()
+        // 조종을 넘겨받으면 씬의 로컬 카메라를 이 생존자에 붙인다 (관전 중이던 대상도 초기화)
+        void OnEnable()
         {
-            if (cam != null) cam.Yaw = transform.eulerAngles.y;
+            if (cam == null) cam = FindAnyObjectByType<ThirdPersonCamera>();
+            if (cam != null)
+            {
+                cam.SetTarget(GetComponent<Survivor>());
+                cam.Yaw = transform.eulerAngles.y;
+                cam.Pitch = 0f;
+            }
+            if (Weapons != null) Weapons.aimCamera = cam;
+            if (Interactor != null) Interactor.viewCamera = cam;
+            Spectating = null;
             LockCursor(true);
+        }
+
+        void OnDisable()
+        {
+            if (Weapons != null) Weapons.aimCamera = null;
+            if (Interactor != null) Interactor.viewCamera = null;
+            if (Motor != null) Motor.SetMoveInput(Vector3.zero, false, false);
+            if (Weapons != null) Weapons.TriggerHeld = Weapons.TriggerPressed = false;
+            if (cam != null) cam.SetAiming(false);
+            IsAiming = false;
         }
 
         // 무기에서 사격/근접 시 호출 → 잠시 카메라 방향 유지
@@ -67,6 +89,7 @@ namespace L4D
 
         void OnIncapacitated()
         {
+            if (!enabled) return; // 이벤트는 모든 피어에서 오지만 처리는 조종하는 쪽만
             if (Items != null) Items.Holster();
             if (Interactor != null) Interactor.CancelHold();
             Weapons?.Equip(WeaponSlot.Secondary);
@@ -74,6 +97,7 @@ namespace L4D
 
         void Update()
         {
+            if (cam == null) return;
             var input = GameInput.I;
             HandleCursor(input);
 
@@ -139,9 +163,7 @@ namespace L4D
             {
                 if (s.transform == transform || !s.IsAlive) continue;
                 Spectating = s;
-                cam.target = s.transform.Find("CameraAnchor");
-                cam.ignoreRoot = s.transform;
-                cam.motor = s.Motor;
+                cam.SetTarget(s);
                 break;
             }
         }

@@ -5,7 +5,7 @@ using static L4D.EditorTools.L4DBuildUtil;
 
 namespace L4D.EditorTools
 {
-    // 커먼 좀비 프리팹 생성 (프리미티브 + NavMeshAgent + 히트박스)
+    // 커먼 좀비 프리팹 생성 (프리미티브 + NavMeshAgent + 히트박스 + NetworkObject/NetworkTransform)
     public static class InfectedFactory
     {
         const string InfectedDir = PrefabDir + "/Infected";
@@ -90,6 +90,9 @@ namespace L4D.EditorTools
             visual.shirtRenderer = torso.GetComponent<Renderer>();
 
             SetLayerRecursive(root, Layers.Infected);
+            // 서버 AI → 위치/회전(쓰러질 때 기울기 포함) 동기화
+            NetBuildUtil.AddNetworkObject(root);
+            NetBuildUtil.AddNetworkTransform(root, ownerAuthority: false, fullRotation: true);
 
             EnsureFolder(InfectedDir);
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, InfectedDir + "/CommonInfected.prefab");

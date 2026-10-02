@@ -23,7 +23,7 @@ namespace L4D
         bool _wasGrounded = true, _wasPinned, _wasBiled;
         int _rustle;
 
-        bool Local => _survivor != null && _survivor.isPlayer;
+        bool Local => _survivor != null && _survivor.IsMine;
         Vector3 Mouth => Vector3.up * (_health != null && (_health.IsIncapacitated || _motor.Prone) ? 0.5f : 1.6f);
 
         SurvivorVoice Voice

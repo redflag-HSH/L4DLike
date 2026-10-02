@@ -5,9 +5,17 @@ using UnityEngine;
 
 namespace L4D
 {
-    // 자동 플레이 테스트용 (에디터 브릿지 invoke 로 호출). 인자는 문자열 하나.
+    // 자동 플레이 테스트용 (에디터 브릿지 / 플레이어 브릿지 invoke 로 호출). 인자는 문자열 하나.
+    // 네트워크: 입력/카메라 계열은 이 클라이언트의 생존자, 게임 상태를 바꾸는 명령(스폰/피해/승리 등)은 호스트에서만 효과가 있다.
     public static class DevTools
     {
+        // 이 클라이언트가 조종하는 생존자의 컨트롤러 (없으면 null)
+        static PlayerController PC()
+        {
+            Survivor me = Survivor.Local;
+            return me != null ? me.GetComponent<PlayerController>() : null;
+        }
+
         static Vector2 ParseVec2(string s)
         {
             string[] p = s.Split(',');
@@ -70,7 +78,7 @@ namespace L4D
         // 카메라 조준 광선 / 총구 광선이 각각 무엇을 맞추는지
         public static string Probe()
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             var cam = player.cam;
             WeaponHandler w = player.Weapons;
             Vector3 aim = cam.GetAimPoint(200f, Layers.ShootMask, out RaycastHit ch, out bool camHit);
@@ -81,7 +89,7 @@ namespace L4D
 
         public static string Teleport(string arg)
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             string[] p = arg.Split(',');
             player.Motor.Teleport(new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture)));
             return "ok";
@@ -90,7 +98,7 @@ namespace L4D
         public static string Report()
         {
             var sb = new StringBuilder();
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             if (player != null)
             {
                 SurvivorMotor m = player.Motor;
@@ -132,7 +140,7 @@ namespace L4D
 
         public static string Give(string weaponName)
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             GameDatabase db = GameDatabase.I;
             WeaponData d = weaponName switch
             {
@@ -148,7 +156,7 @@ namespace L4D
         public static string SpawnHorde(string arg)
         {
             int count = int.Parse(arg);
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             Survivor target = player.GetComponent<Survivor>();
             GameObject prefab = GameDatabase.I.commonInfected;
             int spawned = 0;
@@ -158,17 +166,30 @@ namespace L4D
                 Vector3 p = player.transform.position + new Vector3(c.x, 0f, c.y);
                 if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                 var z = Object.Instantiate(prefab, hit.position, Quaternion.identity).GetComponent<CommonInfected>();
+                Net.Spawn(z.gameObject);
                 z.BeginChase(target);
                 spawned++;
             }
             return $"spawned {spawned}";
         }
 
+        // "x,y,z[,yaw]" 에 배회 좀비 한 마리 (호스트). yaw = 바라보는 방향 (기본 180 = -z)
+        public static string SpawnCommonAt(string arg)
+        {
+            string[] p = arg.Split(',');
+            var pos = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
+            float yaw = p.Length > 3 ? float.Parse(p[3], CultureInfo.InvariantCulture) : 180f;
+            if (!UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return "no navmesh";
+            GameObject go = Object.Instantiate(GameDatabase.I.commonInfected, hit.position, Quaternion.Euler(0f, yaw, 0f));
+            Net.Spawn(go);
+            return $"spawned at {hit.position:F1} id={Net.IdOf(go.transform)}";
+        }
+
         public static string Zombies()
         {
             int idle = 0, chase = 0, attack = 0, stagger = 0;
             float nearest = float.MaxValue;
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             foreach (CommonInfected z in CommonInfected.All)
             {
                 switch (z.CurrentState)
@@ -202,7 +223,7 @@ namespace L4D
 
         public static string Hurt(string arg)
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             player.Health.TakeDamage(new DamageInfo { amount = float.Parse(arg, CultureInfo.InvariantCulture), type = DamageType.Infected, attackerTeam = Team.Infected });
             return Status();
         }
@@ -230,6 +251,14 @@ namespace L4D
             return sb.Append(Zombies()).ToString();
         }
 
+        // "0" = 디렉터 정지 (스폰 없음), "1" = 재개 (호스트)
+        public static string DirectorActive(string arg)
+        {
+            if (AIDirector.I == null) return "no director";
+            AIDirector.I.enabled = arg != "0";
+            return $"director enabled={AIDirector.I.enabled}";
+        }
+
         public static string Mob(string arg) => $"mob {AIDirector.I.SpawnMob(int.Parse(arg), "테스트 호드")}";
 
         public static string Panic()
@@ -255,9 +284,10 @@ namespace L4D
             var sb = new StringBuilder();
             foreach (SurvivorBot b in Object.FindObjectsByType<SurvivorBot>(FindObjectsInactive.Exclude))
             {
+                if (!b.enabled) continue;
                 var s = b.GetComponent<Survivor>();
                 WeaponInstance w = s.Weapons.Current;
-                float toPlayer = Survivor.Player != null ? Vector3.Distance(Survivor.Player.Position, s.Position) : -1f;
+                float toPlayer = Survivor.Local != null ? Vector3.Distance(Survivor.Local.Position, s.Position) : -1f;
                 sb.Append($"[{s.displayName} {b.CurrentActivity} pos={s.Position:F1} hp={s.SurvivorHealth.Total:F0}{(s.IsIncapacitated ? "(down)" : "")} " +
                           $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} d={toPlayer:F1} aimErr={s.Weapons.AimError:F1}] ");
             }
@@ -287,10 +317,10 @@ namespace L4D
             {
                 SpecialType.Hunter => db.hunter, SpecialType.Boomer => db.boomer, SpecialType.Smoker => db.smoker, _ => db.tank,
             };
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             Vector3 pos = player.transform.position + player.cam.PlanarForward * dist;
             if (!UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 5f, UnityEngine.AI.NavMesh.AllAreas)) return "no navmesh";
-            Object.Instantiate(prefab, hit.position, Quaternion.LookRotation(-player.cam.PlanarForward));
+            Net.Spawn(Object.Instantiate(prefab, hit.position, Quaternion.LookRotation(-player.cam.PlanarForward)));
             return $"spawned {type} at {hit.position:F1}";
         }
 
@@ -305,7 +335,7 @@ namespace L4D
         {
             var sb = new StringBuilder();
             foreach (SpecialInfected s in SpecialInfected.All)
-                sb.Append($"[{s.Type} hp={s.Health.Current:F0} target={(s.Target != null ? s.Target.displayName : "-")} pinned={(s.Pinned != null ? s.Pinned.displayName : "-")} d={(Survivor.Player != null ? Vector3.Distance(s.transform.position, Survivor.Player.Position) : 0f):F1}] ");
+                sb.Append($"[{s.Type} hp={s.Health.Current:F0} target={(s.Target != null ? s.Target.displayName : "-")} pinned={(s.Pinned != null ? s.Pinned.displayName : "-")} d={(Survivor.Local != null ? Vector3.Distance(s.transform.position, Survivor.Local.Position) : 0f):F1}] ");
             foreach (Survivor sv in Survivor.All)
                 if (sv.SurvivorHealth.IsPinned || sv.SurvivorHealth.IsBiled) sb.Append($"<{sv.displayName} pinned={sv.IsPinned} biled={sv.SurvivorHealth.IsBiled}> ");
             return sb.Length > 0 ? sb.ToString() : "none";
@@ -315,8 +345,11 @@ namespace L4D
         public static string BotsActive(string arg)
         {
             bool on = arg != "0";
+            Survivor.BotsPaused = !on;
             foreach (SurvivorBot b in Object.FindObjectsByType<SurvivorBot>(FindObjectsInactive.Exclude))
             {
+                var sv = b.GetComponent<Survivor>();
+                if (sv == null || !sv.IsBot || !Net.IsAuthority) continue;
                 b.enabled = on;
                 if (on) continue;
                 b.GetComponent<SurvivorMotor>().SetMoveInput(Vector3.zero, false, false);
@@ -334,8 +367,8 @@ namespace L4D
             int i = 0;
             foreach (Survivor s in Survivor.All)
             {
-                Vector3 offset = s.isPlayer ? Vector3.zero : new Vector3((i % 2 == 0 ? -1.4f : 1.4f), 0f, -1.5f - i * 0.6f);
-                if (!s.isPlayer) i++;
+                Vector3 offset = s.IsMine ? Vector3.zero : new Vector3((i % 2 == 0 ? -1.4f : 1.4f), 0f, -1.5f - i * 0.6f);
+                if (!s.IsMine) i++;
                 s.Motor.Teleport(c + offset);
             }
             return "ok";
@@ -344,8 +377,8 @@ namespace L4D
         public static string Progress()
         {
             var sb = new StringBuilder();
-            if (FlowPath.I != null && Survivor.Player != null)
-                sb.Append($"flow={FlowPath.I.Progress(Survivor.Player.Position):F0}/{FlowPath.I.TotalLength:F0} ");
+            if (FlowPath.I != null && Survivor.Local != null)
+                sb.Append($"flow={FlowPath.I.Progress(Survivor.Local.Position):F0}/{FlowPath.I.TotalLength:F0} ");
             foreach (SaferoomDoor d in Object.FindObjectsByType<SaferoomDoor>(FindObjectsInactive.Exclude))
                 sb.Append($"{d.name}:{(d.IsOpen ? "open" : "closed")} ");
             foreach (CrescendoGate g in Object.FindObjectsByType<CrescendoGate>(FindObjectsInactive.Exclude))
@@ -364,7 +397,7 @@ namespace L4D
         // 가장 가까운 상호작용 대상 사용 (문/버튼)
         public static string UseNearest()
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             Interactable best = null;
             float bestD = 4f;
             foreach (Interactable it in Object.FindObjectsByType<Interactable>(FindObjectsInactive.Exclude))
@@ -383,7 +416,7 @@ namespace L4D
 
         public static string ReviveSelf()
         {
-            Object.FindAnyObjectByType<PlayerController>().Health.Revive();
+            PC().Health.Revive();
             return Status();
         }
 
@@ -420,7 +453,7 @@ namespace L4D
         // 챕터 씬 로드 (이어받은 상태 유지). "1"~"5"
         public static string Chapter(string arg)
         {
-            UnityEngine.SceneManagement.SceneManager.LoadScene($"L4D_Chapter{arg.Trim()}");
+            NetSession.LoadScene($"L4D_Chapter{arg.Trim()}");
             return "loading chapter " + arg;
         }
 
@@ -438,7 +471,7 @@ namespace L4D
         public static string SpawnScan(string arg)
         {
             int n = string.IsNullOrEmpty(arg) ? 200 : int.Parse(arg);
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             int found = 0, inside = 0, nearDoor = 0;
             Vector3 example = Vector3.zero;
             for (int i = 0; i < n; i++)
@@ -478,7 +511,7 @@ namespace L4D
         // 플레이어 위치 → "x,y,z" NavMesh 경로 상태 (닫힌 문/셔터가 길을 막는지 확인)
         public static string PathTest(string arg)
         {
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             string[] p = arg.Split(',');
             var target = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
             if (!UnityEngine.AI.NavMesh.SamplePosition(player.transform.position, out var a, 3f, UnityEngine.AI.NavMesh.AllAreas) ||
@@ -520,7 +553,7 @@ namespace L4D
                 if (target == null) return "null " + part;
             }
             if (def == null) return "not a SoundDef";
-            var player = Object.FindAnyObjectByType<PlayerController>();
+            var player = PC();
             Vector3 pos = player.transform.position + player.cam.PlanarForward * 3f + Vector3.up * 1.5f;
             return $"handle={Sfx.Play(def, pos)} clips={def.clips?.Length}";
         }
@@ -532,6 +565,110 @@ namespace L4D
             if (f == null || !(f.GetValue(Sfx.Bank) is AudioClip clip)) return "no clip " + arg;
             MusicDirector.Stinger(clip, 1f, true);
             return "ok " + clip.name;
+        }
+
+        // ---------------- 네트워크 ----------------
+
+        // 접속 상태 + 생존자 조종자
+        public static string NetStatus()
+        {
+            var m = Unity.Netcode.NetworkManager.Singleton;
+            if (m == null) return "no NetworkManager";
+            string role = !m.IsListening ? "offline" : m.IsHost ? "host" : m.IsServer ? "server" : "client";
+            string clients = m.IsListening && m.IsServer ? string.Join(",", m.ConnectedClientsIds) : "-";
+            return $"role={role} local={(m.IsListening ? m.LocalClientId.ToString() : "-")} clients=[{clients}] rtt={Net.Rtt:F0}ms " +
+                   $"scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} pendingLoad={NetSession.PendingLoad} " +
+                   $"me={(Survivor.Local != null ? Survivor.Local.displayName : "-")} | {GameFlow.Describe()}";
+        }
+
+        // 생존자 전원: 조종자/위치/체력/무기 (호스트·클라이언트 각자 보이는 값)
+        public static string TeamInfo()
+        {
+            var sb = new StringBuilder();
+            foreach (Survivor s in Survivor.All)
+            {
+                WeaponInstance w = s.Weapons != null ? s.Weapons.Current : null;
+                SurvivorHealth h = s.SurvivorHealth;
+                sb.Append($"[{s.displayName} {(s.IsBot ? "bot" : $"c{s.ControllerId}")}{(s.IsMine ? "*" : "")} owner={(s.IsSpawned ? s.OwnerClientId.ToString() : "-")} " +
+                          $"pos={s.Position:F1} yaw={s.transform.eulerAngles.y:F0} hp={(h != null ? h.Total : 0f):F0}{(s.IsIncapacitated ? "(down)" : "")} " +
+                          $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} aim={s.Weapons.AimForward:F2}] ");
+            }
+            return sb.ToString();
+        }
+
+        // 내 생존자 주변 8m 의 상호작용 대상 (이름@위치 사용가능여부)
+        public static string Interactables()
+        {
+            Survivor me = Survivor.Local;
+            if (me == null) return "no local survivor";
+            var sb = new StringBuilder();
+            foreach (Interactable it in Object.FindObjectsByType<Interactable>(FindObjectsInactive.Exclude))
+            {
+                float d = Vector3.Distance(it.FocusPoint, me.Position);
+                if (d > 8f || it.transform.IsChildOf(me.transform)) continue;
+                sb.Append($"[{it.name}@{it.FocusPoint:F1} d={d:F1} can={it.CanInteract(me.Interactor)}] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
+        // 이름에 arg 가 들어간 가장 가까운 상호작용 대상 1m 앞으로 가서 바라본다 (순간이동, 소유자)
+        public static string GoToInteractable(string arg)
+        {
+            Survivor me = Survivor.Local;
+            if (me == null) return "no local survivor";
+            Interactable best = null;
+            float bestD = float.MaxValue;
+            foreach (Interactable it in Object.FindObjectsByType<Interactable>(FindObjectsInactive.Exclude))
+            {
+                if (!it.name.Contains(arg) || it.transform.IsChildOf(me.transform)) continue;
+                float d = Vector3.Distance(it.FocusPoint, me.Position);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = it;
+                }
+            }
+            if (best == null) return "not found " + arg;
+            Vector3 to = best.FocusPoint - me.Position;
+            to.y = 0f;
+            Vector3 stand = best.FocusPoint - to.normalized * 1.1f;
+            if (UnityEngine.AI.NavMesh.SamplePosition(stand, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas)) stand = hit.position;
+            me.Motor.Teleport(stand + Vector3.up * 0.05f);
+            Vector3 p = best.FocusPoint;
+            AimAt($"{p.x.ToString(CultureInfo.InvariantCulture)},{p.y.ToString(CultureInfo.InvariantCulture)},{p.z.ToString(CultureInfo.InvariantCulture)}");
+            return $"at {best.name} {best.FocusPoint:F1}";
+        }
+
+        // 메뉴(또는 아무 데서나): "주소[:포트]" 로 참가
+        public static string Join(string arg)
+        {
+            string[] p = (string.IsNullOrEmpty(arg) ? "127.0.0.1" : arg.Trim()).Split(':');
+            ushort port = p.Length > 1 ? ushort.Parse(p[1]) : Net.DefaultPort;
+            NetBootstrap.Ensure();
+            if (NetSession.I == null) return "no NetSession";
+            return NetSession.I.StartClient(p[0], port) ? $"connecting {p[0]}:{port}" : "failed: " + NetSession.LastMessage;
+        }
+
+        // 메뉴에서: 호스트 시작 + 챕터 n 로드 (인자 없으면 1)
+        public static string Host(string arg)
+        {
+            int n = string.IsNullOrEmpty(arg) ? 1 : int.Parse(arg.Trim());
+            NetBootstrap.Ensure();
+            if (NetSession.I == null) return "no NetSession";
+            return NetSession.I.StartHost($"L4D_Chapter{n}") ? $"hosting chapter {n}" : "failed: " + NetSession.LastMessage;
+        }
+
+        public static string Leave()
+        {
+            if (NetSession.I == null) return "no NetSession";
+            NetSession.I.Leave("테스트: 나가기");
+            return "left";
+        }
+
+        public static string SetName(string arg)
+        {
+            NetSession.LocalName = arg;
+            return "name=" + arg;
         }
 
         static string ForEachAction(string names, System.Action<UnityEngine.InputSystem.InputAction> fn)

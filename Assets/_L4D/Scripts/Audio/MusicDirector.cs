@@ -111,7 +111,7 @@ namespace L4D
         void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            Survivor player = Survivor.Player;
+            Survivor player = Survivor.Local;
             SurvivorHealth h = player != null ? player.SurvivorHealth : null;
             AIDirector director = AIDirector.I;
             GameFlow flow = GameFlow.I;

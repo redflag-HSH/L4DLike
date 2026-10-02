@@ -5,6 +5,7 @@ namespace L4D
 {
     // 런타임에 코드로 생성하는 uGUI HUD.
     // 중앙 점 = 카메라 조준 (크로스헤어), 원형 레티클 = 총구가 실제로 가리키는 지점 (드래그로 늦게 따라옴, 크기 = 탄퍼짐)
+    // 로컬 전용: 이 클라이언트가 조종하는 생존자(Survivor.Local)에 자동으로 연결된다 (조종 대상이 바뀌면 다시 연결).
     [DefaultExecutionOrder(200)]
     public class HUD : MonoBehaviour
     {
@@ -61,6 +62,19 @@ namespace L4D
         void OnDisable()
         {
             if (weapons != null) weapons.HitConfirmed -= OnHit;
+        }
+
+        // 조종하는 생존자에 연결 (접속/봇 인계/관전 전환)
+        void Bind()
+        {
+            Survivor me = Survivor.Local;
+            WeaponHandler w = me != null ? me.Weapons : null;
+            if (w == weapons && (me == null || me.Interactor == interactor)) return;
+            if (weapons != null) weapons.HitConfirmed -= OnHit;
+            weapons = w;
+            interactor = me != null ? me.Interactor : null;
+            if (weapons != null) weapons.HitConfirmed += OnHit;
+            if (cam == null) cam = FindAnyObjectByType<ThirdPersonCamera>();
         }
 
         void OnDestroy()
@@ -227,6 +241,7 @@ namespace L4D
 
         void LateUpdate()
         {
+            Bind();
             UpdateReticle();
             UpdateAmmo();
             UpdatePrompt();

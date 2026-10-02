@@ -12,7 +12,7 @@ namespace L4D.EditorTools
 {
     // 에디터 개발용 파일 브릿지. Temp/ClaudeBridge/cmd.txt 에 한 줄에 하나씩 명령을 쓰면
     // 실행 후 result.txt 에 결과를 남긴다. 콘솔 로그/컴파일 에러는 console.log 에 누적된다.
-    //   refresh | menu <path> | play | stop | open <scene> | shot <png> | invoke <Type.Method> [arg] | status | clearlog
+    //   refresh | resolve | menu <path> | play | stop | open <scene> | shot <png> | invoke <Type.Method> [arg] | status | clearlog
     [InitializeOnLoad]
     static class ClaudeBridge
     {
@@ -121,6 +121,11 @@ namespace L4D.EditorTools
                     sb.AppendLine($"playing={EditorApplication.isPlaying} compiling={EditorApplication.isCompiling} " +
                                   $"scene={EditorSceneManager.GetActiveScene().path} time={Time.time:F1}");
                     break;
+                case "resolve":
+                    // manifest.json 을 바꾼 뒤 패키지 다시 해석 (포커스 없이)
+                    UnityEditor.PackageManager.Client.Resolve();
+                    sb.AppendLine("ok resolve");
+                    break;
                 case "clearlog":
                     lock (LogLock) { File.WriteAllText(LogPath, ""); }
                     sb.AppendLine("ok clearlog");
@@ -141,6 +146,11 @@ namespace L4D.EditorTools
             string methodName = full.Substring(dot + 1);
 
             Type type = Type.GetType($"{typeName}, Assembly-CSharp") ?? Type.GetType($"{typeName}, Assembly-CSharp-Editor");
+#pragma warning disable UAC0005 // 패키지 어셈블리의 타입도 찾기 위해 (명령 실행 시점에만)
+            if (type == null)
+                foreach (System.Reflection.Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+                    if ((type = asm.GetType(typeName)) != null) break;
+#pragma warning restore UAC0005
             if (type == null) return "type not found";
 
             MethodInfo method = type.GetMethod(methodName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);

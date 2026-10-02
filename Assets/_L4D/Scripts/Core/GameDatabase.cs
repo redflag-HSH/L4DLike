@@ -41,7 +41,41 @@ namespace L4D
         public GameObject smoker;
         public GameObject tank;
 
+        [Header("Network")]
+        [Tooltip("NetworkManager + UnityTransport + NetSession 프리팹 (NetBootstrap 이 생성)")]
+        public GameObject networkManager;
+        [Tooltip("생존자 4명 공용 프리팹 (슬롯 번호로 이름/색/목소리를 입힌다)")]
+        public GameObject survivor;
+        public GameObject tankRock;
+        [Tooltip("떨군 무기 (줍기)")]
+        public GameObject droppedWeapon;
+        [Tooltip("NetworkManager 에 등록할 네트워크 프리팹 전체")]
+        public GameObject[] networkPrefabs;
+
         [Header("Audio")]
         public SoundBank sounds;
+
+        [Header("Scenes")]
+        public string menuScene = "L4D_Menu";
+        public string firstChapterScene = "L4D_Chapter1";
+
+        // 네트워크로 무기를 주고받을 때 쓰는 번호 순서 (모든 피어 동일)
+        public WeaponData[] Weapons => new[] { pistol, smg, pumpShotgun, assaultRifle, huntingRifle };
+
+        public int IndexOf(WeaponData data)
+        {
+            if (data == null) return -1;
+            if (data == pistol) return 0;
+            if (data == smg) return 1;
+            if (data == pumpShotgun) return 2;
+            if (data == assaultRifle) return 3;
+            if (data == huntingRifle) return 4;
+            return -1;
+        }
+
+        public WeaponData WeaponAt(int index) => index switch
+        {
+            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, _ => null,
+        };
     }
 }

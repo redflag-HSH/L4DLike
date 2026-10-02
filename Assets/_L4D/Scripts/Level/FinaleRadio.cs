@@ -1,6 +1,6 @@
 namespace L4D
 {
-    // 피날레 시작 무전기 (한 번만)
+    // 피날레 시작 무전기 (한 번만). 피날레 단계는 FinaleController 가 복제하므로 모든 피어에서 프롬프트가 맞게 사라진다
     public class FinaleRadio : Interactable
     {
         public FinaleController finale;
@@ -13,7 +13,7 @@ namespace L4D
         public override void Interact(Interactor who)
         {
             if (!CanInteract(who)) return;
-            Sfx.Play(Sfx.Bank.panicButton, transform.position);
+            NetFx.Sound(Sfx.Bank.panicButton, transform.position);
             finale.Begin();
         }
     }

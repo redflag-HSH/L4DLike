@@ -3,10 +3,25 @@ using static L4D.EditorTools.L4DBuildUtil;
 
 namespace L4D.EditorTools
 {
-    // 프리미티브로 생존자 캐릭터를 조립한다 (플레이어/봇 공용).
+    // 프리미티브로 생존자 캐릭터를 조립한다 (플레이어/봇 공용 네트워크 프리팹 하나).
+    // 이름/셔츠 색/목소리는 런타임에 슬롯 번호(SurvivorRoster)로 입힌다. 조종은 PlayerController(내 플레이어) / SurvivorBot(서버의 봇)
+    // 중 하나만 켜지므로 둘 다 꺼 둔 채 저장한다.
     public static class SurvivorFactory
     {
-        public static GameObject Build(string name, string displayName, Color shirt, Vector3 position, float yaw)
+        public static GameObject BuildPrefab(GameDatabase db)
+        {
+            GameObject go = Build("Survivor", Color.white, Vector3.zero, 0f);
+            var player = go.AddComponent<PlayerController>();
+            player.enabled = false;
+            var bot = go.AddComponent<SurvivorBot>();
+            bot.enabled = false;
+            // 플레이어가 나가도 생존자는 남아 봇으로 돌아간다
+            NetBuildUtil.AddNetworkObject(go, dontDestroyWithOwner: true);
+            NetBuildUtil.AddNetworkTransform(go, ownerAuthority: true, fullRotation: false);
+            return NetBuildUtil.Save(go, "Survivor");
+        }
+
+        static GameObject Build(string name, Color shirt, Vector3 position, float yaw)
         {
             var root = new GameObject(name);
             root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
@@ -30,7 +45,7 @@ namespace L4D.EditorTools
             obstacle.height = 1.8f;
             obstacle.carving = false;
 
-            Material shirtMat = Mat($"Survivor_{name}", shirt);
+            Material shirtMat = Mat("Survivor_Shirt", shirt);
             Material pants = Mat("Survivor_Pants", new Color(0.18f, 0.2f, 0.24f));
             Material skin = Mat("Survivor_Skin", new Color(0.86f, 0.68f, 0.55f));
             Material gear = Mat("Survivor_Gear", new Color(0.3f, 0.26f, 0.2f));
@@ -40,7 +55,7 @@ namespace L4D.EditorTools
 
             Transform model = Empty(root.transform, "Model", Vector3.zero);
             Transform body = Empty(model, "Body", new Vector3(0f, 0.92f, 0f));
-            Part(body, PrimitiveType.Capsule, "Torso", new Vector3(0f, 0.34f, 0f), new Vector3(0.55f, 0.36f, 0.38f), shirtMat);
+            GameObject torso = Part(body, PrimitiveType.Capsule, "Torso", new Vector3(0f, 0.34f, 0f), new Vector3(0.55f, 0.36f, 0.38f), shirtMat);
             Part(body, PrimitiveType.Sphere, "Head", new Vector3(0f, 0.76f, 0.02f), Vector3.one * 0.28f, skin);
             Part(body, PrimitiveType.Cube, "Backpack", new Vector3(0f, 0.38f, -0.24f), new Vector3(0.38f, 0.42f, 0.16f), gear);
             Transform shoulderL = Part(body, PrimitiveType.Sphere, "ShoulderL", new Vector3(-0.27f, 0.55f, 0f), Vector3.one * 0.15f, shirtMat).transform;
@@ -71,8 +86,11 @@ namespace L4D.EditorTools
             health.maxHealth = 100f;
 
             var survivor = root.AddComponent<Survivor>();
-            survivor.displayName = displayName;
-            survivor.color = shirt;
+            survivor.shirtRenderers = new[]
+            {
+                torso.GetComponent<Renderer>(), shoulderL.GetComponent<Renderer>(), shoulderR.GetComponent<Renderer>(),
+                armL.GetComponent<Renderer>(), armR.GetComponent<Renderer>(),
+            };
 
             var weapons = root.AddComponent<WeaponHandler>();
             weapons.aimPivot = aimPivot;

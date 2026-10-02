@@ -1,10 +1,10 @@
 # L4DLike — 개발 인수인계 문서
 
 Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드래그 관성**(총구가 크로스헤어를 늦게 따라감)이 핵심 조작감이다.
-싱글플레이 + AI 생존자 봇 3명. 모든 그래픽은 프리미티브(그레이박스)이며, 씬/프리팹/데이터는 **에디터 빌더 코드가 생성**한다.
+**온라인 4인 협동 (Netcode for GameObjects, 호스트 권한 = L4D 식 리슨 서버)**, 빈자리는 AI 생존자 봇. 모든 그래픽은 프리미티브(그레이박스)이며, 씬/프리팹/데이터는 **에디터 빌더 코드가 생성**한다.
 
 - 시작일: 2026-09-29 · 참고 프로젝트: `C:\Users\MS\HD2Like` (드래그 원형: `WeaponController.FollowTarget`)
-- git: 아직 커밋 없음 (`Assets/_L4D/`, `Tools/Claude/`, 프로젝트 설정 변경분 모두 미커밋)
+- git: 브랜치 `feat/l4d-campaign` (커밋 형식 `type(scope): 한국어 설명`). 커밋/푸시는 사용자가 요청할 때만
 
 ---
 
@@ -20,15 +20,19 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 | 항목 | 값 |
 |---|---|
 | Unity | 6000.6.0f1, URP (PC_RPAsset), **Input System 전용** (`activeInputHandler=1`) |
-| 패키지 | AI Navigation 2.0.14, uGUI 2.x (TMP 미사용 → 레거시 `UI.Text`) · Cinemachine/Netcode 없음 |
+| 패키지 | AI Navigation 2.0.14, uGUI 2.x (TMP 미사용 → 레거시 `UI.Text`), **Netcode for GameObjects 2.13.3** (+ Unity Transport 2.6) · Cinemachine 없음 |
 | 네임스페이스 | 런타임 `L4D`, 에디터 `L4D.EditorTools` |
 | Unity 6.6 API 주의 | `FindFirstObjectByType` → `FindAnyObjectByType`, `DEVELOPMENT_BUILD` → `DEBUG`, `Rigidbody.linearVelocity/linearDamping` |
 
 ## 3. 실행 방법
 
-- 씬: `Assets/_L4D/Scenes/L4D_Chapter1~5.unity` (캠페인, 빌드 순서 1~5) / `L4D_Main.unity` (테스트 야드: 사격장·표적·무기 테이블)
+- 씬: `L4D_Menu.unity` (메인 메뉴, 빌드 순서 0) / `L4D_Chapter1~5.unity` (캠페인, 1~5) / `L4D_Main.unity` (테스트 야드: 사격장·표적·무기 테이블)
+- **멀티플레이**: 메뉴에서 닉네임 → `호스트 시작`(챕터 선택) 또는 `참가`(IP:포트, 기본 7777/UDP). 최대 4명, 빈 슬롯은 봇, 중간 참가 시 봇 슬롯 인계, 나가면 봇으로 복귀. 게임 중 **F10 = 나가기**(호스트가 나가면 모두 메뉴로)
+- **에디터에서 챕터를 바로 Play** 하면 `NetBootstrap` 이 자동으로 호스트를 시작한다 (혼자 테스트 = 호스트 + 봇 3). 에디터를 클라이언트로 쓰려면 메뉴 씬에서 Play 후 참가
+- 빌드 명령줄: `-l4dhost [-l4dchapter n]` | `-l4dclient <ip>` | `-l4dport <n>` | `-l4dname <닉네임>` (메뉴를 건너뛰고 바로 시작)
 - 메뉴 `L4DLike/`
-  - `Build Campaign (All Chapters)` · `Build Chapter/1~5` · `Build Test Yard` — 씬을 **통째로 재생성** (수동 편집 내용은 사라짐). 챕터 빌드는 흐름 경로 전 구간의 NavMesh 연결을 검증해 `[L4D] Chapter N route: OK/FAIL` 로그를 남긴다
+  - `Build Campaign (All Chapters)` · `Build Chapter/1~5` · `Build Test Yard` · `Build Menu Scene` — 씬을 **통째로 재생성** (수동 편집 내용은 사라짐). 챕터 빌드는 흐름 경로 전 구간의 NavMesh 연결을 검증해 `[L4D] Chapter N route: OK/FAIL` 로그를, 저장 후 in-scene NetworkObject 해시를 검사해 `[L4D] <씬>: in-scene NetworkObject N개 해시 OK` 를 남긴다 (Build Campaign 은 메뉴 씬까지)
+  - `Build Player (Windows Dev)` — `Builds/Windows/L4DLike.exe` 개발 빌드 (DevTools·PlayerBridge 포함, 첫 빌드 ~4분, 이후 ~15초). 멀티 테스트의 두 번째 클라이언트
   - `Setup Project` — 레이어/충돌 매트릭스/`runInBackground`/오디오 실제 보이스 64
   - `Reset Weapon Stats` — 무기 에셋을 코드 프리셋으로 덮어씀
   - `Build Sounds` — 모든 효과음/음악을 다시 합성 (~13초). 씬 빌드는 없는 WAV 만 합성하므로 **레시피를 고쳤으면 이 메뉴**
@@ -41,15 +45,18 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 | E | 줍기·문·버튼 / 홀드: 소생(5초) — **홀드 중 이동하면 팀원을 끌고 간다**(배틀필드식, 웅크린 채 느리게) |
 | 1 / 2 / 4 / 5 · Q · 휠 | 주무기 / 권총 / 구급상자 / 진통제 · 직전 무기 · 순환 |
 | 아이템 들고 LMB / RMB 홀드 | 자신에게 사용 / 앞의 팀원에게 사용(진통제는 전달) |
-| Esc | 커서 잠금 토글 |
+| Esc / F10 | 커서 잠금 토글 / 세션 나가기 |
 
 ## 4. 폴더 구조
 
 ```
 Assets/_L4D/
   Scripts/
-    Core/        GameInput(코드 생성 입력+가상입력), Layers, PhysicsUtil, Survivor(레지스트리), Noise,
-                 GameDatabase(Resources), GameFlow(전멸/승리/재시작), GameStats, DevTools(테스트용, #if UNITY_EDITOR||DEBUG)
+    Net/         Net(권한/시각 헬퍼), NetBehaviour(베이스), NetSession(접속·슬롯), NetBootstrap(NetworkManager 보장·자동 호스트),
+                 NetEvents+NetFx(서버→모두 토스트/소리/이펙트/스팅어), NetTypes(RPC/NV 구조체)
+    Core/        GameInput(코드 생성 입력+가상입력), Layers, PhysicsUtil, Survivor(레지스트리+네트워크 신원), SurvivorRoster(슬롯 4명 정보),
+                 TeamSpawn(시작 위치), Noise, GameDatabase(Resources), GameFlow(팀 스폰/전멸/승리/씬 전환), GameStats, Campaign(서버 전용 이월),
+                 DevTools(테스트용, #if UNITY_EDITOR||DEBUG), PlayerBridge(개발 빌드 원격 제어)
     Player/      SurvivorMotor(관성 이동), ThirdPersonCamera, PlayerController, SurvivorVisual(절차 애니)
     Weapons/     WeaponData(SO)+WeaponInstance, WeaponHandler(드래그/사격/재장전/교체/밀치기), WeaponModel, ArmRig
     Combat/      DamageInfo(+IDamageable/IShoveable/Team), Health, Hitbox, SurvivorHealth, ReviveTarget, TargetDummy
@@ -59,25 +66,73 @@ Assets/_L4D/
     Director/    AIDirector, SpawnFinder, FlowPath, CarAlarm, PanicTrigger
     Level/       SaferoomDoor, SurvivorZone(베이스) → SaferoomExit / EndSaferoom / TankEventZone / HintZone / GauntletTrigger / RescueZone,
                  CrescendoGate, AlarmSwitch, FinaleController, FinaleRadio, ChapterInfo   (+ Core/Campaign: 챕터 간 이월 상태)
-    UI/          HUD(크로스헤어·총구 레티클·탄약·프롬프트·토스트), SurvivorHUD(팀 패널·피격·다운·보스바·결과)
+    UI/          HUD(크로스헤어·총구 레티클·탄약·프롬프트·토스트), SurvivorHUD(팀 패널·피격·다운·보스바·결과·접속 상태), MainMenu
     FX/          FX(파티클 풀·트레이서), ScreenEffects(URP Volume), LightFlicker
-    Audio/       Sfx(효과음 보이스 풀), SoundDef, SoundBank(+SurvivorVoice), MusicDirector(적응형 음악), SurvivorAudio,
-                 AmbientSound, AudioListenerRig
-  Editor/        L4DSceneBuilder(공용+테스트야드), Campaign/CampaignBuilder(+ .Chapter1~5), LevelSnapshot(위에서 본 맵 PNG),
-                 SurvivorFactory, WeaponFactory, InfectedFactory,
-                 SpecialFactory, L4DBuildUtil, ClaudeBridge(에디터 원격 제어)
+    Audio/       Sfx(효과음 보이스 풀), SoundDef, SoundBank(+SurvivorVoice), SoundIds(네트워크용 사운드 번호), MusicDirector(적응형 음악),
+                 SurvivorAudio, AmbientSound, AudioListenerRig
+  Editor/        L4DSceneBuilder(공용+테스트야드), Campaign/CampaignBuilder(+ .Chapter1~5), MenuSceneBuilder(메뉴 씬+플레이어 빌드),
+                 NetBuildUtil(네트워크 프리팹·NetworkManager·씬 해시), LevelSnapshot(위에서 본 맵 PNG),
+                 SurvivorFactory(생존자 네트워크 프리팹), WeaponFactory, InfectedFactory, SpecialFactory(+탱크 바위), L4DBuildUtil, ClaudeBridge(에디터 원격 제어)
     Audio/       Synth(DSP), SfxRecipes, MusicRecipes, AudioFactory(WAV 저장 + SoundBank/WeaponData.sounds 채움)
-  Generated/     빌더 산출물 (Materials, Prefabs/{Weapons,Infected}, Data/{Weapons,SoundBank}, NavMesh, Textures, Audio, L4D_PostProfile)
-  Resources/L4DDatabase.asset   런타임 공용 레퍼런스 (무기·좀비 프리팹·FX 머티리얼·폰트)
+  Generated/     빌더 산출물 (Materials, Prefabs/{Weapons,Infected,Net}, Data/{Weapons,SoundBank}, NavMesh, Textures, Audio, L4D_PostProfile)
+  Resources/L4DDatabase.asset   런타임 공용 레퍼런스 (무기·좀비 프리팹·FX 머티리얼·폰트·NetworkManager/생존자/바위/떨군 무기 프리팹·네트워크 프리팹 목록)
   Fonts/         Freesentation
-Tools/Claude/    ub.sh, sync.sh, verify/(gen.ps1, build.sh) — 에이전트용 테스트 도구 (아래 7장)
+Tools/Claude/    ub.sh, sync.sh, pb.sh, run_player.sh, verify/(gen.ps1, build.sh) — 에이전트용 테스트 도구 (아래 7장)
+Builds/          플레이어 빌드 출력 (gitignore)
 ```
 
 규칙: **MonoBehaviour 는 파일 하나에 하나, 파일명 = 클래스명** (씬 직렬화 조건). 주석은 한국어, 기존 코드 스타일을 따른다.
 
-## 5. 시스템 요약
+## 5. 네트워크 구조 (2026-10-02, NGO 2.13 호스트 권한)
 
-### 스크립트 실행 순서
+**권한 분담** — 호스트가 서버를 겸한다 (전용 서버 없음, 릴레이/NAT 펀칭 없음 → 직접 IP, 외부 접속은 포트 포워딩)
+| 쪽 | 하는 일 |
+|---|---|
+| 서버(호스트) | 감염자 AI 전부, AI 디렉터·스폰, 피해 판정/체력·다운·제압·담즙, 문·셔터·버튼·줍기·질주·피날레, 게임 흐름·씬 전환, 캠페인 이월(`Campaign` 정적 상태는 서버에만 의미), 봇 |
+| 소유 클라이언트 | 자기 생존자의 이동(관성 모터 → `NetworkTransform` Owner 권한), 카메라, 총구 드래그·사격·재장전·교체, 포커스/E 입력, 아이템 입력 |
+| 나머지 피어 | 복제된 상태로 표현만: 보간 위치에서 속도 역산 → 절차 애니/발소리, 복제된 단계·시각으로 자세/연출/루프 소리 |
+
+**판단 규칙**: `Net.IsAuthority`(= 서버 또는 오프라인, NetBehaviour 의 `Auth`)에서만 게임 규칙과 Server 쓰기 NetworkVariable 을 건드린다. `Owner`(= 그 오브젝트 소유자)만 입력 기반 시뮬레이션. 클라이언트에서 씬 오브젝트가 아직 스폰 전인 몇 프레임에도 `Auth=false` 가 되도록 IsSpawned 가 아니라 매니저로 판단한다.
+
+**시스템별 복제**
+- 사격: 소유자가 로컬 히트스캔 → `ShotRpc(SendTo.NotMe)` 에 착탄 결과(점·대상 NetworkObjectId·피해·헤드샷·트레이서)를 실어 보냄 → 서버가 `TakeDamage`(피해량은 무기 최대×4 로 자름) + 소음, 다른 피어는 섬광/총성/트레이서/착탄 재현. 처치 히트마커는 복제된 체력으로 예측. **클라이언트 판정을 신뢰한다(협동 게임, 치트 방지 없음)**
+- 무기: 총구 각도(`AimNet`)와 무기 상태(`LoadoutNet`: 주/보조·현재 슬롯·탄약·재장전)를 소유자 쓰기 NV 로. 원격은 모델 교체·재장전 3단 소리를 상태 변화로 재현. 지급/탄약 보충은 서버가 판단해 `GiveRpc/SetAmmoRpc/RefillRpc(SendTo.Owner)`. 원격 플레이어의 교체될 무기(드롭)는 서버가 보이는 상태로 계산해 `DroppedWeapon` 프리팹을 스폰
+- 밀치기: 소유자가 원뿔 판정 → `ShoveRpc` (서버가 경직/구출/피해)
+- 체력: `SurvivorHealth` 는 영구 HP + "임시 HP 값 + 서버 시각" (각 피어가 같은 감소식으로 계산, 매 프레임 전송 없음), 다운 체력도 같은 방식. 플래그/다운 횟수/담즙 끝 시각/제압자/끄는 사람/소생 진행 복제. 피격 이벤트는 `DamagedRpc`, 다운/소생/사망은 플래그 변화로 클라이언트에서도 같은 C# 이벤트를 올림 → 목소리·HUD·음악이 그대로
+- 서버가 정하는 이동: 스모커 혀/끌면서 소생의 강제 속도 = `SurvivorMotor.ForcedVelocity`(서버 쓰기 NV → 소유자 적용), 끄는 쪽 웅크림 = `IsDragging` NV, 넉백 = `ImpulseRpc(Owner)`, 순간이동 = `TeleportRpc(Owner)` + `NetworkTransform.Teleport`. 끌려가는 쪽 회전은 그 소유자가 한다. 원격 플레이어를 끌 때는 왕복 지연 때문에 보정 게인 10 → 4
+- 상호작용: 소유자가 포커스 계산 + E → `BeginRpc/CancelRpc` → 서버가 즉시 사용/홀드 진행(서버 거리 검사는 콜라이더 기준 포커스와 지연을 감안해 range+1.5m). 홀드 대상·시작 시각 복제 → 진행 바·팔 자세·총 집어넣기(`WeaponHandler.Holstered` 는 아이템/홀드 대상에서 계산되는 읽기 전용 값)
+- 아이템: `SurvivorItems` 는 서버 권한 (소지/꺼낸 아이템/사용 대상·시작 시각). 소유자는 꺼내기/집어넣기/LMB·RMB 홀드 변화만 RPC
+- 감염자: 서버 AI(클라이언트는 NavMeshAgent 끔) + `NetworkTransform`(서버, 회전 xyz). 커먼은 상태·시작/끝 시각·진입 목소리를 한 NV 로, 사망은 `DeathRpc`(피/머리 날아감/소리), 쓰러지는 몸은 서버 물리 → NT. 체격/셔츠는 NetworkObjectId 시드. 특수는 행동 단계(`NetPhase`)·경직 끝 시각·제압 대상 복제 → `Pose*`, 혀 선·구토·탱크 발소리는 각 피어. 탱크 바위는 네트워크 프리팹
+- 레벨: 문 열림/잠김, 셔터 시작 시각(진행도는 서버 시각으로 계산), 버튼/무전기 사용, 줍기 남은 수(0 이면 in-scene 은 `Despawn(false)`+비활성), 차량 경보 작동 시각, 질주 상태, 피날레 단계/마감/보트 출발 시각. 영역 판정(`SurvivorZone`)은 서버, `HintZone` 만 각자 자기 생존자 기준
+- 1회성 이벤트(토스트·스팅어·호드 함성·피 튀김 등): 서버 코드는 `NetFx.Toast/Sound/SoundAttached/Stinger/BloodBurst…` → 자기 화면 + `NetEvents` RPC. 사운드는 `SoundIds`(SoundDef id 정렬 번호)로 보낸다
+- 디렉터 템포/패닉은 NV, 생존자별 긴장도는 `Survivor.Intensity` NV (클라이언트 음악 강도)
+
+**세션 / 씬 흐름**
+- `NetworkManager` 는 씬에 두지 않는다: `GameDatabase.networkManager` 프리팹(NetworkManager+UnityTransport+NetSession)을 `NetBootstrap` 이 생성(DontDestroyOnLoad), 네트워크 프리팹은 `NetSession.Awake` 에서 `db.networkPrefabs` 를 런타임 등록 (ForceSamePrefabs)
+- 접속 승인: 닉네임 payload, 4명 초과 거부. 슬롯 배정은 서버의 `clientId → slot` (호스트 = 0, StartHost 전에 등록). 챕터가 바뀌어도 유지. NGO 는 `OnSynchronizeComplete` 가 접속 콜백보다 먼저 올 수 있어 양쪽에서 배정한다
+- 생존자는 씬에 없다: `GameFlow`(in-scene NetworkObject, 서버)가 `TeamSpawn` 위치에 프리팹 4개를 스폰. **스폰 전에** 슬롯/조종자·기본 무기·이전 챕터 상태를 넣고(`WeaponHandler.PublishNow` 로 무기 NV 까지) `SpawnWithOwnership` → 스폰 메시지에 초기값이 실린다. 네트워크 씬 로드 중이면(`NetSession.PendingLoad`) 모든 클라이언트 로드 완료(`OnLoadEventCompleted`) 뒤 스폰
+- `Survivor` 가 조종자에 따라 `PlayerController`(내 플레이어) / `SurvivorBot`(서버의 봇)을 켠다. PlayerController 가 켜질 때 씬의 로컬 카메라를 붙이고, HUD/SurvivorHUD/ScreenEffects/MusicDirector 는 `Survivor.Local` 을 따라간다. 프리팹은 `DontDestroyWithOwner` → 플레이어가 나가도 남아 봇으로 복귀
+- 씬 전환/재시작은 `NetSession.LoadScene` → `NetworkManager.SceneManager.LoadScene(Single)` (모든 피어 함께). 클라이언트가 끊기면 메뉴로 (사유 표시)
+- 봇 리더 = 가장 앞선 플레이어(`Survivor.Leader`), 순간이동 따라잡기는 어떤 플레이어에게도 안 보이는 곳
+
+**자동 초기화 vs 씬 귀속 (매니저 생명주기)**
+- 씬에 귀속(빌더가 배치, `Awake` 에서 `I = this`, 씬과 함께 사라짐): 네트워크 = `GameFlow`·`GameStats`·`NetEvents`(`[Game]`), `AIDirector`, `FinaleController`, 레벨 오브젝트(빌더가 `NetBuildUtil.PrepareScene` 으로 NetworkObject 부착) / 로컬 = `HUD`·`SurvivorHUD`·`MusicDirector`·`ThirdPersonCamera`·`ScreenEffects`·`AudioListenerRig`·`FlowPath`·`ChapterInfo`·`TeamSpawn`
+- 첫 사용 시 생성(지연 싱글턴, 씬 이동 시 파괴 후 다시 생성): `FX`(`[FX]`), `Sfx`(`[Sfx]`) — 각 피어 로컬
+- 순수 C#/에셋 싱글턴: `GameDatabase.I`(Resources.Load), `GameInput.I`(코드 생성 액션맵, 로컬), `Campaign`(정적 이월 상태, 서버에서만 의미), `SoundIds`
+- 플레이 시작 시 자동: `NetBootstrap`(`AfterSceneLoad`: NetworkManager 프리팹 생성, 게임 씬이면 자동 호스트 / `SubsystemRegistration`: NGO 의 스폰 전 쓰기 경고 끄기), `PlayerBridge`(개발 빌드 + `-bridge`)
+- `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]` 정적 초기화(아무것도 만들지 않음, 도메인 리로드를 끈 경우 대비): Survivor·CommonInfected·SpecialInfected·CarAlarm·SurvivorZone 레지스트리, Sfx·GameInput·Campaign·SoundIds 정적 값
+- 에디터 전용 `[InitializeOnLoad]`: `ClaudeBridge`
+
+**주의 (NGO)**
+- NetworkBehaviour 에서 `OnDestroy` 는 `public override` + `base.OnDestroy()` (숨기면 NGO 정리가 안 됨). `IsLocalPlayer` 는 NGO 이름이라 생존자는 `IsMine` 을 쓴다
+- NV 에 쓰는 구조체/enum 은 public (코드 생성). 스폰 전 NV 쓰기는 초기값으로 실리는 의도된 사용
+- 코드로 만든 씬의 in-scene NetworkObject 는 저장 전 GlobalObjectId 가 없다 → 빌더가 저장 → 빌드 목록 등록 → `NetworkObject.OnValidate`(리플렉션) → 재저장. 프리팹도 저장 후 같은 처리
+- 클라이언트용 RPC 는 `InvokePermission = Owner`. 스폰 안 된 오브젝트로 `NetworkObjectReference` 를 만들면 예외 → `Net.IdOf`/스폰 확인 후 사용
+- 네트워크 시각(`Net.Now`)은 실시간이라 `TimeScale` 과 무관
+
+## 6. 시스템 요약
+
+### 스크립트 실행 순서 (각 피어 로컬)
 `PlayerController/Bot.Update`(입력 채움) → `ThirdPersonCamera.LateUpdate`(50) → `AudioListenerRig`(60) → `WeaponHandler`(100, 조준·사격) → `ArmRig`(110) → `HUD`(200) → `SurvivorHUD`(210)
 
 ### 레이어 / 물리 (`Layers.cs`, `L4DBuildUtil.SetupLayers`)
@@ -140,10 +195,10 @@ Tools/Claude/    ub.sh, sync.sh, verify/(gen.ps1, build.sh) — 에이전트용 
 - `SpawnFinder`: NavMesh 샘플링, 모든 생존자 머리에서 발·머리 시야 체크, 경로 도달성, `FlowPath` 전방 편향. **세이프룸(시작/도착 영역 + 1.5m) 안에는 스폰하지 않는다** (`SurvivorZone.BlocksSpawns` → `SpawnFinder.InNoSpawnZone`, 호드 지터 후 최종 위치도 `AIDirector.Spawn`에서 재검사). 이전엔 벽에 가려진 도착 세이프룸이 "앞쪽의 숨은 지점"이라 그 앞에서 스폰 후보의 82%가 세이프룸 안이었다.
 - 캠페인에서는 `autoActivate=false`이고, 세이프룸을 나가면(`SaferoomExit`) 활성화된다.
 
-### 봇 (`SurvivorBot`) — 플레이어와 같은 모터/무기(드래그 포함)를 코드로 조종
+### 봇 (`SurvivorBot`, 서버 전용) — 플레이어와 같은 모터/무기(드래그 포함)를 코드로 조종
 우선순위: 제압됨(대기) > 다운(권총 사격) > **팀원 구출**(10m 안이면 달려가 밀치기) > 소생 > 회복(HP<40 구급상자 / <50 진통제 / 빈사 팀원 치료) > 전투+추종(대형 슬롯, 15m 이상이면 스프린트, 60m 또는 끼임 시 시야 밖 텔레포트) > 아이템 줍기(리더 12m 이내일 때만).
 조준 오차 0.7m가 점점 줄고, 머리를 노릴 확률 30%, 총구 오차 3° 이내일 때만 발사한다. 사선에 서 있는 팀원이 있으면 쏘지 않는다(누운 팀원은 무시). 경로는 `NavMesh.CalculatePath` 코너 추종이다(`NavMeshPath`는 Awake에서 생성해야 함).
-이름: 플레이어 **하진**, 봇 **도윤·미아·카터**. 캠페인은 전원 권총으로 시작한다.
+이름(슬롯 0~3, `SurvivorRoster`): **하진·도윤·미아·카터** — 호스트는 하진, 참가 순서대로 도윤·미아·카터를 인계. 캠페인은 전원 권총으로 시작한다(테스트 야드는 슬롯별 주무기 `TeamSpawn.startPrimary`). 팀 패널에 `이름 · 닉네임` 또는 `이름 (봇)`.
 
 ### 캠페인 "도시 탈출" 5챕터 (2026-09-30 확장, `Editor/Campaign/CampaignBuilder*.cs`, +z = 진행 방향)
 공용 도구(방/경사로/게이트/버튼/조명/흐름 경로/검증)는 `CampaignBuilder.cs`, 레벨은 `CampaignBuilder.ChapterN.cs`(partial). 좌표·구역은 각 파일 머리 주석 참고.
@@ -176,15 +231,17 @@ Tools/Claude/    ub.sh, sync.sh, verify/(gen.ps1, build.sh) — 에이전트용 
 - **연동 지점**: `WeaponHandler`(총성, 착탄 살/헤드샷/콘크리트/금속, 재장전 시작→60%→완료, 샷건 탄 넣기+펌프, 발사 후 펌프 `cycle`, 빈 탄창, 꺼내기, 밀치기 휙/퍽) · `SurvivorAudio`(발소리 1.4~3.2걸음/초, 착지, 신음/큰 피해/다운/사망/제압 도움 요청 반복/담즙 구역질/소생, 치료·소생 부스럭 루프. 목소리는 Low/High 두 벌 × 캐릭터별 피치: 하진 Low 1.04, 도윤 Low 0.88, 미아 High, 카터 Low 0.95) · `CommonInfected`(배회 신음 4~10초, 추적 으르렁 1.3~3초, 발견 비명, 공격, 경직, 사망+시체 쿵, 머리 날아감) · 특수 감염자(주기적 경고음, 헌터 도약 비명/덮침/할퀴기, 부머 구토/폭발, 스모커 기침/혀/끌기 루프, 탱크 포효/발소리/펀치/바위) · `AIDirector.SpawnMob`(호드가 오는 방향에서 함성) · 차량 경보 사이렌 · 세이프룸 문 삐걱/쾅 · 셔터 모터/정지 · 버튼 · 줍기 · HUD 헤드샷 틱.
 - `WeaponData.sounds`(`WeaponSounds`)는 스탯과 달리 **매 빌드 덮어쓴다**.
 
-## 6. 빌더 / 데이터 흐름
-- `L4DSceneBuilder.BeginScene` → `NewScene` → `WeaponFactory.BuildAll` → `InfectedFactory.BuildAll`(+`SpecialFactory`) → `AudioFactory.BuildAll`(없는 WAV만 합성 + SoundBank) → 레벨 → `BakeNavMesh`(Level 자식, Default 레이어, 에셋 저장) → (캠페인) `ValidateRoute` → `BuildActors`(플레이어·봇·카메라·리스너 리그·MusicDirector·HUD·포스트·디렉터·GameFlow/Stats) → (캠페인) `ChapterInfo` + `TuneDirector` → `SaveScene`(빌드 목록: 챕터 1~5, 테스트 야드)
+## 7. 빌더 / 데이터 흐름
+- `L4DSceneBuilder.BeginScene` → `NewScene` → `WeaponFactory.BuildAll` → `InfectedFactory.BuildAll`(+`SpecialFactory`, 감염자/바위 프리팹에 NetworkObject+NetworkTransform) → `NetBuildUtil.BuildAll`(생존자·떨군 무기 프리팹, NetworkManager 프리팹, 네트워크 프리팹 목록, 프리팹 해시) → `AudioFactory.BuildAll`(없는 WAV만 합성 + SoundBank) → 레벨 → `BakeNavMesh`(Level 자식, Default 레이어, 에셋 저장) → (캠페인) `ValidateRoute` → `BuildActors`(TeamSpawn·로컬 카메라/리스너/MusicDirector/HUD/포스트 + `[Game]`(GameFlow/GameStats/NetEvents)·AIDirector, **생존자는 배치하지 않음**) → (캠페인) `ChapterInfo` + `TuneDirector` → `SaveScene`(NetworkBehaviour 에 NetworkObject 부착 → 저장 → 빌드 목록: 메뉴, 챕터 1~5, 테스트 야드 → 해시 생성 후 재저장)
 - ⚠ `EditorSceneManager.NewScene`은 방금 만든 에셋의 메모리 인스턴스를 언로드한다. **데이터 생성은 NewScene 뒤에** 해야 한다.
 - 무기, 좀비, 특수 감염자의 모양은 코드(Factory)에서 정의한다. 모양이나 레벨을 바꾸려면 빌더 코드를 고치고 재빌드한다.
 
-## 7. 에이전트용 테스트 도구 (Unity를 백그라운드에 둔 채 조작)
+## 8. 에이전트용 테스트 도구 (Unity를 백그라운드에 둔 채 조작)
 
 **ClaudeBridge** (`Assets/_L4D/Editor/ClaudeBridge.cs`): `Temp/ClaudeBridge/cmd.txt`를 폴링하고, 결과는 `result.txt`, 콘솔 로그와 컴파일 에러는 `console.log`에 남긴다.
-명령은 `refresh | menu <경로> | play | stop | open <씬> | shot <png> | invoke <Type.Method> [인자] | status | clearlog`이다.
+명령은 `refresh | resolve(manifest 변경 후 패키지 재해석) | menu <경로> | play | stop | open <씬> | shot <png> | invoke <Type.Method> [인자] | status | clearlog`이다.
+
+**PlayerBridge** (`Scripts/Core/PlayerBridge.cs`, 개발 빌드 + `-bridge <폴더>`): 같은 규약(`status | invoke | shot | clearlog | quit`)으로 빌드된 플레이어를 조작한다. `Tools/Claude/run_player.sh [인자]` 가 창 모드 1280×720 + `Temp/PlayerBridge` 로 백그라운드 실행, `Tools/Claude/pb.sh "명령"...` 으로 보낸다.
 
 ```bash
 Tools/Claude/ub.sh status                                   # 명령 전송 + 결과 (여러 개 가능)
@@ -198,10 +255,14 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 
 **표준 루프:** 코드 수정 → `build.sh` → `sync.sh` → (필요하면 빌더 메뉴) → `play` → `DevTools`로 가상 입력과 측정 → `shot` → Read로 이미지 확인 → `stop`
 
+**멀티 루프:** (빌드가 낡았으면 `menu L4DLike/Build Player (Windows Dev)`) → 에디터 `open 챕터` + `play`(자동 호스트) → `run_player.sh -l4dclient 127.0.0.1 -l4dname 테스터` (~15초 뒤 슬롯 인계) → 양쪽 `invoke L4D.DevTools.NetStatus/TeamInfo` 로 비교, 클라이언트 조작은 `pb.sh`, 호스트 조작은 `ub.sh` → `pb.sh quit`. 반대로 빌드를 호스트(`-l4dhost`)로, 에디터는 `open L4D_Menu` + `play` + `invoke L4D.DevTools.Join 127.0.0.1` 로 클라이언트 쪽을 에디터에서 볼 수 있다. `sync.sh` 로 에디터 플레이가 멈추면 클라이언트는 메뉴로 돌아가므로 `pb.sh "invoke L4D.DevTools.Join 127.0.0.1"` 로 재접속
+
 **DevTools** (`invoke L4D.DevTools.X 인자`, 인자는 문자열 하나)
+- 네트워크: `NetStatus`(역할·클라이언트·RTT·조종자) · `TeamInfo`(생존자별 조종자/소유자/위치/체력/무기) · `Join ip[:port]` · `Host [챕터]` · `Leave` · `SetName 닉`
+- **게임 상태를 바꾸는 명령(스폰/피해/승리/봇/디렉터 등)은 호스트에서만 효과**가 있고, 입력·카메라·`Report`·`Interactables`·`GoToInteractable 이름` 은 각자 자기 생존자 기준
 - 입력: `Move x,y` · `Look dx,dy`(프레임당) · `Hold/Release/Press 액션명[,…]`(Fire, Aim, Sprint, Crouch, Jump, Reload, Interact, Shove, Slot1~5 …) · `Clear` · `SetYaw yaw,pitch` · `AimAt x,y,z`
 - 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차, holstered/drag, 끄는 중이면 dragDist 포함) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
-- 조작: `Teleport` · `TeleportTeam` · `Give pistol|smg|shotgun|rifle|hunting` · `SpawnHorde n` · `KillAll` · `KillSpecials` · `Mob n` · `Panic` · `Special hunter|boomer|smoker|tank,거리` · `FaceSpecial` · `Hurt n` · `ReviveSelf` · `DownBot 이름` · `BotsActive 0|1` · `NoFail` · `UseNearest` · `TimeScale`
+- 조작: `Teleport` · `TeleportTeam`(원격 플레이어는 소유자에게 요청) · `Give pistol|smg|shotgun|rifle|hunting` · `SpawnHorde n` · `SpawnCommonAt x,y,z[,yaw]` · `KillAll` · `KillSpecials` · `Mob n` · `Panic` · `Special hunter|boomer|smoker|tank,거리` · `FaceSpecial` · `Hurt n` · `ReviveSelf` · `DownBot 이름` · `BotsActive 0|1` · `DirectorActive 0|1` · `NoFail` · `UseNearest` · `TimeScale`
 - 캠페인: `Chapter n`(챕터 씬 로드, 이월 유지) · `Win`(강제 클리어 → 다음 챕터) · `Carry`(이월 상태 + 누적 통계) · `Finale` · `FinaleSkip`(현재 단계 즉시 종료) · `PathTest x,y,z`(플레이어→지점 NavMesh 경로 상태, 문이 막는지) · `SpawnScan n`(호드 조건으로 스폰 지점 n개 표본 → 세이프룸 안 개수) · `SaferoomZombies` · `Obstacles`(carving 장애물 상태) · `Progress`(문/게이트/질주/경보차/피날레/패닉)
 - 맵 검증: `L4D.EditorTools.LevelSnapshot.Capture 경로.png` — 열린 씬을 위에서 렌더 + 흐름 경로 높이 범위의 NavMesh(파랑=낮음 → 노랑=높음) + 흐름 경로(빨강, 시작 초록/끝 파랑)
 - 오디오: `Audio`(실제 출력 RMS/피크 + 음악 레이어 볼륨 + 재생 중 보이스와 거리·로우패스) · `AudioLog`(마지막 호출 이후 재생된 효과음 `시각:id`, 지연 재생은 `+초`) · `Sound 필드명`(예: `zombieAlert`, `voiceLow.help`) · `Stinger 필드명`(예: `stingerHorde`)
@@ -216,11 +277,13 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 - Unity를 재시작하면 `Temp/`가 비워진다. 브릿지는 로드 시 다시 생성되지만 백그라운드 테스트 명령은 먼저 중지할 것.
 - PowerShell 5.1은 BOM 없는 UTF-8을 ANSI로 읽는다. `.ps1`은 ASCII로 작성한다. Bash heredoc 안에 긴 Python을 넣으면 파싱이 깨질 수 있으니 파일로 저장해 실행한다.
 - `UnityEngine.Object`에 `??`와 `?.`를 쓰지 않는다(파괴된 객체 판정 문제).
+- 패키지를 추가하면 Unity 가 `Assembly-CSharp-Editor.csproj` 를 늦게 갱신한다 → `verify/gen.ps1` 은 런타임 참조를 에디터 프로젝트에도 (파일명 중복 제외) 넣는다. 패키지 변경 후 `gen.ps1` 다시 실행
+- 독립 실행 플레이어 창은 포커스가 있으면 실제 키보드를 읽는다. 클라이언트 테스트 전에 `pb.sh "invoke L4D.DevTools.Move 0,0"` 으로 가상 입력을 켜 두면 실제 입력이 무시된다
 
-## 8. 현재 상태 / 다음 할 일
+## 9. 현재 상태 / 다음 할 일
 
-**완료 (모두 플레이 검증):** 0 도구 · 1 TPS 이동/카메라 · 2 무기+드래그+이중 레티클 · 3 커먼 좀비 · 4 생존자 체력 규칙 · 5 AI 디렉터 · 6 봇 3명 · 7 특수 감염자 4종 · 8 캠페인 챕터 1 · 9 사운드 디자인(절차 합성 효과음·목소리·적응형 음악·차폐·잔향) · 10 캠페인 5챕터(챕터 진행/상태 이월, 질주·피날레) · 추가: 이동 시 스프레드 → 조준 보빙, 총-몸 각도 제한, 사망/다운 중 상호작용 차단
+**완료 (모두 플레이 검증):** 0 도구 · 1 TPS 이동/카메라 · 2 무기+드래그+이중 레티클 · 3 커먼 좀비 · 4 생존자 체력 규칙 · 5 AI 디렉터 · 6 봇 3명 · 7 특수 감염자 4종 · 8 캠페인 챕터 1 · 9 사운드 디자인(절차 합성 효과음·목소리·적응형 음악·차폐·잔향) · 10 캠페인 5챕터(챕터 진행/상태 이월, 질주·피날레) · 추가: 이동 시 스프레드 → 조준 보빙, 총-몸 각도 제한, 사망/다운 중 상호작용 차단, 끌면서 소생 · **11 온라인 4인 협동**(NGO 호스트 권한, 메뉴/접속/슬롯 인계·복귀, 모든 시스템 복제, 에디터 호스트 + 빌드 클라이언트 / 빌드 호스트 + 에디터 클라이언트로 검증: 이동·사격 피해·사망·다운/끌기 소생 양방향·헌터 제압/밀치기 구출·무기 줍기/드롭·챕터 전환 이월·중간 참가·퇴장 봇 복귀·90초 부하 무오류)
 
-**다음 후보 (미구현):** 투척무기(파이프폭탄 삐삐음이 좀비를 끌어당김, 화염병, 담즙병) · 근접무기 · Witch(울음소리 경고)/Charger/Jockey/Spitter · 메인/일시정지 메뉴, 옵션(감도, **효과음/음악 볼륨**), 난이도 · 좀비 풀링 · 실제 모델/애니메이션(+실제 녹음 사운드로 교체: `AudioFactory.Assign`의 클립만 바꾸면 됨) · 챕터 선택 메뉴 · 두 번째 캠페인 · (필요 시) Netcode 멀티
+**다음 후보 (미구현):** Unity Relay/Lobby(포트 포워딩 없이 인터넷 접속), 호스트 이전, 서버 측 사격 검증/지연 보상, 대역폭 최적화(좀비 NT 틱 조절) · 투척무기(파이프폭탄 삐삐음이 좀비를 끌어당김, 화염병, 담즙병) · 근접무기 · Witch(울음소리 경고)/Charger/Jockey/Spitter · 메인/일시정지 메뉴, 옵션(감도, **효과음/음악 볼륨**), 난이도 · 좀비 풀링 · 실제 모델/애니메이션(+실제 녹음 사운드로 교체: `AudioFactory.Assign`의 클립만 바꾸면 됨) · 챕터 선택 메뉴 · 두 번째 캠페인 · (필요 시) Netcode 멀티
 
-**알려진 한계:** 봇이 가장 가까운 무기(대개 SMG)를 골라 무기 구성이 겹침 · 봇 전투력이 강한 편 · 보빙 주기/발소리 주기가 다리 애니메이션과 독립적 · 좀비는 벽 타기/낙하 링크 없음 · 그림자 포인트 라이트가 많아 섀도 아틀라스 경고 로그 · **플레이어가 죽으면 봇은 목표(세이프룸/버튼/스위치/탑승)를 스스로 진행하지 못하고 버틴다**(전멸하거나 재시작) · 질주 이벤트는 가만히 있으면 순식간에 압도됨(달려야 함) · 합성 목소리는 모음 위주라 말(대사)은 없음 · AudioMixer 없이 코드로 믹스(버스별 볼륨은 `MusicDirector`/`SoundDef.volume`) · 표면 재질별 발소리/착탄 구분 없음(콘크리트 하나)
+**알려진 한계:** (네트워크) 클라이언트 사격 판정 신뢰(치트 방지 없음) · 직접 IP 접속만(외부는 UDP 포트 포워딩) · 호스트가 나가면 세션 종료 · 클라이언트에서 피격 RPC 가 체력 NV 보다 먼저 오면 다운되는 순간 신음이 한 번 더 날 수 있음 · DevTools 상태 명령은 호스트 전용 · (기존) 봇이 가장 가까운 무기(대개 SMG)를 골라 무기 구성이 겹침 · 봇 전투력이 강한 편 · 보빙 주기/발소리 주기가 다리 애니메이션과 독립적 · 좀비는 벽 타기/낙하 링크 없음 · 그림자 포인트 라이트가 많아 섀도 아틀라스 경고 로그 · **플레이어가 죽으면 봇은 목표(세이프룸/버튼/스위치/탑승)를 스스로 진행하지 못하고 버틴다**(전멸하거나 재시작) · 질주 이벤트는 가만히 있으면 순식간에 압도됨(달려야 함) · 합성 목소리는 모음 위주라 말(대사)은 없음 · AudioMixer 없이 코드로 믹스(버스별 볼륨은 `MusicDirector`/`SoundDef.volume`) · 표면 재질별 발소리/착탄 구분 없음(콘크리트 하나)

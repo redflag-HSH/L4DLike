@@ -5,6 +5,7 @@ namespace L4D
 {
     // 커스텀 숄더 카메라 (Cinemachine 없이). 기본/조준 두 리그를 블렌드하고, 벽 충돌을 처리한다.
     // 크로스헤어(화면 중앙)가 가리키는 월드 지점을 GetAimPoint 로 제공 → 무기가 이 점을 "끌려오듯" 추종한다.
+    // 씬에 하나 있는 로컬 전용 오브젝트 (네트워크 동기화 없음). 대상은 PlayerController 가 조종을 넘겨받을 때 연결한다.
     [DefaultExecutionOrder(50)]
     [RequireComponent(typeof(Camera))]
     public class ThirdPersonCamera : MonoBehaviour
@@ -83,6 +84,18 @@ namespace L4D
         }
 
         public void SetAiming(bool aiming) => IsAiming = aiming;
+
+        // 따라갈 생존자 (조종하는 생존자 / 사망 후 관전 대상). 네트워크에서는 런타임에 정해진다
+        public void SetTarget(Survivor s)
+        {
+            if (s == null) return;
+            target = s.transform.Find("CameraAnchor");
+            if (target == null) target = s.transform;
+            ignoreRoot = s.transform;
+            motor = s.Motor;
+            _smoothedY = target.position.y;
+            _yVelocity = 0f;
+        }
 
         public void AddKick(float pitch, float yaw) => _kick += new Vector2(pitch, yaw);
 

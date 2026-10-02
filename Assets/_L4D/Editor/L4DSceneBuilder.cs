@@ -62,93 +62,75 @@ namespace L4D.EditorTools
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             GameDatabase db = WeaponFactory.BuildAll();
             InfectedFactory.BuildAll(db);
+            NetBuildUtil.BuildAll(db);
             AudioFactory.BuildAll(db);
             SetupLighting();
             return db;
         }
 
-        // 플레이어 + 봇 3 + 카메라 + HUD + 포스트 + 디렉터/게임 흐름.
+        // 생존자 시작 위치 4 + 로컬 표현(카메라/리스너/음악/HUD/포스트) + 네트워크 매니저 오브젝트(게임 흐름/통계/이벤트, 디렉터).
+        // 생존자는 씬에 두지 않는다: GameFlow(서버)가 프리팹을 스폰하고 접속한 플레이어/봇에게 배정한다.
         // campaign: L4D 처럼 권총만 들고 시작하고, 디렉터는 세이프룸을 나갈 때 활성화
-        public static GameObject BuildActors(GameDatabase db, Vector3 playerPos, float yaw, bool campaign)
+        public static void BuildActors(GameDatabase db, Vector3 playerPos, float yaw, bool campaign)
         {
             var director = new GameObject("AIDirector").AddComponent<AIDirector>();
             director.autoActivate = !campaign;
 
-            GameObject player = SurvivorFactory.Build("Player", "하진", new Color(0.2f, 0.45f, 0.6f), playerPos, yaw);
-            player.GetComponent<Survivor>().isPlayer = true;
-            var controller = player.AddComponent<PlayerController>();
+            // 시작 위치: 슬롯 0(하진) 기준, 나머지는 뒤쪽 대형
+            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+            var spawn = new GameObject("TeamSpawn").AddComponent<TeamSpawn>();
+            Vector3[] offsets = { Vector3.zero, new Vector3(-1.6f, 0f, -2f), new Vector3(1.6f, 0f, -2f), new Vector3(0f, 0f, -3.5f) };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                Transform t = Empty(spawn.transform, $"Slot{i}", playerPos + rot * offsets[i]);
+                t.rotation = rot;
+            }
+            spawn.startPrimary = campaign ? new WeaponData[4] : new[] { db.smg, db.pumpShotgun, db.smg, db.assaultRifle };
 
-            ThirdPersonCamera cam = BuildCamera(player);
-            controller.cam = cam;
+            // 로컬 전용 (네트워크 동기화 없음): 조종하는 생존자가 정해지면 런타임에 연결된다
+            ThirdPersonCamera cam = BuildCamera(playerPos, yaw);
             var listener = new GameObject("AudioListener");
             listener.AddComponent<AudioListener>();
             listener.AddComponent<AudioListenerRig>().cam = cam;
             new GameObject("MusicDirector").AddComponent<MusicDirector>();
 
-            var weapons = player.GetComponent<WeaponHandler>();
-            weapons.aimCamera = cam;
-            weapons.startPrimary = campaign ? null : db.smg;
-            weapons.startSecondary = db.pistol;
-            player.GetComponent<Interactor>().viewCamera = cam;
-
-            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
-            GameObject doyun = BuildBot(db, "Bot_Doyun", "도윤", new Color(0.3f, 0.55f, 0.3f), playerPos + rot * new Vector3(-1.6f, 0f, -2f), new Vector3(-1.8f, 0f, -1.8f), campaign ? null : db.pumpShotgun, yaw);
-            GameObject mia = BuildBot(db, "Bot_Mia", "미아", new Color(0.5f, 0.35f, 0.62f), playerPos + rot * new Vector3(1.6f, 0f, -2f), new Vector3(1.8f, 0f, -1.8f), campaign ? null : db.smg, yaw);
-            GameObject carter = BuildBot(db, "Bot_Carter", "카터", new Color(0.78f, 0.45f, 0.2f), playerPos + rot * new Vector3(0f, 0f, -3.5f), new Vector3(0f, 0f, -3.2f), campaign ? null : db.assaultRifle, yaw);
-            // 목소리: 같은 합성 음성을 캐릭터마다 음높이로 구분
-            SetVoice(player, SurvivorAudio.VoiceType.Low, 1.04f);
-            SetVoice(doyun, SurvivorAudio.VoiceType.Low, 0.88f);
-            SetVoice(mia, SurvivorAudio.VoiceType.High, 1f);
-            SetVoice(carter, SurvivorAudio.VoiceType.Low, 0.95f);
-
             var hud = new GameObject("HUD").AddComponent<HUD>();
-            hud.weapons = weapons;
-            hud.interactor = player.GetComponent<Interactor>();
             hud.cam = cam;
             var survivorHud = hud.gameObject.AddComponent<SurvivorHUD>();
-            survivorHud.player = player.GetComponent<Survivor>();
             survivorHud.cam = cam;
 
             var effects = BuildPostProcess().gameObject.AddComponent<ScreenEffects>();
             effects.volume = effects.GetComponent<Volume>();
-            effects.target = player.GetComponent<SurvivorHealth>();
 
-            var flow = new GameObject("GameFlow");
-            flow.AddComponent<GameFlow>();
-            flow.AddComponent<GameStats>();
-            return player;
+            // 서버 권한 게임 흐름 + 모두에게 보내는 이벤트 통로 (씬 NetworkObject 는 SaveScene 에서 붙인다)
+            var game = new GameObject("[Game]");
+            game.AddComponent<GameFlow>();
+            game.AddComponent<GameStats>();
+            game.AddComponent<NetEvents>();
         }
 
-        static void SetVoice(GameObject survivor, SurvivorAudio.VoiceType type, float pitch)
-        {
-            var audio = survivor.GetComponent<SurvivorAudio>();
-            audio.voiceType = type;
-            audio.voicePitch = pitch;
-        }
-
-        // 저장 + 빌드 설정 (캠페인 챕터 1~5 → 테스트 야드 순)
+        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 순).
+        // 네트워크: NetworkBehaviour 에 NetworkObject 를 붙이고, 빌드 목록에 오른 뒤 저장된 씬 기준으로 GlobalObjectIdHash 를 생성해 다시 저장
         public static void SaveScene(Scene scene, string path)
         {
+            NetBuildUtil.PrepareScene();
             EditorSceneManager.SaveScene(scene, path);
-            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
-            for (int n = 1; n <= ChapterCount; n++)
-                if (System.IO.File.Exists(ChapterPath(n))) list.Add(new EditorBuildSettingsScene(ChapterPath(n), true));
-            if (System.IO.File.Exists(ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
-            EditorBuildSettings.scenes = list.ToArray();
+            UpdateBuildSettings();
+            NetBuildUtil.FixSceneHashes(scene, path);
             AssetDatabase.SaveAssets();
             Debug.Log("[L4D] Scene built: " + path);
         }
 
-        public static GameObject BuildBot(GameDatabase db, string id, string displayName, Color color, Vector3 pos, Vector3 formation, WeaponData primary, float yaw = 0f)
+        public const string MenuPath = SceneDir + "/L4D_Menu.unity";
+
+        public static void UpdateBuildSettings()
         {
-            GameObject go = SurvivorFactory.Build(id, displayName, color, pos, yaw);
-            var bot = go.AddComponent<SurvivorBot>();
-            bot.formationOffset = formation;
-            var w = go.GetComponent<WeaponHandler>();
-            w.startPrimary = primary;
-            w.startSecondary = db.pistol;
-            go.GetComponent<Interactor>().readInput = false;
-            return go;
+            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
+            if (System.IO.File.Exists(MenuPath)) list.Add(new EditorBuildSettingsScene(MenuPath, true));
+            for (int n = 1; n <= ChapterCount; n++)
+                if (System.IO.File.Exists(ChapterPath(n))) list.Add(new EditorBuildSettingsScene(ChapterPath(n), true));
+            if (System.IO.File.Exists(ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = list.ToArray();
         }
 
         // 전역 포스트프로세스 (비네트/컬러/블룸). ScreenEffects 가 런타임에 흑백/붉은 비네트를 조절
@@ -199,7 +181,7 @@ namespace L4D.EditorTools
             AssetDatabase.CreateAsset(surface.navMeshData, path);
         }
 
-        public static ThirdPersonCamera BuildCamera(GameObject player)
+        public static ThirdPersonCamera BuildCamera(Vector3 playerPos, float yaw)
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
             var camera = go.AddComponent<Camera>();
@@ -212,10 +194,7 @@ namespace L4D.EditorTools
             urp.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
             var tps = go.AddComponent<ThirdPersonCamera>();
-            tps.target = player.transform.Find("CameraAnchor");
-            tps.ignoreRoot = player.transform;
-            tps.motor = player.GetComponent<SurvivorMotor>();
-            go.transform.position = player.transform.position + new Vector3(0.6f, 1.8f, -3.4f);
+            go.transform.SetPositionAndRotation(playerPos + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0.6f, 1.8f, -3.4f), Quaternion.Euler(0f, yaw, 0f));
             return tps;
         }
 

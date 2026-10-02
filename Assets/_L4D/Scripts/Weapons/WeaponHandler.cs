@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace L4D
@@ -9,19 +10,20 @@ namespace L4D
     // Drag 관성: 총구(aimPivot)는 조준점(AimPoint)을 즉시 보지 않고 SmoothDampAngle 로 따라간다.
     // 반동은 총구 각도에 직접 더해지고 같은 드래그로 다시 조준점으로 끌려온다. 탄은 총구 방향으로 나간다.
     // 컨트롤러(PlayerController/봇)는 매 프레임 입력 필드를 채우고, 실제 처리는 카메라 이후 LateUpdate 에서 한다.
+    //
+    // 네트워크 (소유자 = 그 플레이어의 클라이언트, 봇이면 서버):
+    //   소유자가 조준/사격/재장전/교체를 즉시 처리하고(지연 없는 손맛), 총구 각도와 무기 상태를 NetworkVariable 로 보낸다.
+    //   사격은 로컬 히트스캔 → ShotRpc 로 결과(착탄점·대상·피해)를 보내고, 서버가 피해를 적용, 다른 피어는 섬광/트레이서/착탄/총성을 재현한다.
+    //   무기 지급·탄약 보충은 서버가 결정해 소유자에게 RPC 로 요청한다.
     [DefaultExecutionOrder(100)]
-    public class WeaponHandler : MonoBehaviour
+    public class WeaponHandler : NetBehaviour
     {
         [Header("Rig")]
         public Transform aimPivot;
         public Transform ownerRoot;
-        [Tooltip("플레이어: 크로스헤어 조준점을 여기서 가져온다. 봇은 비워두고 AimPoint 를 직접 설정")]
+        [Tooltip("플레이어: 크로스헤어 조준점을 여기서 가져온다 (로컬 플레이어에 런타임 연결). 봇은 비워두고 AimPoint 를 직접 설정")]
         public ThirdPersonCamera aimCamera;
         public Team team = Team.Survivor;
-
-        [Header("Loadout")]
-        public WeaponData startPrimary;
-        public WeaponData startSecondary;
 
         [Header("Drag Modifiers")]
         [Tooltip("조준(RMB) 중 SmoothTime 배율")]
@@ -53,6 +55,10 @@ namespace L4D
         public int shoveFatigueCount = 4;
         public float shoveFatigueCooldown = 1.2f;
 
+        [Header("Network")]
+        [Tooltip("원격 피어에서 복제된 총구 각도를 따라가는 속도")]
+        public float remoteAimSharpness = 22f;
+
         // --- 컨트롤러 입력 (매 프레임 설정) ---
         [NonSerialized] public Vector3 AimPoint;
         [NonSerialized] public bool TriggerHeld;
@@ -69,10 +75,15 @@ namespace L4D
         public event Action<bool, bool> HitConfirmed; // (headshot, killed)
         public event Action WeaponChanged;
 
+        readonly NetworkVariable<AimNet> _aimNet = new NetworkVariable<AimNet>(default, Everyone, OwnerWrite);
+        readonly NetworkVariable<LoadoutNet> _loadout = new NetworkVariable<LoadoutNet>(LoadoutNet.Empty, Everyone, OwnerWrite);
+
         readonly WeaponInstance[] _slots = new WeaponInstance[2];
         int _current = -1, _previous = -1;
         WeaponModel _model;
         Survivor _survivor;
+        SurvivorItems _items;
+        Interactor _interactor;
 
         float _aimYaw, _aimPitch, _yawVelocity, _pitchVelocity;
         float _bloom;
@@ -86,22 +97,21 @@ namespace L4D
         int _shoveChain;
         bool _reloadMidPlayed;
 
+        // 원격 표현
+        float _remoteYaw, _remotePitch;
+        bool _remoteAimInit;
+        LoadoutNet _seenLoadout = LoadoutNet.Empty;
+        float _remoteMidAt = -1f;
+
         static readonly Collider[] Overlap = new Collider[32];
         static readonly HashSet<IShoveable> ShovedSet = new HashSet<IShoveable>();
+        static readonly List<ShotImpact> Impacts = new List<ShotImpact>();
+        static readonly List<ulong> ShoveTargets = new List<ulong>();
+        static readonly List<Vector3> ShoveDirs = new List<Vector3>();
 
-        bool _holstered;
-
-        // 아이템(구급상자 등)을 들고 있는 동안 총을 숨기고 사격 불가
-        public bool Holstered
-        {
-            get => _holstered;
-            set
-            {
-                _holstered = value;
-                if (value) CancelReload();
-                if (_model != null) _model.gameObject.SetActive(!value);
-            }
-        }
+        // 아이템(구급상자 등)을 들거나 팀원을 붙잡고 있는 동안 총을 숨기고 사격 불가 (복제된 상태에서 계산 → 모든 피어 동일)
+        public bool Holstered =>
+            (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget);
 
         public WeaponInstance Current => _current >= 0 ? _slots[_current] : null;
         public WeaponInstance GetSlot(WeaponSlot slot) => _slots[(int)slot];
@@ -121,26 +131,56 @@ namespace L4D
         // 현재 이동 보빙 (도): x = 좌우, y = 상하
         public Vector2 MoveBob { get; private set; }
         // 로컬 플레이어의 무기 소리는 공간감을 줄여 크게 들리게 한다
-        bool LocalSound => _survivor != null && _survivor.isPlayer;
+        bool LocalSound => _survivor != null && _survivor.IsMine;
+        static GameDatabase Db => GameDatabase.I;
 
         void Awake()
         {
             if (ownerRoot == null) ownerRoot = transform;
             _aimYaw = ownerRoot.eulerAngles.y;
             _survivor = ownerRoot.GetComponent<Survivor>();
+            _items = ownerRoot.GetComponent<SurvivorItems>();
+            _interactor = ownerRoot.GetComponent<Interactor>();
         }
 
         void Start()
         {
-            if (startSecondary != null) Give(startSecondary);
-            if (startPrimary != null) Give(startPrimary);
             AimPoint = ownerRoot.position + ownerRoot.forward * 20f + Vector3.up * 1.4f;
+        }
+
+        // 스폰 시 서버가 정한 초기 상태(기본 무기/이전 챕터 장비)를 받는다. 소유자도 여기서 시작한다
+        public override void OnNetworkSpawn() => SyncFromNet(true);
+
+        public override void OnGainedOwnership()
+        {
+            // 원격으로 보던 상태를 그대로 이어받는다
+            SyncFromNet(false);
+            _aimYaw = _aimNet.Value.yaw;
+            _aimPitch = _aimNet.Value.pitch;
+            _yawVelocity = _pitchVelocity = 0f;
+            _reloading = false;
+        }
+
+        public override void OnLostOwnership()
+        {
+            _remoteAimInit = false;
+            _seenLoadout = _loadout.Value;
         }
 
         void LateUpdate()
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+
+            bool holstered = Holstered;
+            if (_model != null && _model.gameObject.activeSelf == holstered) _model.gameObject.SetActive(!holstered);
+
+            if (!Owner)
+            {
+                UpdateRemote(dt);
+                return;
+            }
+            if (holstered && _reloading) CancelReload();
 
             WeaponData data = Current?.data;
             if (aimCamera != null)
@@ -156,6 +196,7 @@ namespace L4D
             UpdateFire();
             UpdateWeaponAimPoint(data);
             TriggerPressed = false;
+            Publish();
         }
 
         // ---------------- Aim / Drag ----------------
@@ -195,12 +236,15 @@ namespace L4D
 
             // 밀치기 찌르기 연출
             _shoveAnim = Mathf.MoveTowards(_shoveAnim, 0f, dt * 4f);
-            if (_model != null && data != null)
-            {
-                float push = Mathf.Sin(_shoveAnim * Mathf.PI) * 0.28f;
-                _model.transform.localPosition = data.holdOffset + new Vector3(-push * 0.3f, 0f, push);
-                _model.transform.localRotation = Quaternion.Euler(0f, -push * 60f, -push * 40f);
-            }
+            ApplyShovePose(data);
+        }
+
+        void ApplyShovePose(WeaponData data)
+        {
+            if (_model == null || data == null) return;
+            float push = Mathf.Sin(_shoveAnim * Mathf.PI) * 0.28f;
+            _model.transform.localPosition = data.holdOffset + new Vector3(-push * 0.3f, 0f, push);
+            _model.transform.localRotation = Quaternion.Euler(0f, -push * 60f, -push * 40f);
         }
 
         // 이동 보빙: 걸음에 맞춰 총구가 8자로 흔들린다 (좌우 sinφ, 상하 sin2φ). 이동 시 탄퍼짐 대신 적용.
@@ -242,7 +286,7 @@ namespace L4D
         void UpdateFire()
         {
             WeaponInstance w = Current;
-            if (w == null || _holstered) return;
+            if (w == null || Holstered) return;
             bool wants = w.data.fireMode == FireMode.Auto ? TriggerHeld : TriggerPressed;
             if (!wants) return;
             if (IsLowered || IsDrawing) return;
@@ -280,6 +324,7 @@ namespace L4D
             if (Physics.Linecast(pivot, origin, out RaycastHit block, Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 origin = block.point - (origin - pivot).normalized * 0.02f;
 
+            Impacts.Clear();
             Quaternion rot = aimPivot.rotation;
             for (int p = 0; p < d.pellets; p++)
             {
@@ -294,12 +339,16 @@ namespace L4D
             _aimYaw += UnityEngine.Random.Range(-d.recoilYaw, d.recoilYaw) * recoilScale;
             _bloom = Mathf.Min(_bloom + d.bloomPerShot, d.maxBloom);
 
+            bool cycle = w.magazine > 0;
             if (_model != null) _model.PlayFlash();
             Sfx.Play(d.sounds.fire, origin, 1f, 1f, LocalSound);
             // 펌프 액션: 다음 탄을 약실에 넣는 소리
-            if (w.magazine > 0) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay, LocalSound);
+            if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay, LocalSound);
             if (aimCamera != null) aimCamera.AddKick(-d.cameraKick, UnityEngine.Random.Range(-0.5f, 0.5f) * d.cameraKick);
-            Noise.Emit(ownerRoot.position, Noise.GunshotRadius, _survivor);
+            if (Auth) Noise.Emit(ownerRoot.position, Noise.GunshotRadius, _survivor);
+
+            // 결과를 서버(피해)와 다른 피어(표현)로
+            if (IsSpawned && Net.IsOnline) ShotRpc((sbyte)Db.IndexOf(d), origin, cycle, Impacts.ToArray());
             Fired?.Invoke();
         }
 
@@ -320,6 +369,7 @@ namespace L4D
                 {
                     FX.Impact(h.point, h.normal, Surface.Environment);
                     Sfx.Play(Sfx.Bank.bulletConcrete, h.point + h.normal * 0.1f);
+                    AddImpact(ShotImpact.Kind.Environment, h.point, h.normal, null, 0f, false);
                     end = h.point;
                     break;
                 }
@@ -330,13 +380,15 @@ namespace L4D
                 // 차량 등 중립 물체: 피해만 전달하고 벽처럼 멈춘다
                 if (target.Team == Team.Neutral)
                 {
-                    target.TakeDamage(new DamageInfo
-                    {
-                        amount = d.damage, type = DamageType.Bullet, point = h.point, direction = dir,
-                        attacker = ownerRoot.gameObject, attackerTeam = team,
-                    });
+                    if (Auth)
+                        target.TakeDamage(new DamageInfo
+                        {
+                            amount = d.damage, type = DamageType.Bullet, point = h.point, direction = dir,
+                            attacker = ownerRoot.gameObject, attackerTeam = team,
+                        });
                     FX.Impact(h.point, h.normal, Surface.Environment);
                     Sfx.Play(Sfx.Bank.bulletMetal, h.point + h.normal * 0.1f);
+                    AddImpact(ShotImpact.Kind.Metal, h.point, h.normal, target, d.damage, false);
                     end = h.point;
                     break;
                 }
@@ -351,11 +403,19 @@ namespace L4D
                     headshot = head,
                     stagger = d.stagger,
                 };
-                target.TakeDamage(info);
+                // 서버(호스트/봇)는 바로 적용, 클라이언트는 서버에 보고해 적용시킨다. 처치 표시는 복제된 체력으로 예측
+                bool killed;
+                if (Auth)
+                {
+                    target.TakeDamage(info);
+                    killed = !target.IsAlive;
+                }
+                else killed = target is Health th && th.Current - info.amount <= 0f;
                 FX.Impact(h.point, h.normal, Surface.Flesh);
                 Sfx.Play(head ? Sfx.Bank.bulletHeadshot : Sfx.Bank.bulletFlesh, h.point);
+                AddImpact(ShotImpact.Kind.Flesh, h.point, h.normal, target, info.amount, head);
 
-                if (target.Team != team) HitConfirmed?.Invoke(head, !target.IsAlive);
+                if (target.Team != team) HitConfirmed?.Invoke(head, killed);
                 if (target.Team == team || penetration-- <= 0)
                 {
                     end = h.point;
@@ -363,7 +423,20 @@ namespace L4D
                 }
             }
 
-            if (tracer) FX.Tracer(origin, end, new Color(1f, 0.85f, 0.55f, 0.8f));
+            if (tracer)
+            {
+                FX.Tracer(origin, end, new Color(1f, 0.85f, 0.55f, 0.8f));
+                Impacts.Add(new ShotImpact { kind = ShotImpact.Kind.Miss, point = end, tracer = true, target = Net.NoClient });
+            }
+        }
+
+        static void AddImpact(ShotImpact.Kind kind, Vector3 point, Vector3 normal, IDamageable target, float damage, bool head)
+        {
+            Impacts.Add(new ShotImpact
+            {
+                kind = kind, point = point, normal = normal, damage = damage, headshot = head,
+                target = target is Component c ? Net.IdOf(c) : Net.NoClient,
+            });
         }
 
         static float Falloff(WeaponData d, float distance)
@@ -372,10 +445,61 @@ namespace L4D
             return Mathf.Lerp(1f, d.minDamageScale, Mathf.InverseLerp(d.falloffStart, d.range, distance));
         }
 
+        // 다른 피어: 섬광/총성/트레이서/착탄 재현. 서버: 보고된 피해 적용 + 소음
+        [Rpc(SendTo.NotMe)]
+        void ShotRpc(sbyte weapon, Vector3 origin, bool cycle, ShotImpact[] impacts)
+        {
+            WeaponData d = Db.WeaponAt(weapon);
+            if (d == null) return;
+            if (_model != null) _model.PlayFlash();
+            Sfx.Play(d.sounds.fire, origin);
+            if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay);
+
+            foreach (ShotImpact im in impacts)
+            {
+                switch (im.kind)
+                {
+                    case ShotImpact.Kind.Environment:
+                        FX.Impact(im.point, im.normal, Surface.Environment);
+                        Sfx.Play(Sfx.Bank.bulletConcrete, im.point + im.normal * 0.1f);
+                        break;
+                    case ShotImpact.Kind.Metal:
+                        FX.Impact(im.point, im.normal, Surface.Environment);
+                        Sfx.Play(Sfx.Bank.bulletMetal, im.point + im.normal * 0.1f);
+                        break;
+                    case ShotImpact.Kind.Flesh:
+                        FX.Impact(im.point, im.normal, Surface.Flesh);
+                        Sfx.Play(im.headshot ? Sfx.Bank.bulletHeadshot : Sfx.Bank.bulletFlesh, im.point);
+                        break;
+                }
+                if (im.tracer) FX.Tracer(origin, im.point, new Color(1f, 0.85f, 0.55f, 0.8f));
+            }
+
+            if (!IsServer) return;
+            Noise.Emit(ownerRoot.position, Noise.GunshotRadius, _survivor);
+            foreach (ShotImpact im in impacts)
+            {
+                if (im.target == Net.NoClient || (im.kind != ShotImpact.Kind.Flesh && im.kind != ShotImpact.Kind.Metal)) continue;
+                NetworkObject no = Net.Find(im.target);
+                var target = no != null ? no.GetComponent<IDamageable>() : null;
+                if (target == null || !target.IsAlive) continue;
+                // 비정상적인 값은 무기 최대치로 자른다 (헤드샷 배율 포함)
+                float dmg = Mathf.Min(im.damage, d.damage * 4f);
+                Vector3 dir = im.point - origin;
+                target.TakeDamage(new DamageInfo
+                {
+                    amount = dmg, type = DamageType.Bullet, point = im.point, direction = dir.sqrMagnitude > 0.0001f ? dir.normalized : ownerRoot.forward,
+                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot,
+                    stagger = im.kind == ShotImpact.Kind.Flesh ? d.stagger : 0f,
+                });
+            }
+        }
+
         // ---------------- Reload ----------------
 
         public void RequestReload()
         {
+            if (!Owner) return;
             WeaponInstance w = Current;
             if (w == null || _reloading || !w.CanReload || IsDrawing) return;
             _reloading = true;
@@ -387,7 +511,7 @@ namespace L4D
 
         public void CancelReload() => _reloading = false;
 
-        void PlayWeaponSound(SoundDef def) => Sfx.PlayAttached(def, ownerRoot, Vector3.up * 1.3f, 1f, 1f, 0f, LocalSound);
+        void PlayWeaponSound(SoundDef def, float delay = 0f) => Sfx.PlayAttached(def, ownerRoot, Vector3.up * 1.3f, 1f, 1f, delay, LocalSound);
 
         void UpdateReload()
         {
@@ -418,7 +542,7 @@ namespace L4D
                 else
                 {
                     _reloading = false;
-                    Sfx.PlayAttached(w.data.sounds.reloadEnd, ownerRoot, Vector3.up * 1.3f, 1f, 1f, 0.12f, LocalSound);
+                    PlayWeaponSound(w.data.sounds.reloadEnd, 0.12f);
                 }
                 return;
             }
@@ -433,32 +557,73 @@ namespace L4D
 
         // ---------------- Inventory ----------------
 
-        // 무기를 받는다. 같은 무기면 탄약 보충. 교체된 기존 무기 데이터를 반환 (드롭용)
+        // 무기를 받는다. 같은 무기면 탄약 보충. 교체된 기존 무기 데이터를 반환 (드롭용, 서버가 판단)
+        // 서버에서 원격 플레이어에게 주면 소유자에게 요청하고, 지금 보이는 상태로 교체될 무기를 계산한다
         public WeaponData Give(WeaponData data)
         {
+            if (data == null) return null;
+            WeaponInstance old = _slots[(int)data.slot];
+            WeaponData dropped = old != null && old.data != data ? old.data : null;
+            if (Owner) GiveLocal(data);
+            else if (IsSpawned && Auth) GiveRpc((sbyte)Db.IndexOf(data));
+            return dropped;
+        }
+
+        [Rpc(SendTo.Owner)]
+        void GiveRpc(sbyte weapon) => GiveLocal(Db.WeaponAt(weapon));
+
+        void GiveLocal(WeaponData data)
+        {
+            if (data == null) return;
             int i = (int)data.slot;
             WeaponInstance old = _slots[i];
             if (old != null && old.data == data)
             {
                 old.Refill();
-                return null;
+                return;
             }
             _slots[i] = new WeaponInstance(data);
             if (_current == i) _current = -1; // 같은 슬롯 모델 교체
             Equip(data.slot);
-            return old?.data;
+        }
+
+        // 이전 챕터 탄약 (서버 → 소유자)
+        public void SetAmmo(WeaponSlot slot, int magazine, int reserve)
+        {
+            if (Owner) SetAmmoLocal((int)slot, magazine, reserve);
+            else if (IsSpawned && Auth) SetAmmoRpc((byte)slot, magazine, reserve);
+        }
+
+        [Rpc(SendTo.Owner)]
+        void SetAmmoRpc(byte slot, int magazine, int reserve) => SetAmmoLocal(slot, magazine, reserve);
+
+        void SetAmmoLocal(int slot, int magazine, int reserve)
+        {
+            WeaponInstance w = _slots[slot];
+            if (w == null) return;
+            w.magazine = Mathf.Clamp(magazine, 0, w.data.magazineSize);
+            w.reserve = Mathf.Clamp(reserve, 0, w.data.maxReserve);
         }
 
         public bool RefillAmmo()
         {
             WeaponInstance p = _slots[(int)WeaponSlot.Primary];
             if (p == null || p.reserve >= p.data.maxReserve) return false;
-            p.reserve = p.data.maxReserve;
+            if (Owner) p.reserve = p.data.maxReserve;
+            else if (IsSpawned && Auth) RefillRpc();
             return true;
+        }
+
+        [Rpc(SendTo.Owner)]
+        void RefillRpc()
+        {
+            WeaponInstance p = _slots[(int)WeaponSlot.Primary];
+            if (p != null) p.reserve = p.data.maxReserve;
         }
 
         public void Equip(WeaponSlot slot)
         {
+            if (!Owner) return;
             int i = (int)slot;
             if (_slots[i] == null || i == _current) return;
             CancelReload();
@@ -493,19 +658,135 @@ namespace L4D
             if (_model != null) Destroy(_model.gameObject);
             _model = null;
             WeaponData d = Current?.data;
+            _modelData = d;
             if (d == null || d.modelPrefab == null) return;
             GameObject go = Instantiate(d.modelPrefab, aimPivot);
             go.transform.localPosition = d.holdOffset;
             go.transform.localRotation = Quaternion.identity;
-            go.SetActive(!_holstered);
+            go.SetActive(!Holstered);
             _model = go.GetComponent<WeaponModel>();
+        }
+
+        // ---------------- Network state ----------------
+
+        // 서버가 스폰 직전에 부른다: 지급한 무기를 스폰 메시지의 초기값으로 싣는다
+        public void PublishNow() => Publish();
+
+        // 소유자: 총구 각도 + 무기 상태 전송 (값이 바뀔 때만 실제로 보내진다)
+        void Publish()
+        {
+            Vector3 e = aimPivot.rotation.eulerAngles;
+            var aim = new AimNet { yaw = e.y, pitch = e.x > 180f ? e.x - 360f : e.x };
+            AimNet cur = _aimNet.Value;
+            if (Mathf.Abs(Mathf.DeltaAngle(cur.yaw, aim.yaw)) > 0.05f || Mathf.Abs(cur.pitch - aim.pitch) > 0.05f) _aimNet.Value = aim;
+
+            LoadoutNet l = BuildLoadout();
+            if (!Same(l, _loadout.Value)) _loadout.Value = l;
+        }
+
+        LoadoutNet BuildLoadout()
+        {
+            WeaponInstance p = _slots[0], s = _slots[1];
+            return new LoadoutNet
+            {
+                primary = (sbyte)(p != null ? Db.IndexOf(p.data) : -1),
+                secondary = (sbyte)(s != null ? Db.IndexOf(s.data) : -1),
+                current = (sbyte)_current,
+                primaryMag = (short)(p != null ? p.magazine : 0),
+                primaryReserve = (short)(p != null ? p.reserve : 0),
+                secondaryMag = (short)(s != null ? s.magazine : 0),
+                reloading = _reloading,
+            };
+        }
+
+        static bool Same(in LoadoutNet a, in LoadoutNet b) =>
+            a.primary == b.primary && a.secondary == b.secondary && a.current == b.current && a.primaryMag == b.primaryMag &&
+            a.primaryReserve == b.primaryReserve && a.secondaryMag == b.secondaryMag && a.reloading == b.reloading;
+
+        // 복제된 무기 상태를 로컬 슬롯/모델에 반영 (원격 피어, 그리고 소유권을 넘겨받을 때)
+        void SyncFromNet(bool silent)
+        {
+            LoadoutNet l = _loadout.Value;
+            SyncSlot(0, l.primary, l.primaryMag, l.primaryReserve);
+            SyncSlot(1, l.secondary, l.secondaryMag, 0);
+            int cur = l.current >= 0 && l.current < _slots.Length && _slots[l.current] != null ? l.current : -1;
+            if (cur != _current || (_model == null && cur >= 0) || (_model != null && Current != null && _modelData != Current.data))
+            {
+                if (_current >= 0) _previous = _current;
+                _current = cur;
+                SpawnModel();
+                if (!silent && Current != null && Time.timeSinceLevelLoad > 0.5f) PlayWeaponSound(Current.data.sounds.draw);
+            }
+            _reloading = l.reloading;
+            _seenLoadout = l;
+        }
+
+        WeaponData _modelData;
+
+        void SyncSlot(int slot, sbyte weapon, int magazine, int reserve)
+        {
+            WeaponData d = Db.WeaponAt(weapon);
+            if (d == null)
+            {
+                _slots[slot] = null;
+                return;
+            }
+            if (_slots[slot] == null || _slots[slot].data != d) _slots[slot] = new WeaponInstance(d);
+            _slots[slot].magazine = magazine;
+            if (!d.infiniteReserve) _slots[slot].reserve = reserve;
+        }
+
+        // 원격 피어: 무기 교체/재장전 소리, 총구 각도 보간
+        void UpdateRemote(float dt)
+        {
+            LoadoutNet prev = _seenLoadout;
+            LoadoutNet l = _loadout.Value;
+            if (!Same(prev, l))
+            {
+                bool sameWeapon = prev.current == l.current && (l.current == 0 ? prev.primary == l.primary : prev.secondary == l.secondary);
+                int prevMag = l.current == 0 ? prev.primaryMag : prev.secondaryMag;
+                int mag = l.current == 0 ? l.primaryMag : l.secondaryMag;
+                SyncFromNet(false);
+                WeaponData d = Current?.data;
+                if (d != null && sameWeapon)
+                {
+                    if (l.reloading && !prev.reloading)
+                    {
+                        PlayWeaponSound(d.sounds.reloadStart);
+                        _remoteMidAt = d.shellReload ? -1f : Time.time + d.reloadTime * 0.6f;
+                    }
+                    if (prev.reloading && mag > prevMag && d.shellReload) PlayWeaponSound(d.sounds.shellInsert);
+                    if (prev.reloading && !l.reloading && mag > prevMag) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
+                }
+                if (!l.reloading) _remoteMidAt = -1f;
+            }
+            if (_remoteMidAt > 0f && Time.time >= _remoteMidAt)
+            {
+                _remoteMidAt = -1f;
+                if (Current != null) PlayWeaponSound(Current.data.sounds.reloadMid);
+            }
+
+            AimNet a = _aimNet.Value;
+            if (!_remoteAimInit)
+            {
+                _remoteAimInit = true;
+                _remoteYaw = a.yaw;
+                _remotePitch = a.pitch;
+            }
+            float k = 1f - Mathf.Exp(-remoteAimSharpness * dt);
+            _remoteYaw = Mathf.LerpAngle(_remoteYaw, a.yaw, k);
+            _remotePitch = Mathf.Lerp(_remotePitch, a.pitch, k);
+            aimPivot.rotation = Quaternion.Euler(_remotePitch, _remoteYaw, 0f);
+
+            _shoveAnim = Mathf.MoveTowards(_shoveAnim, 0f, dt * 4f);
+            ApplyShovePose(Current?.data);
         }
 
         // ---------------- Shove ----------------
 
         public bool TryShove()
         {
-            if (Time.time < _nextShoveTime) return false;
+            if (!Owner || Time.time < _nextShoveTime) return false;
             if (Time.time > _shoveChainReset) _shoveChain = 0;
             _shoveChain++;
             _shoveChainReset = Time.time + 1.5f;
@@ -516,8 +797,11 @@ namespace L4D
             Vector3 origin = ownerRoot.position + Vector3.up;
             int n = Physics.OverlapSphereNonAlloc(origin + forward * (shoveRange * 0.5f), shoveRange * 0.75f, Overlap, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
             ShovedSet.Clear();
+            ShoveTargets.Clear();
+            ShoveDirs.Clear();
             Sfx.Play(Sfx.Bank.shoveSwing, origin + forward * 0.5f, 1f, 1f, LocalSound);
             bool hitAny = false;
+            Vector3 hitPoint = Vector3.zero;
             for (int i = 0; i < n; i++)
             {
                 Collider c = Overlap[i];
@@ -529,22 +813,51 @@ namespace L4D
                 to.y = 0f;
                 if (to.magnitude > 0.8f && Vector3.Angle(forward, to) > shoveAngle) continue;
                 Vector3 dir = to.sqrMagnitude > 0.01f ? to.normalized : forward;
-                s.Shove(dir, ownerRoot.gameObject);
+                if (Auth) ApplyShove(s, dir, c.bounds.center);
+                else if (s is Component sc && Net.IdOf(sc) != Net.NoClient)
+                {
+                    ShoveTargets.Add(Net.IdOf(sc));
+                    ShoveDirs.Add(dir);
+                }
                 if (!hitAny)
                 {
                     hitAny = true;
-                    Sfx.Play(Sfx.Bank.shoveHit, c.bounds.center, 1f, 1f, LocalSound);
+                    hitPoint = c.bounds.center;
+                    Sfx.Play(Sfx.Bank.shoveHit, hitPoint, 1f, 1f, LocalSound);
                 }
-
-                if (s is IDamageable dmg && dmg.Team != team)
-                    dmg.TakeDamage(new DamageInfo
-                    {
-                        amount = shoveDamage, type = DamageType.Shove, point = c.bounds.center, direction = dir,
-                        attacker = ownerRoot.gameObject, attackerTeam = team,
-                    });
             }
+            if (IsSpawned && Net.IsOnline) ShoveRpc(origin + forward * 0.5f, hitAny, hitPoint, ShoveTargets.ToArray(), ShoveDirs.ToArray());
             Shoved?.Invoke();
             return true;
+        }
+
+        // 서버: 밀치기 적용 (경직/구출) + 감염자에게 작은 피해
+        void ApplyShove(IShoveable s, Vector3 dir, Vector3 point)
+        {
+            s.Shove(dir, ownerRoot.gameObject);
+            if (s is IDamageable dmg && dmg.Team != team)
+                dmg.TakeDamage(new DamageInfo
+                {
+                    amount = shoveDamage, type = DamageType.Shove, point = point, direction = dir,
+                    attacker = ownerRoot.gameObject, attackerTeam = team,
+                });
+        }
+
+        [Rpc(SendTo.NotMe)]
+        void ShoveRpc(Vector3 swingPoint, bool hit, Vector3 hitPoint, ulong[] targets, Vector3[] dirs)
+        {
+            _shoveAnim = 1f;
+            Sfx.Play(Sfx.Bank.shoveSwing, swingPoint);
+            if (hit) Sfx.Play(Sfx.Bank.shoveHit, hitPoint);
+            if (!IsServer) return;
+            for (int i = 0; i < targets.Length && i < dirs.Length; i++)
+            {
+                NetworkObject no = Net.Find(targets[i]);
+                var s = no != null ? no.GetComponent<IShoveable>() : null;
+                // 너무 먼 대상은 무시 (지연 여유 포함)
+                if (s == null || (no.transform.position - ownerRoot.position).sqrMagnitude > (shoveRange + 2f) * (shoveRange + 2f)) continue;
+                ApplyShove(s, dirs[i], no.transform.position + Vector3.up);
+            }
         }
     }
 }

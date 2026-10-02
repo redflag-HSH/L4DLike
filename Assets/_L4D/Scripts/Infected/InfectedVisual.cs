@@ -3,6 +3,7 @@ using UnityEngine;
 namespace L4D
 {
     // 커먼 좀비 절차적 애니메이션: 달릴 때 앞으로 숙이고 팔을 뻗고, 공격 시 휘두르고, 경직 시 뒤로 젖힌다.
+    // 서버/클라이언트 모두 복제된 상태(CommonInfected.CurrentState/AttackPhase/StaggerAmount)와 속도로 같은 자세를 만든다.
     public class InfectedVisual : MonoBehaviour
     {
         public CommonInfected ai;
@@ -18,16 +19,21 @@ namespace L4D
         Quaternion _bodyRot = Quaternion.identity;
         float _armPitchL, _armPitchR;
 
-        void Awake()
+        void Awake() => Init(Random.Range(0, int.MaxValue));
+
+        // 체격/셔츠 색. 네트워크에서는 NetworkObjectId 로 시드를 맞춰 모든 피어가 같은 모습을 본다
+        public void Init(int seed)
         {
-            _seed = Random.value * 100f;
+            var rng = new System.Random(seed);
+            float Range(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            _seed = Range(0f, 100f);
             _phase = _seed;
-            float scale = Random.Range(0.92f, 1.08f);
-            transform.localScale = new Vector3(scale, scale * Random.Range(0.96f, 1.04f), scale);
+            float scale = Range(0.92f, 1.08f);
+            transform.localScale = new Vector3(scale, scale * Range(0.96f, 1.04f), scale);
             if (shirtRenderer != null)
             {
                 var mpb = new MaterialPropertyBlock();
-                mpb.SetColor("_BaseColor", shirtColors[Random.Range(0, shirtColors.Length)] * Random.Range(0.8f, 1.1f));
+                mpb.SetColor("_BaseColor", shirtColors[rng.Next(shirtColors.Length)] * Range(0.8f, 1.1f));
                 shirtRenderer.SetPropertyBlock(mpb);
             }
         }

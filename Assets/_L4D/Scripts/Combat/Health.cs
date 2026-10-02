@@ -1,15 +1,27 @@
 using System;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace L4D
 {
     // 기본 체력. 좀비/표적 등이 그대로 쓰고, 생존자는 SurvivorHealth 로 확장한다.
-    public class Health : MonoBehaviour, IDamageable
+    // 서버 권한: 피해는 서버에서만 적용되고 현재 체력은 모든 피어에 복제된다 (보스 바, 사격자의 처치 예측).
+    public class Health : NetBehaviour, IDamageable
     {
         public float maxHealth = 50f;
         public Team team = Team.Infected;
 
-        public float Current { get; protected set; }
+        readonly NetworkVariable<float> _current = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+
+        public float Current
+        {
+            get => _current.Value;
+            protected set
+            {
+                if (Auth) _current.Value = value;
+            }
+        }
+
         public virtual bool IsAlive => Current > 0f;
         public Team Team => team;
         public float Normalized => maxHealth > 0f ? Current / maxHealth : 0f;
@@ -17,14 +29,16 @@ namespace L4D
         public event Action<DamageInfo> Damaged;
         public event Action<DamageInfo> Died;
 
+        // 클라이언트는 쓰지 않고 스폰 시 서버 값을 받는다
         protected virtual void Awake()
         {
-            Current = maxHealth;
+            if (Auth) Current = maxHealth;
         }
 
+        // 서버에서만 실제로 적용된다 (클라이언트의 사격은 서버에 보고되어 거기서 호출)
         public virtual void TakeDamage(in DamageInfo info)
         {
-            if (!IsAlive || info.amount <= 0f) return;
+            if (!Auth || !IsAlive || info.amount <= 0f) return;
             Current = Mathf.Max(0f, Current - info.amount);
             Damaged?.Invoke(info);
             if (Current <= 0f) Die(info);
