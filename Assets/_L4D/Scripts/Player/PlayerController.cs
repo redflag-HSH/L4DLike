@@ -82,8 +82,10 @@ namespace L4D
             bool pinned = Health != null && Health.IsPinned;
             bool mouseCaptured = (Cursor.lockState == CursorLockMode.Locked || input.SimActive) && !dead;
             bool busy = (Interactor != null && Interactor.IsHolding) || (Items != null && Items.IsUsing);
+            // 끌면서 소생: 홀드 중이어도 (느리게) 움직일 수 있다
+            ReviveTarget dragging = Interactor != null ? Interactor.HoldTarget as ReviveTarget : null;
             bool itemOut = Items != null && Items.Equipped != ItemType.None;
-            bool moveLocked = dead || incap || pinned || busy || Motor.InputLocked || ControlsLocked;
+            bool moveLocked = dead || incap || pinned || (busy && dragging == null) || Motor.InputLocked || ControlsLocked;
             // 제압당하면 아무것도 못 한다 (팀원이 구해줘야 함)
             bool canAct = mouseCaptured && !ControlsLocked && !pinned;
 
@@ -111,8 +113,19 @@ namespace L4D
             if (Items != null && !incap && !dead) DriveItems(input, fireHeld, aimHeld, canAct);
 
             _combatTimer -= Time.deltaTime;
-            // 치료/소생 중(이동 불가)에도 총·팔과 몸이 벌어지지 않게 제자리 회전은 한다
-            if (!dead && !pinned && !ControlsLocked) UpdateFacing(move, incap, moveLocked && !incap);
+            // 치료/소생 중(이동 불가)에도 총·팔과 몸이 벌어지지 않게 제자리 회전은 한다.
+            // 팀원에게 끌려가는 중엔 끄는 쪽이 몸 방향을 정한다
+            if (dragging != null) FaceDragged(dragging);
+            else if (!dead && !pinned && !ControlsLocked && (Health == null || Health.DraggedBy == null)) UpdateFacing(move, incap, moveLocked && !incap);
+        }
+
+        // 끌면서 소생: 붙잡은 팀원을 바라본 채 움직인다 (총은 집어넣은 상태라 각도 제한 없음)
+        void FaceDragged(ReviveTarget target)
+        {
+            Vector3 to = target.owner.transform.position - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.01f) return;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(to), 1f - Mathf.Exp(-combatTurnSharpness * Time.deltaTime));
         }
 
         // 사망하면 살아있는 팀원을 관전

@@ -36,6 +36,8 @@ namespace L4D
         public float LastDamageTime { get; private set; } = -99f;
         // 소생 받는 중 (HUD 표시용, ReviveTarget 이 설정)
         public float BeingRevivedProgress { get; set; }
+        // 끌면서 소생해 주는 팀원 (끌려가는 동안 스스로 몸을 돌리지 않는다)
+        public Survivor DraggedBy { get; set; }
 
         // 특수 감염자에게 제압됨 (헌터/스모커). 팀원이 풀어줘야 한다
         public SpecialInfected PinnedBy { get; set; }

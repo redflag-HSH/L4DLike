@@ -526,9 +526,12 @@ namespace L4D
 
         void UpdateFacing(Vector3 move, float dt)
         {
-            if (_health != null && _health.IsIncapacitated && !HasTarget) return;
+            if (_health != null && _health.IsIncapacitated && (!HasTarget || _health.DraggedBy != null)) return; // 끌려가는 중엔 끄는 쪽이 방향을 정한다
             Vector3 look;
-            if (HasTarget) look = _target.position - transform.position;
+            // 소생 중엔 붙잡은 팀원을 본다 (두 손으로 붙잡는 자세)
+            if (_interactor != null && _interactor.HoldTarget is ReviveTarget revive && revive.owner != null)
+                look = revive.owner.transform.position - transform.position;
+            else if (HasTarget) look = _target.position - transform.position;
             else if (move.sqrMagnitude > 0.01f) look = move;
             else return;
             look.y = 0f;

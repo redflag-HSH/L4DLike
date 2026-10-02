@@ -38,7 +38,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 | WASD / Shift / Ctrl / Space | 이동 / 스프린트(전방향) / 앉기 / 점프 |
 | LMB / RMB / R | 사격 / 숄더 조준 / 재장전 |
 | F (또는 휠클릭) | 밀치기 — 좀비 경직, 헌터를 밀쳐 구출, 스모커에 끌려가는 팀원을 밀쳐 구출 |
-| E | 줍기·문·버튼 / 홀드: 소생(5초) |
+| E | 줍기·문·버튼 / 홀드: 소생(5초) — **홀드 중 이동하면 팀원을 끌고 간다**(배틀필드식, 웅크린 채 느리게) |
 | 1 / 2 / 4 / 5 · Q · 휠 | 주무기 / 권총 / 구급상자 / 진통제 · 직전 무기 · 순환 |
 | 아이템 들고 LMB / RMB 홀드 | 자신에게 사용 / 앞의 팀원에게 사용(진통제는 전달) |
 | Esc | 커서 잠금 토글 |
@@ -113,6 +113,7 @@ Tools/Claude/    ub.sh, sync.sh, verify/(gen.ps1, build.sh) — 에이전트용 
 ### 생존자 체력 (`SurvivorHealth`, L4D 규칙)
 - 영구 HP 100 + 임시 HP(초당 0.27 감소). 피해는 임시 HP부터 깎인다. 아군 사격은 10%.
 - HP 0 → **다운**: 다운 체력 300, 초당 3 출혈, 이동 불가, 권총만. 팀원이 E 5초 홀드로 소생 → 1 + 임시 29.
+  - **끌면서 소생**(2026-10-02, `ReviveTarget`): 홀드하는 동안 소생자는 총을 집어넣고 웅크린 채(앉기 속도, 스프린트/점프 불가) 움직일 수 있고, 다운된 팀원은 1m 끈처럼 끌려온다(소생자 속도 피드포워드 + 거리 보정 → `ForcedVelocity`, 벽은 CharacterController가 막음). 소생 진행은 끄는 동안에도 계속되고 E를 떼면 그 자리에 놓는다(진행 초기화). 소생자는 팀원을 바라보고 양손으로 어깨를 잡는다(`ArmRig`), 끌려가는 쪽은 끄는 사람 반대쪽을 본다(`SurvivorHealth.DraggedBy` 동안 스스로 회전 안 함). 한 번에 한 명만 붙잡고, 제압된 팀원은 소생 불가. 홀드가 취소 없이 0.25초 끊기면 자동으로 놓는다(봇이 다른 일로 넘어간 경우). 봇은 제자리에서 소생한다.
 - 두 번 다운된 뒤(`maxIncaps=2`)에는 **흑백 상태**, 다음 다운은 사망. 구급상자(5초)는 잃은 체력의 80%를 회복하고 흑백을 해제한다. 진통제는 임시 +50.
 - 합계 HP < 40이면 절뚝임(×0.7), 피격 직후 0.35초 둔화(×0.8).
 - 제압(`PinnedBy`)과 담즙(`BiledUntil`) 상태도 여기서 관리한다. 전원이 다운 또는 사망하면 `GameFlow`가 전멸 처리 후 6초 뒤 재시작.
@@ -199,7 +200,7 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 
 **DevTools** (`invoke L4D.DevTools.X 인자`, 인자는 문자열 하나)
 - 입력: `Move x,y` · `Look dx,dy`(프레임당) · `Hold/Release/Press 액션명[,…]`(Fire, Aim, Sprint, Crouch, Jump, Reload, Interact, Shove, Slot1~5 …) · `Clear` · `SetYaw yaw,pitch` · `AimAt x,y,z`
-- 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차 포함) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
+- 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차, holstered/drag, 끄는 중이면 dragDist 포함) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
 - 조작: `Teleport` · `TeleportTeam` · `Give pistol|smg|shotgun|rifle|hunting` · `SpawnHorde n` · `KillAll` · `KillSpecials` · `Mob n` · `Panic` · `Special hunter|boomer|smoker|tank,거리` · `FaceSpecial` · `Hurt n` · `ReviveSelf` · `DownBot 이름` · `BotsActive 0|1` · `NoFail` · `UseNearest` · `TimeScale`
 - 캠페인: `Chapter n`(챕터 씬 로드, 이월 유지) · `Win`(강제 클리어 → 다음 챕터) · `Carry`(이월 상태 + 누적 통계) · `Finale` · `FinaleSkip`(현재 단계 즉시 종료) · `PathTest x,y,z`(플레이어→지점 NavMesh 경로 상태, 문이 막는지) · `SpawnScan n`(호드 조건으로 스폰 지점 n개 표본 → 세이프룸 안 개수) · `SaferoomZombies` · `Obstacles`(carving 장애물 상태) · `Progress`(문/게이트/질주/경보차/피날레/패닉)
 - 맵 검증: `L4D.EditorTools.LevelSnapshot.Capture 경로.png` — 열린 씬을 위에서 렌더 + 흐름 경로 높이 범위의 NavMesh(파랑=낮음 → 노랑=높음) + 흐름 경로(빨강, 시작 초록/끝 파랑)

@@ -52,6 +52,12 @@ namespace L4D
         public bool Prone { get; set; }
         float _prone;
 
+        [Header("Drag Revive")]
+        [Tooltip("다운된 팀원을 끌며 소생할 때 속도 (스프린트/점프 불가)")]
+        public float dragSpeed = 2.4f;
+        // ReviveTarget 이 매 틱 설정
+        public bool IsDragging { get; set; }
+
         [Tooltip("캐릭터 위에 올라탔을 때 밀려나는 속도")]
         public float characterSlideSpeed = 4f;
 
@@ -113,9 +119,10 @@ namespace L4D
             UpdateCrouch(dt);
 
             Vector3 dir = InputLocked ? Vector3.zero : _desiredDirection;
-            IsSprinting = _wantSprint && !IsCrouching && IsGrounded && dir.sqrMagnitude > 0.1f;
+            IsSprinting = _wantSprint && !IsCrouching && !IsDragging && IsGrounded && dir.sqrMagnitude > 0.1f;
 
             float speed = IsCrouching ? crouchSpeed : IsSprinting ? sprintSpeed : runSpeed;
+            if (IsDragging) speed = Mathf.Min(speed, dragSpeed);
             // 몸이 보는 방향 기준 뒷걸음질은 느리게
             float back = Vector3.Dot(dir.normalized, transform.forward);
             if (back < -0.3f) speed *= backpedalMultiplier;
@@ -138,7 +145,7 @@ namespace L4D
 
             // 수직
             if (IsGrounded && _verticalSpeed < 0f) _verticalSpeed = -2f;
-            if (_jumpRequested && IsGrounded && !IsCrouching && !InputLocked)
+            if (_jumpRequested && IsGrounded && !IsCrouching && !InputLocked && !IsDragging)
                 _verticalSpeed = Mathf.Sqrt(2f * jumpHeight * -gravity);
             _jumpRequested = false;
             _verticalSpeed += gravity * dt;
@@ -196,7 +203,8 @@ namespace L4D
 
         void UpdateCrouch(float dt)
         {
-            if (_wantCrouch) IsCrouching = true;
+            // 팀원을 붙잡고 끌 때는 허리를 숙인다
+            if (_wantCrouch || IsDragging) IsCrouching = true;
             else if (IsCrouching && CanStandUp()) IsCrouching = false;
 
             CrouchAmount = Mathf.MoveTowards(CrouchAmount, IsCrouching ? 1f : 0f, crouchTransitionSpeed * dt);

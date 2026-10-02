@@ -11,8 +11,22 @@ namespace L4D
         public Transform armLeft, armRight; // 단위 큐브 (피벗 중앙)
         public float thickness = 0.11f;
 
+        Interactor _interactor;
+
+        void Awake() => _interactor = GetComponent<Interactor>();
+
         void LateUpdate()
         {
+            // 끌면서 소생: 다운된 팀원의 양 어깨를 붙잡는다
+            if (_interactor != null && _interactor.HoldTarget is ReviveTarget revive && revive.owner != null)
+            {
+                Transform o = revive.owner.transform;
+                Vector3 shoulders = o.position + Vector3.up * 0.8f;
+                Stretch(armRight, shoulderRight.position, shoulders + o.right * 0.22f);
+                Stretch(armLeft, shoulderLeft.position, shoulders - o.right * 0.22f);
+                return;
+            }
+
             if (weapons != null && weapons.Holstered)
             {
                 // 아이템을 양손으로 앞에 든다

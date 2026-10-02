@@ -99,12 +99,16 @@ namespace L4D
                 sb.Append($"bodyYaw={player.transform.eulerAngles.y:F1} ");
                 Interactor it = player.Interactor;
                 if (it != null)
+                {
                     sb.Append($"focus={(it.Focus != null ? it.Focus.name : "-")} hold={(it.IsHolding ? it.HoldProgress.ToString("F2") : "-")} ");
+                    if (it.HoldTarget is ReviveTarget rt && rt.owner != null)
+                        sb.Append($"dragged={rt.owner.transform.position:F2} dragDist={Vector3.Distance(rt.owner.transform.position, player.transform.position):F2} ");
+                }
                 WeaponHandler w = player.Weapons;
                 if (w != null && w.Current != null)
                 {
                     sb.Append($"weapon={w.Current.data.name} mag={w.Current.magazine}/{w.Current.reserve} reloading={w.IsReloading} " +
-                              $"aimErr={w.AimError:F2} spread={w.CurrentSpread:F2} bob={w.MoveBob:F2} lowered={w.IsLowered} ");
+                              $"aimErr={w.AimError:F2} spread={w.CurrentSpread:F2} bob={w.MoveBob:F2} lowered={w.IsLowered} holstered={w.Holstered} drag={m.IsDragging} ");
                     // twist > 0: 몸이 총보다 오른쪽 (총이 몸 왼쪽/가슴 앞)
                     float aimYaw = Mathf.Atan2(w.AimForward.x, w.AimForward.z) * Mathf.Rad2Deg;
                     sb.Append($"aimYaw={aimYaw:F1} twist={Mathf.DeltaAngle(aimYaw, player.transform.eulerAngles.y):F1} ");
@@ -254,7 +258,7 @@ namespace L4D
                 var s = b.GetComponent<Survivor>();
                 WeaponInstance w = s.Weapons.Current;
                 float toPlayer = Survivor.Player != null ? Vector3.Distance(Survivor.Player.Position, s.Position) : -1f;
-                sb.Append($"[{s.displayName} {b.CurrentActivity} hp={s.SurvivorHealth.Total:F0}{(s.IsIncapacitated ? "(down)" : "")} " +
+                sb.Append($"[{s.displayName} {b.CurrentActivity} pos={s.Position:F1} hp={s.SurvivorHealth.Total:F0}{(s.IsIncapacitated ? "(down)" : "")} " +
                           $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} d={toPlayer:F1} aimErr={s.Weapons.AimError:F1}] ");
             }
             return sb.ToString();

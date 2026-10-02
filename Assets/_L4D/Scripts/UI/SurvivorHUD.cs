@@ -229,7 +229,7 @@ namespace L4D
                 }
                 else if (interactor != null && interactor.IsHolding)
                 {
-                    label = interactor.HoldTarget is ReviveTarget ? "소생시키는 중" : "사용 중";
+                    label = interactor.HoldTarget is ReviveTarget ? "소생시키는 중 · 끌고 이동 가능" : "사용 중";
                     progress = interactor.HoldProgress;
                 }
                 else if (h != null && h.IsIncapacitated && h.BeingRevivedProgress > 0f)
