@@ -1,0 +1,276 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using static L4D.EditorTools.L4DBuildUtil;
+
+namespace L4D.EditorTools
+{
+    // FX 머티리얼 / 총 모델 프리팹 / WeaponData 에셋 / GameDatabase 를 생성한다.
+    // WeaponData 는 처음 만들 때만 기본 스탯을 넣는다 (인스펙터 튜닝 보존). 강제 초기화는 메뉴 Reset Weapon Stats.
+    public static class WeaponFactory
+    {
+        const string WeaponDataDir = DataDir + "/Weapons";
+        const string WeaponPrefabDir = PrefabDir + "/Weapons";
+        const string TextureDir = Generated + "/Textures";
+        public const string DatabasePath = Root + "/Resources/L4DDatabase.asset";
+
+        [MenuItem("L4DLike/Reset Weapon Stats", priority = 20)]
+        public static void ResetWeaponStats() => BuildAll(true);
+
+        public static GameDatabase BuildAll(bool resetStats = false)
+        {
+            EnsureFolder(Root + "/Resources");
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath);
+            if (db == null)
+            {
+                db = ScriptableObject.CreateInstance<GameDatabase>();
+                AssetDatabase.CreateAsset(db, DatabasePath);
+            }
+
+            BuildFxMaterials(db);
+            db.uiFont = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/Freesentation-4Regular.ttf");
+            db.uiFontTitle = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/Freesentation-6SemiBold.ttf");
+            db.uiFontBold = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Fonts/Freesentation-8ExtraBold.ttf");
+
+            Material metal = Mat("Gun_Metal", new Color(0.11f, 0.11f, 0.12f), 0.55f, 0.7f);
+            Material polymer = Mat("Gun_Polymer", new Color(0.17f, 0.17f, 0.16f), 0.25f);
+            Material wood = Mat("Gun_Wood", new Color(0.38f, 0.22f, 0.12f), 0.35f);
+            Material tan = Mat("Gun_Tan", new Color(0.42f, 0.37f, 0.28f), 0.3f);
+            Material flash = UnlitMat("MuzzleFlash", new Color(1f, 0.8f, 0.4f, 1f), false);
+
+            db.pistol = Weapon("Pistol", resetStats, BuildPistol(metal, polymer, flash), d =>
+            {
+                d.displayName = "권총";
+                d.slot = WeaponSlot.Secondary; d.fireMode = FireMode.Semi;
+                d.damage = 36f; d.range = 80f; d.falloffStart = 25f; d.minDamageScale = 0.6f;
+                d.roundsPerMinute = 400f; d.magazineSize = 15; d.maxReserve = 0; d.infiniteReserve = true;
+                d.reloadTime = 1.6f; d.drawTime = 0.3f;
+                d.hipSpread = 1.8f; d.aimSpread = 0.7f; d.bloomPerShot = 0.6f; d.maxBloom = 3f; d.bloomRecovery = 7f;
+                d.aimSmoothTime = 0.06f; d.maxAimSpeed = 1400f; d.sway = 0.4f; d.moveBobScale = 0.7f;
+                d.recoilPitch = 2.4f; d.recoilYaw = 0.8f; d.cameraKick = 0.35f;
+                d.holdOffset = new Vector3(-0.14f, -0.1f, 0.42f);
+            });
+
+            db.smg = Weapon("SMG", resetStats, BuildSmg(metal, polymer, flash), d =>
+            {
+                d.displayName = "SMG";
+                d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
+                d.damage = 20f; d.range = 90f; d.falloffStart = 25f; d.minDamageScale = 0.5f; d.penetration = 1;
+                d.roundsPerMinute = 900f; d.magazineSize = 50; d.maxReserve = 650;
+                d.reloadTime = 2.2f; d.drawTime = 0.45f;
+                d.hipSpread = 2.6f; d.aimSpread = 1.3f; d.bloomPerShot = 0.25f; d.maxBloom = 3f; d.bloomRecovery = 8f;
+                d.aimSmoothTime = 0.09f; d.maxAimSpeed = 1000f; d.sway = 0.5f; d.moveBobScale = 0.9f;
+                d.recoilPitch = 0.8f; d.recoilYaw = 0.6f; d.cameraKick = 0.18f;
+                d.holdOffset = new Vector3(-0.06f, -0.08f, 0.3f);
+            });
+
+            db.pumpShotgun = Weapon("PumpShotgun", resetStats, BuildShotgun(metal, wood, flash), d =>
+            {
+                d.displayName = "펌프 샷건";
+                d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Semi;
+                d.damage = 22f; d.pellets = 10; d.range = 40f; d.falloffStart = 8f; d.minDamageScale = 0.25f; d.stagger = 1f;
+                d.roundsPerMinute = 70f; d.magazineSize = 8; d.maxReserve = 56;
+                d.shellReload = true; d.shellReloadTime = 0.45f; d.reloadTime = 0.45f; d.drawTime = 0.5f;
+                d.hipSpread = 5.5f; d.aimSpread = 4.5f; d.bloomPerShot = 0f; d.maxBloom = 0f; d.bloomRecovery = 10f;
+                d.aimSmoothTime = 0.16f; d.maxAimSpeed = 650f; d.sway = 0.7f; d.moveBobScale = 1.15f;
+                d.recoilPitch = 7f; d.recoilYaw = 2f; d.cameraKick = 1.2f;
+                d.holdOffset = new Vector3(-0.02f, -0.08f, 0.06f);
+            });
+
+            db.assaultRifle = Weapon("AssaultRifle", resetStats, BuildRifle(metal, polymer, flash), d =>
+            {
+                d.displayName = "돌격소총";
+                d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
+                d.damage = 33f; d.range = 150f; d.falloffStart = 60f; d.minDamageScale = 0.7f; d.penetration = 2;
+                d.roundsPerMinute = 700f; d.magazineSize = 50; d.maxReserve = 360;
+                d.reloadTime = 2.3f; d.drawTime = 0.5f;
+                d.hipSpread = 2.4f; d.aimSpread = 0.5f; d.bloomPerShot = 0.3f; d.maxBloom = 3.5f; d.bloomRecovery = 6f;
+                d.aimSmoothTime = 0.14f; d.maxAimSpeed = 750f; d.sway = 0.65f; d.moveBobScale = 1.1f;
+                d.recoilPitch = 1.3f; d.recoilYaw = 0.55f; d.cameraKick = 0.25f;
+                d.holdOffset = new Vector3(-0.02f, -0.07f, 0.05f);
+            });
+
+            db.huntingRifle = Weapon("HuntingRifle", resetStats, BuildHuntingRifle(metal, tan, flash), d =>
+            {
+                d.displayName = "헌팅 라이플";
+                d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Semi;
+                d.damage = 90f; d.range = 250f; d.falloffStart = 150f; d.minDamageScale = 0.85f; d.penetration = 5; d.stagger = 0.5f;
+                d.roundsPerMinute = 240f; d.magazineSize = 15; d.maxReserve = 150;
+                d.reloadTime = 3f; d.drawTime = 0.6f;
+                d.hipSpread = 3.5f; d.aimSpread = 0.05f; d.bloomPerShot = 1f; d.maxBloom = 4f; d.bloomRecovery = 5f;
+                d.aimSmoothTime = 0.22f; d.maxAimSpeed = 500f; d.sway = 0.8f; d.moveBobScale = 1.4f;
+                d.recoilPitch = 5f; d.recoilYaw = 1f; d.cameraKick = 0.8f;
+                d.holdOffset = new Vector3(-0.02f, -0.07f, 0.02f);
+            });
+
+            EditorUtility.SetDirty(db);
+            AssetDatabase.SaveAssets();
+            return db;
+        }
+
+        static WeaponData Weapon(string id, bool reset, GameObject model, Action<WeaponData> preset)
+        {
+            EnsureFolder(WeaponDataDir);
+            string path = $"{WeaponDataDir}/{id}.asset";
+            var data = AssetDatabase.LoadAssetAtPath<WeaponData>(path);
+            bool created = data == null;
+            if (created)
+            {
+                data = ScriptableObject.CreateInstance<WeaponData>();
+                AssetDatabase.CreateAsset(data, path);
+            }
+            if (created || reset) preset(data);
+            data.modelPrefab = model;
+            EditorUtility.SetDirty(data);
+            return data;
+        }
+
+        // ---------------- FX ----------------
+
+        static void BuildFxMaterials(GameDatabase db)
+        {
+            EnsureFolder(TextureDir);
+            string texPath = TextureDir + "/SoftDot.png";
+            if (!File.Exists(texPath))
+            {
+                const int size = 64;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                float c = (size - 1) * 0.5f;
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    float a = Mathf.Clamp01(1f - d);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                AssetDatabase.ImportAsset(texPath);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
+            var softDot = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+
+            db.particleMaterial = ParticleMat("FX_Particle", softDot);
+            db.tracerMaterial = ParticleMat("FX_Tracer", null);
+        }
+
+        static Material ParticleMat(string name, Texture2D tex)
+        {
+            EnsureFolder(MaterialDir);
+            string path = $"{MaterialDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        // ---------------- Models (+Z = 총구 방향, 원점 = 개머리/손잡이 기준) ----------------
+
+        static GameObject SavePrefab(GameObject root, string id)
+        {
+            EnsureFolder(WeaponPrefabDir);
+            string path = $"{WeaponPrefabDir}/{id}.prefab";
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+            UnityEngine.Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        static WeaponModel Rig(GameObject root, Vector3 muzzle, Vector3 gripR, Vector3 gripL, Material flashMat)
+        {
+            var m = root.AddComponent<WeaponModel>();
+            m.muzzle = Empty(root.transform, "Muzzle", muzzle);
+            m.gripRight = Empty(root.transform, "GripR", gripR);
+            m.gripLeft = Empty(root.transform, "GripL", gripL);
+            GameObject f = Part(m.muzzle, PrimitiveType.Sphere, "Flash", new Vector3(0f, 0f, 0.06f), Vector3.one * 0.18f, flashMat);
+            f.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m.flash = f;
+            var lightGo = new GameObject("FlashLight");
+            lightGo.transform.SetParent(m.muzzle, false);
+            lightGo.transform.localPosition = new Vector3(0f, 0f, 0.1f);
+            var l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.range = 5f;
+            l.intensity = 3f;
+            l.color = new Color(1f, 0.75f, 0.45f);
+            l.shadows = LightShadows.None;
+            m.flashLight = l;
+            return m;
+        }
+
+        static GameObject BuildPistol(Material metal, Material polymer, Material flash)
+        {
+            var root = new GameObject("Pistol");
+            Part(root.transform, PrimitiveType.Cube, "Slide", new Vector3(0f, 0.02f, 0.1f), new Vector3(0.035f, 0.045f, 0.2f), metal);
+            Part(root.transform, PrimitiveType.Cube, "Grip", new Vector3(0f, -0.045f, 0.035f), new Vector3(0.032f, 0.1f, 0.05f), polymer, Quaternion.Euler(-15f, 0f, 0f));
+            Rig(root, new Vector3(0f, 0.02f, 0.21f), new Vector3(0.005f, -0.05f, 0.03f), new Vector3(-0.01f, -0.06f, 0.045f), flash);
+            return SavePrefab(root, "Pistol");
+        }
+
+        static GameObject BuildSmg(Material metal, Material polymer, Material flash)
+        {
+            var root = new GameObject("SMG");
+            Part(root.transform, PrimitiveType.Cube, "Body", new Vector3(0f, 0f, 0.14f), new Vector3(0.05f, 0.08f, 0.28f), metal);
+            Part(root.transform, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0.01f, 0.31f), new Vector3(0.022f, 0.04f, 0.022f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Grip", new Vector3(0f, -0.075f, 0.1f), new Vector3(0.035f, 0.1f, 0.045f), polymer, Quaternion.Euler(-10f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Mag", new Vector3(0f, -0.1f, 0.15f), new Vector3(0.03f, 0.14f, 0.035f), polymer);
+            Part(root.transform, PrimitiveType.Cube, "Stock", new Vector3(0f, -0.005f, -0.04f), new Vector3(0.03f, 0.05f, 0.1f), polymer);
+            Rig(root, new Vector3(0f, 0.01f, 0.36f), new Vector3(0.005f, -0.07f, 0.1f), new Vector3(-0.01f, -0.03f, 0.24f), flash);
+            return SavePrefab(root, "SMG");
+        }
+
+        static GameObject BuildShotgun(Material metal, Material wood, Material flash)
+        {
+            var root = new GameObject("PumpShotgun");
+            Part(root.transform, PrimitiveType.Cube, "Stock", new Vector3(0f, -0.03f, 0.08f), new Vector3(0.045f, 0.09f, 0.22f), wood, Quaternion.Euler(6f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Receiver", new Vector3(0f, 0f, 0.3f), new Vector3(0.05f, 0.075f, 0.2f), metal);
+            Part(root.transform, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0.015f, 0.64f), new Vector3(0.028f, 0.25f, 0.028f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cylinder, "Tube", new Vector3(0f, -0.02f, 0.58f), new Vector3(0.026f, 0.2f, 0.026f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Pump", new Vector3(0f, -0.025f, 0.55f), new Vector3(0.045f, 0.045f, 0.16f), wood);
+            Rig(root, new Vector3(0f, 0.015f, 0.9f), new Vector3(0.005f, -0.06f, 0.2f), new Vector3(-0.01f, -0.035f, 0.55f), flash);
+            return SavePrefab(root, "PumpShotgun");
+        }
+
+        static GameObject BuildRifle(Material metal, Material polymer, Material flash)
+        {
+            var root = new GameObject("AssaultRifle");
+            Part(root.transform, PrimitiveType.Cube, "Stock", new Vector3(0f, -0.02f, 0.07f), new Vector3(0.04f, 0.08f, 0.2f), polymer);
+            Part(root.transform, PrimitiveType.Cube, "Receiver", new Vector3(0f, 0f, 0.3f), new Vector3(0.05f, 0.085f, 0.3f), metal);
+            Part(root.transform, PrimitiveType.Cube, "Handguard", new Vector3(0f, 0.005f, 0.58f), new Vector3(0.055f, 0.06f, 0.26f), polymer);
+            Part(root.transform, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0.01f, 0.8f), new Vector3(0.018f, 0.1f, 0.018f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Mag", new Vector3(0f, -0.1f, 0.35f), new Vector3(0.032f, 0.14f, 0.055f), metal, Quaternion.Euler(12f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Grip", new Vector3(0f, -0.07f, 0.22f), new Vector3(0.033f, 0.09f, 0.04f), polymer, Quaternion.Euler(-15f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Handle", new Vector3(0f, 0.065f, 0.3f), new Vector3(0.02f, 0.04f, 0.14f), metal);
+            Rig(root, new Vector3(0f, 0.01f, 0.9f), new Vector3(0.005f, -0.07f, 0.22f), new Vector3(-0.01f, -0.035f, 0.58f), flash);
+            return SavePrefab(root, "AssaultRifle");
+        }
+
+        static GameObject BuildHuntingRifle(Material metal, Material tan, Material flash)
+        {
+            var root = new GameObject("HuntingRifle");
+            Part(root.transform, PrimitiveType.Cube, "Stock", new Vector3(0f, -0.03f, 0.25f), new Vector3(0.05f, 0.085f, 0.55f), tan);
+            Part(root.transform, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0.02f, 0.78f), new Vector3(0.022f, 0.28f, 0.022f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cylinder, "Scope", new Vector3(0f, 0.085f, 0.36f), new Vector3(0.04f, 0.16f, 0.04f), metal, Quaternion.Euler(90f, 0f, 0f));
+            Part(root.transform, PrimitiveType.Cube, "Mag", new Vector3(0f, -0.085f, 0.36f), new Vector3(0.03f, 0.06f, 0.07f), metal);
+            Rig(root, new Vector3(0f, 0.02f, 1.07f), new Vector3(0.005f, -0.06f, 0.2f), new Vector3(-0.01f, -0.04f, 0.6f), flash);
+            return SavePrefab(root, "HuntingRifle");
+        }
+    }
+}
