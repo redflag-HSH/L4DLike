@@ -38,6 +38,17 @@ namespace L4D.EditorTools
         // invoke L4D.EditorTools.SurvivorAnimationBuilder.BuildNow [reset]
         public static string BuildNow(string arg) => Build(arg == "reset");
 
+        // 무기 팔 클립의 손 자세만 다시 굽는다 (애니메이션 편집기로 팔 클립을 저장한 뒤 — 이동 클립 측정은 건너뜀)
+        public static string BakeArmsOnly()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DbPath);
+            if (db == null) return "no database";
+            string r = BuildArms(db, false);
+            EditorUtility.SetDirty(db);
+            AssetDatabase.SaveAssets();
+            return r;
+        }
+
         public static string Build(bool resetArms)
         {
             var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DbPath);

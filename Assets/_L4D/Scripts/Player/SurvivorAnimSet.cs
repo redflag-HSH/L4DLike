@@ -130,6 +130,9 @@ namespace L4D
         }
 
         // 비교 후보 중 다음 세트 (기본 세트 포함, 순환)
+        // 클립 에셋을 고쳤을 때 (애니메이션 편집기 저장) 모든 생존자가 클립 그래프를 다시 만들게
+        public static void Refresh() => Version++;
+
         public static SurvivorAnimSet Cycle(int dir)
         {
             GameDatabase db = GameDatabase.I;

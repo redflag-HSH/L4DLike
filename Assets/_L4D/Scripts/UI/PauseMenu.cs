@@ -12,7 +12,7 @@ namespace L4D
         public static bool IsOpen { get; private set; }
         static int _closedFrame = -10;
         // 메뉴가 열려 있거나 막 닫힌 프레임 (닫기 클릭이 사격으로 이어지지 않게)
-        public static bool BlocksInput => IsOpen || Time.frameCount - _closedFrame <= 1;
+        public static bool BlocksInput => IsOpen || Time.frameCount - _closedFrame <= 1 || AnimEditRig.BlocksGameInput; // 게임 안 애니메이션 편집기도 막는다
 
         GameObject _root;
         Text _subtitle;

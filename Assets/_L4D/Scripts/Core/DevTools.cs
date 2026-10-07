@@ -490,6 +490,21 @@ namespace L4D
             return sb.Length > 0 ? sb.ToString() : "none";
         }
 
+        // "[open|close]": 게임 안 애니메이션 편집기 (F9 과 같음) — 내 생존자 모델을 앞에 띄운다
+        public static string AnimEdit(string arg)
+        {
+            if (arg == "close") { if (AnimEditRig.Active != null) AnimEditRig.Active.Close(); return "closed"; }
+            AnimEditRig rig = AnimEditRig.Active != null ? AnimEditRig.Active : AnimEditRig.OpenInGame();
+            return rig != null ? rig.Command("info") : "failed";
+        }
+
+        // 열린 편집기에 명령 (AnimEditRig.Command: load/time/rotate/key/delete/mirror/undo/save/info …)
+        public static string AnimEditDo(string cmd)
+        {
+            AnimEditRig rig = AnimEditRig.Active != null ? AnimEditRig.Active : Object.FindAnyObjectByType<AnimEditRig>();
+            return rig != null ? rig.Command(cmd) : "no editor (AnimEdit open)";
+        }
+
         public static string KillHumans()
         {
             int n = 0;

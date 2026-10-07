@@ -125,6 +125,7 @@ namespace L4D
             HandleCursor(input);
 #if UNITY_EDITOR || DEBUG
             DevCycleAnimSet();
+            AnimEditRig.DevHotkey(); // F9 = 게임 안 애니메이션 편집기
 #endif
 
             bool dead = Health != null && Health.IsDead;
