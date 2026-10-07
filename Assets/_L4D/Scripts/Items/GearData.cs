@@ -24,12 +24,8 @@ namespace L4D
         public Color color = Color.gray;
 
         [Header("방탄복")]
-        [Tooltip("방어막 최대치: 체력(임시 HP 포함)보다 먼저 피해를 받는다. 다운 중엔 쓰지 않는다")]
+        [Tooltip("방어막 최대치: 체력(임시 HP 포함)보다 먼저 피해를 받는다. 다운 중엔 쓰지 않는다. 자동으로 다시 차지 않는다 (새 방탄복은 가득, 내려놓은 방탄복은 남은 값 그대로)")]
         public float shield;
-        [Tooltip("마지막 피격 뒤 방어막이 다시 차오르기 시작할 때까지 (초)")]
-        public float shieldRegenDelay = 8f;
-        [Tooltip("방어막 회복 속도 (초당)")]
-        public float shieldRegenRate = 4f;
         [Tooltip("여분탄 추가 소지량 = 주무기 탄창 n개분 (예비탄 최대치에 더함, 무한 탄약 무기는 무관)")]
         public int extraMagazines;
 

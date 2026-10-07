@@ -57,7 +57,7 @@ namespace L4D.EditorTools
             Gear(id, reset, g =>
             {
                 g.slot = GearSlot.Armor; g.displayName = name; g.description = desc; g.color = color;
-                g.shield = shield; g.extraMagazines = mags; g.shieldRegenDelay = 8f; g.shieldRegenRate = 4f;
+                g.shield = shield; g.extraMagazines = mags;
             });
 
         static GearData Backpack(string id, bool reset, string name, Color color) =>

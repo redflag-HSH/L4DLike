@@ -13,6 +13,8 @@ namespace L4D
         public GearData gear;
 
         readonly NetworkVariable<sbyte> _gearIndex = new NetworkVariable<sbyte>(-1, Everyone, ServerWrite);
+        // 놓인 방탄복에 남은 방어막 (< 0 = 가득 — 새 장비). 방어막은 자동으로 차지 않으므로 벗었다 다시 입어도 그대로
+        readonly NetworkVariable<float> _shield = new NetworkVariable<float>(-1f, Everyone, ServerWrite);
 
         Transform _visual;
         GearData _shown;
@@ -55,7 +57,9 @@ namespace L4D
             if (g == null) return "";
             var inv = who.GetComponent<SurvivorInventory>();
             GearData worn = inv != null ? inv.Get(g.slot) : null;
-            return worn != null ? $"{g.displayName} 착용 ({g.Summary}) — {worn.displayName} 내려놓음" : $"{g.displayName} 착용 ({g.Summary})";
+            string summary = g.slot == GearSlot.Armor && _shield.Value >= 0f
+                ? $"방어막 {Mathf.CeilToInt(Mathf.Min(_shield.Value, g.shield))}/{g.shield:0} · 여분 탄창 +{g.extraMagazines}" : g.Summary;
+            return worn != null ? $"{g.displayName} 착용 ({summary}) — {worn.displayName} 내려놓음" : $"{g.displayName} 착용 ({summary})";
         }
 
         public override void Interact(Interactor who)
@@ -63,9 +67,10 @@ namespace L4D
             GearData g = Current;
             var inv = who.GetComponent<SurvivorInventory>();
             if (g == null || inv == null || inv.Get(g.slot) == g) return;
-            GearData old = inv.Equip(g);
+            GearData old = inv.Equip(g, _shield.Value, out float oldShield);
             PickupSound(who, Sfx.Bank.pickupItem);
             _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(old);
+            _shield.Value = old != null && old.slot == GearSlot.Armor ? oldShield : -1f; // 벗은 방탄복의 남은 방어막을 이 자리가 기억
             if (!IsSpawned) Show(old);
         }
 

@@ -46,12 +46,6 @@ namespace L4D
         public static GearNet Empty => new GearNet { armor = -1, backpack = -1, belt = -1 };
     }
 
-    // 방탄복 방어막 (서버 쓰기): 남은 값 + 마지막 피격 서버 시각 → 각 피어가 같은 회복식으로 계산 (매 프레임 전송 없음)
-    public struct ShieldNet : INetworkSerializeByMemcpy
-    {
-        public float value, stamp;
-    }
-
     // 생존자 이동 표시용 플래그 (소유자 쓰기)
     public struct MotorNet : INetworkSerializeByMemcpy
     {
