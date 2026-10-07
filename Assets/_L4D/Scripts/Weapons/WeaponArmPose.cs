@@ -37,6 +37,25 @@ namespace L4D
             new ArmSample { left = HandSample.Lerp(a.left, b.left, t), right = HandSample.Lerp(a.right, b.right, t) };
     }
 
+    // 장전 소품: 재장전 애니메이션 동안 손에 드는 물건 (탄창·산탄 등). 위치는 손바닥 기준 좌표 — 손바닥 중심에서
+    // x = 손바닥 가로(손가락×법선), y = 손바닥 바깥(물체 쪽), z = 손가락 방향. 모델(리그)이 달라도 같은 자리에 쥔다
+    [Serializable]
+    public class ReloadProp
+    {
+        [Tooltip("손에 들 오브젝트/프리팹 (콜라이더·리지드바디는 떼고 붙인다)")]
+        public GameObject prefab;
+        [Tooltip("0 = 왼손, 1 = 오른손")]
+        [Range(0, 1)] public int hand;
+        [Tooltip("재장전 진행도(0~1) 구간들 — 이 사이에 손에 든다 (샷건은 한 발 주기)")]
+        public Vector2[] windows = { new Vector2(0.5f, 0.66f) };
+        [Tooltip("손바닥 기준 위치 (x 가로, y 손바닥 바깥, z 손가락 방향, m)")]
+        public Vector3 position = new Vector3(0f, 0.05f, 0f);
+        [Tooltip("손바닥 기준 회전 (도). 프리팹 Y = 긴 축, Z = 앞")]
+        public Vector3 rotation;
+        [Tooltip("이 번호의 구간이 끝날 때 손에서 놓아 떨어뜨린다 (-1 = 없음, 빈 탄창 버리기)")]
+        public int dropWindow = -1;
+    }
+
     [Serializable]
     public class WeaponArmPose
     {
@@ -49,6 +68,10 @@ namespace L4D
         [Tooltip("빌더가 reload 클립에서 균등 간격으로 구운 손 자세")]
         public ArmSample[] reloadSamples = new ArmSample[0];
         public bool baked;
+        [Tooltip("재장전 중 손에 드는 소품들 (비어 있으면 빌드 때 기본값)")]
+        public ReloadProp[] reloadProps = new ReloadProp[0];
+        [Tooltip("재장전 진행도 이 구간 동안 총 모델의 탄창(WeaponModel.magazine)을 숨긴다 (x < 0 = 안 숨김)")]
+        public Vector2 hideMagazine = new Vector2(-1f, -1f);
 
         public bool HasHold => baked && hold != null;
         public bool HasReload => baked && reload != null && reloadSamples != null && reloadSamples.Length >= 2;

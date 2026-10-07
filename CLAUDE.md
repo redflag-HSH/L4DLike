@@ -40,6 +40,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
   - `Build Survivor Animations` — 생존자 클립 데이터: 외부 이동 클립 팩(기본 = Kevin Iglesias 8방향, + Quaternius UAL·KayKit·CMU 비교 후보) 임포트 설정·측정 → `SurvivorAnimSet`, 무기별 팔 클립(없으면 생성) → `WeaponData.arms` 에 손 자세 굽기. **팔 클립을 Animation 창에서 고쳤으면 이 메뉴를 다시** (굽기 반영). `Reset Weapon Arm Clips` = 팔 클립을 코드 기본값으로 다시 생성(손으로 고친 것 사라짐). 바뀌면 플레이어 빌드도 다시
   - `Animation Editor/Open Editor Scene (애니메이션 편집기)` · `Rebuild Editor Scene` — 애니메이션 편집 씬 열기(없으면 만듦). 아래 6장 "애니메이션 편집기"
   - `Build Humans (인간형 적)` — 인간형 적 프리팹 4개(적대/중립 × 남/여) + 네트워크 프리팹 목록. 씬 빌드도 매번 만든다(씬엔 배치 안 됨, `HumanCamp` 가 스폰). 바뀌면 플레이어 빌드도 다시
+  - `Build Reload Props (장전 소품)` · `Reset Reload Props` — 재장전 때 손에 드는 탄창·산탄 프리팹 + 무기별 기본 설정(비었을 때만) + GSR 장전 손잡이 부품·탄 표시. 무기 빌드(씬 빌드)도 매번 부른다
   - `Build Sounds` — 모든 효과음/음악을 다시 합성 (~13초). 씬 빌드는 없는 WAV 만 합성하므로 **레시피를 고쳤으면 이 메뉴**
 
 | 입력 | 동작 |
@@ -267,6 +268,8 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 | 마체테 | 보조(근접) | 80 | 0.6초 | - | 0.08 | 1.9m·95°·최대 3명, 한 손 |
 
 - `WeaponData` 에셋은 **처음 생성할 때만** 프리셋을 넣는다(인스펙터 튜닝 보존). 코드 프리셋을 바꿨으면 `Reset Weapon Stats`.
+- **장전 소품** (2026-10-07, `WeaponArmPose.reloadProps` + `ReloadPropDriver`, 각 피어 로컬, SurvivorModel·HumanNpcModel·애니메이션 편집기 공용): 재장전 진행도 구간마다 소품(탄창·산탄)을 손바닥 기준 자리(x 가로, y 손바닥 바깥, z 손가락 방향)에 띄우고, `dropWindow` 구간이 끝나면 물리 사본을 떨어뜨리고(빈 탄창, 8초), `hideMagazine` 구간 동안 총의 탄창 부품(`WeaponModel.magazine`)을 숨긴다. 소품 프리팹은 `ReloadPropFactory`(외부 총은 실제 탄창 메시를 구움, 없으면 프리미티브) → `Generated/Prefabs/Weapons/ReloadProps/`. 무기별 기본값은 비었을 때만(인스펙터·애니메이션 편집기 "장전 소품" 섹션에서 고친 값 보존), `RunNow reset:무기이름` 으로 그 무기만 다시
+  - 탄창 소품 자리는 **끼우는 순간(hideMagazine.y)의 구운 왼손 자세에서 거꾸로 계산** → 그 순간 소품이 총의 탄창 자리와 겹친다(`AlignMagProp`, 뺄 때도 같은 손 키라 같은 자리에서 나감). 처음엔 "탄창 길이 절반"으로 어림해 새 탄창이 총 위로 솟았다
 - 밀치기: 2m·70° 원뿔, 쿨다운 0.6초, 4연속부터 피로 1.2초.
 - **근접무기** (2026-10-04, L4D2 방식): `WeaponData.melee` + `meleeRange/meleeArc/meleeHitDelay/meleeMaxTargets`, 보조 슬롯(권총과 맞바꿈, 바뀐 무기는 바닥에 떨어져 다시 주울 수 있음), 탄약 없음(`magazineSize 0`·무한), `roundsPerMinute` = 휘두르는 주기, 누르고 있으면 연속. 휘두르면 `meleeHitDelay` 뒤 **소유자가 판정**: 가슴 높이에서 조준 방향 부채꼴(수평 각도·위아래 70° 이내, 벽 너머 제외) 안의 적을 가까운 순으로 최대 N명, 머리 콜라이더면 ×1.25, `DamageType.Melee`, 경직 1 → 커먼(50HP)은 모두 한 방. 아군·중립(경보차) 제외. 아무도 없으면 앞의 벽을 친다. `MeleeRpc(NotMe)` 로 원격은 모션(판정 시점에 맞춰 `_swingStart` 역산)·소리·타격 재현, 서버는 피해 적용(무기 피해×1.5 상한, 거리 range+2.5m 검사). 소음 6m(총성 35m 대신)
   - 모션: 조준 피벗 아래 모델의 로컬 자세(`MeleePose`): 평소 어깨에 세워 듦 → 바깥 위에서 반대쪽 아래로 쓸어 넘김, 좌우 번갈아. 휴머노이드 손은 모델의 GripR/GripL(없으면 한 손 무기 = 왼손은 가슴 앞)을 IK 로 쥔다

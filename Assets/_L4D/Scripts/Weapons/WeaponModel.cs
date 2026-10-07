@@ -12,6 +12,8 @@ namespace L4D
         public Light flashLight;
         public float flashDuration = 0.045f;
         public GunAnimator gunAnimator;
+        [Tooltip("총의 탄창 부품 — 재장전 중 손에 든 탄창과 겹치지 않게 숨긴다 (WeaponArmPose.hideMagazine). 총 자체 애니메이션이 탄창을 숨기는 총(GSR)은 비운다")]
+        public GameObject magazine;
 
         // 재장전 3단계 (WeaponHandler 가 재장전 소리와 같은 시점에 부른다)
         public void ReloadStart() { if (gunAnimator != null) gunAnimator.ReloadStart(); }

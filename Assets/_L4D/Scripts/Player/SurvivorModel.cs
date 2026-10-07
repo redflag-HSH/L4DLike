@@ -181,6 +181,8 @@ namespace L4D
         {
             if (_animator != null) _animator.Destroy();
             _animator = null;
+            _props?.Clear();
+            _props = null;
             if (_model != null) Destroy(_model);
             _model = null;
             if (prefab == null) { SetPrimitives(true); return; }
@@ -224,6 +226,20 @@ namespace L4D
         void OnDestroy()
         {
             if (_animator != null) _animator.Destroy();
+            _props?.Clear();
+        }
+
+        // 장전 소품 (재장전 애니메이션 동안 손에 드는 탄창·산탄 — WeaponArmPose.reloadProps). 손 IK 뒤에
+        ReloadPropDriver _props;
+
+        void UpdateReloadProps()
+        {
+            if (_model == null || weapons == null) return;
+            if (_props == null) _props = new ReloadPropDriver(_model.transform);
+            WeaponData d = weapons.Current != null ? weapons.Current.data : null;
+            bool reloading = weapons.IsReloading && !weapons.Holstered && _deadS < 0.5f;
+            _props.Update(d != null ? d.arms : null, weapons.Model, reloading ? weapons.ReloadProgress : -1f, _hand, _middle, _index, _little, _palmLength, true,
+                weapons.Current != null ? weapons.Current.magazine : -1, d != null ? d.magazineSize : -1);
         }
 
         // 프리미티브 몸 렌더러 (조준 피벗 아래 = 아이템/손전등은 유지)
@@ -438,6 +454,7 @@ namespace L4D
             }
 
             Arms(bodyFwd, bodyRight, bodyUp, animated);
+            UpdateReloadProps();
         }
 
         // ---------------- 클립 재생 ----------------
