@@ -541,8 +541,8 @@ namespace L4D
                 case WeaponPickup weapon:
                     return weapon.weapon.slot == WeaponSlot.Primary && _weapons.GetSlot(WeaponSlot.Primary) == null;
                 case AmmoPile _:
-                    WeaponInstance p = _weapons.GetSlot(WeaponSlot.Primary);
-                    return p != null && p.reserve < p.data.maxReserve * 0.5f;
+                    // 주무기 또는 권총(예비탄 유한) 예비탄이 절반 아래면
+                    return _weapons.AmmoFraction(WeaponSlot.Primary) < 0.5f || _weapons.AmmoFraction(WeaponSlot.Secondary) < 0.5f;
                 default:
                     return false;
             }

@@ -32,7 +32,7 @@ namespace L4D
         public sbyte primary;   // GameDatabase.WeaponAt 번호, -1 = 없음
         public sbyte secondary;
         public sbyte current;   // 슬롯 번호, -1 = 없음
-        public short primaryMag, primaryReserve, secondaryMag;
+        public short primaryMag, primaryReserve, secondaryMag, secondaryReserve; // 권총도 예비탄이 유한 (2026-10-08)
         public bool reloading;
 
         public static LoadoutNet Empty => new LoadoutNet { primary = -1, secondary = -1, current = -1 };

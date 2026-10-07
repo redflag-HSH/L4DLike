@@ -20,6 +20,8 @@ namespace L4D
             public WeaponData melee; // 보조 슬롯의 근접무기 (권총이면 null)
             public GearData armor, backpack, belt; // 인벤토리 (사망하면 잃는다)
             public float shield;
+            public bool pistol;                    // 권총 탄 (2026-10-08 부터 권총도 예비탄이 유한)
+            public int pistolMag, pistolReserve;
         }
 
         static readonly Dictionary<string, SurvivorState> Carry = new Dictionary<string, SurvivorState>();
@@ -76,6 +78,13 @@ namespace L4D
                         st.magazine = p.magazine;
                         st.reserve = p.reserve;
                     }
+                    WeaponInstance sp = s.Weapons != null ? s.Weapons.GetSlot(WeaponSlot.Secondary) : null;
+                    if (sp != null && !sp.data.melee && !sp.data.infiniteReserve)
+                    {
+                        st.pistol = true;
+                        st.pistolMag = sp.magazine;
+                        st.pistolReserve = sp.reserve;
+                    }
                 }
                 Carry[s.displayName] = st;
             }
@@ -117,6 +126,9 @@ namespace L4D
                 s.Weapons.Give(st.primary);
                 s.Weapons.SetAmmo(WeaponSlot.Primary, st.magazine, st.reserve);
             }
+            // 권총 탄 (근접무기를 들고 넘어왔으면 권총이 없다)
+            WeaponInstance sec = s.Weapons != null ? s.Weapons.GetSlot(WeaponSlot.Secondary) : null;
+            if (st.pistol && sec != null && !sec.data.melee) s.Weapons.SetAmmo(WeaponSlot.Secondary, st.pistolMag, st.pistolReserve);
         }
 
         public static string TotalsSummary()
@@ -134,7 +146,7 @@ namespace L4D
                 SurvivorState st = kv.Value;
                 sb.Append(st.dead ? $"[{kv.Key} dead] " :
                     $"[{kv.Key} hp={st.health:F0}+{st.tempHealth:F0} incap={st.incapacitated}({st.incapCount}) " +
-                    $"{(st.primary != null ? $"{st.primary.name} {st.magazine}/{st.reserve}" : "-")} med={st.medkit} pills={st.pills} " +
+                    $"{(st.primary != null ? $"{st.primary.name} {st.magazine}/{st.reserve}" : "-")} pistol={(st.pistol ? $"{st.pistolMag}/{st.pistolReserve}" : "-")} med={st.medkit} pills={st.pills} " +
                     $"gear={(st.armor != null ? st.armor.name : "-")}/{(st.backpack != null ? st.backpack.name : "-")}/{(st.belt != null ? st.belt.name : "-")} shield={st.shield:F0}] ");
             }
             return sb.ToString();

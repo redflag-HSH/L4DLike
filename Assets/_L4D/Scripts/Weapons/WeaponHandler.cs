@@ -942,29 +942,34 @@ namespace L4D
         }
 
         // 주무기 예비탄이 최대치(방탄복 여분 포함)보다 적다 — 서버는 복제된 탄약·장비로 판단 (탄약 더미)
-        public bool NeedsAmmo
+        // 주무기·권총 예비탄 중 하나라도 최대치(방탄복 여분 포함)보다 적다 — 서버는 복제된 탄약·장비로 판단 (탄약 더미)
+        public bool NeedsAmmo => SlotNeedsAmmo(_slots[0]) || SlotNeedsAmmo(_slots[1]);
+
+        // 예비탄 비율 (근접무기·무한 = 1) — 봇이 탄약 더미로 갈지
+        public float AmmoFraction(WeaponSlot slot)
         {
-            get
-            {
-                WeaponInstance p = _slots[(int)WeaponSlot.Primary];
-                return p != null && p.reserve < MaxReserve(p);
-            }
+            WeaponInstance w = _slots[(int)slot];
+            if (w == null || w.data.melee || w.data.infiniteReserve) return 1f;
+            return w.reserve / (float)Mathf.Max(1, MaxReserve(w));
         }
+
+        bool SlotNeedsAmmo(WeaponInstance w) => w != null && !w.data.melee && !w.data.infiniteReserve && w.reserve < MaxReserve(w);
 
         public bool RefillAmmo()
         {
-            WeaponInstance p = _slots[(int)WeaponSlot.Primary];
-            if (p == null || !NeedsAmmo) return false;
-            if (Owner) p.reserve = MaxReserve(p);
+            if (!NeedsAmmo) return false;
+            if (Owner) RefillLocal();
             else if (IsSpawned && Auth) RefillRpc();
             return true;
         }
 
         [Rpc(SendTo.Owner)]
-        void RefillRpc()
+        void RefillRpc() => RefillLocal();
+
+        void RefillLocal()
         {
-            WeaponInstance p = _slots[(int)WeaponSlot.Primary];
-            if (p != null) p.reserve = MaxReserve(p);
+            foreach (WeaponInstance w in _slots)
+                if (SlotNeedsAmmo(w)) w.reserve = MaxReserve(w);
         }
 
         public void Equip(WeaponSlot slot)
@@ -1044,20 +1049,21 @@ namespace L4D
                 primaryMag = (short)(p != null ? p.magazine : 0),
                 primaryReserve = (short)(p != null ? p.reserve : 0),
                 secondaryMag = (short)(s != null ? s.magazine : 0),
+                secondaryReserve = (short)(s != null ? s.reserve : 0),
                 reloading = _reloading,
             };
         }
 
         static bool Same(in LoadoutNet a, in LoadoutNet b) =>
             a.primary == b.primary && a.secondary == b.secondary && a.current == b.current && a.primaryMag == b.primaryMag &&
-            a.primaryReserve == b.primaryReserve && a.secondaryMag == b.secondaryMag && a.reloading == b.reloading;
+            a.primaryReserve == b.primaryReserve && a.secondaryMag == b.secondaryMag && a.secondaryReserve == b.secondaryReserve && a.reloading == b.reloading;
 
         // 복제된 무기 상태를 로컬 슬롯/모델에 반영 (원격 피어, 그리고 소유권을 넘겨받을 때)
         void SyncFromNet(bool silent)
         {
             LoadoutNet l = _loadout.Value;
             SyncSlot(0, l.primary, l.primaryMag, l.primaryReserve);
-            SyncSlot(1, l.secondary, l.secondaryMag, 0);
+            SyncSlot(1, l.secondary, l.secondaryMag, l.secondaryReserve);
             int cur = l.current >= 0 && l.current < _slots.Length && _slots[l.current] != null ? l.current : -1;
             if (cur != _current || (_model == null && cur >= 0) || (_model != null && Current != null && _modelData != Current.data))
             {
