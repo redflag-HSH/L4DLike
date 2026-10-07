@@ -81,8 +81,8 @@ namespace L4D
             string[] p = arg.Split(',');
             var target = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
             float blend = cam.AimBlend;
-            float side = Mathf.Lerp(cam.shoulder, cam.aimShoulder, blend);
-            float up = Mathf.Lerp(cam.height, cam.aimHeight, blend);
+            float side = Mathf.Lerp(cam.shoulder, cam.otsShoulder, blend);
+            float up = Mathf.Lerp(cam.height, cam.otsHeight, blend);
             Vector3 anchor = cam.target.position;
             for (int i = 0; i < 4; i++)
             {

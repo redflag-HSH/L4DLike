@@ -27,11 +27,15 @@ namespace L4D
         public float height = 0.3f;
         public float fov = 65f;
 
-        [Header("Aim Rig")]
-        public float aimDistance = 2.1f;
-        public float aimShoulder = 0.85f;
-        public float aimHeight = 0.15f;
-        public float aimFov = 50f;
+        // 조준 = 오른쪽 어깨 바로 뒤에 붙어 그 너머로 본다 (2026-10-07, 이전 조준 리그는 거리 2.1·어깨 0.85·FOV 50 — 이름을 바꿔 씬에 저장된 옛 값을 버림)
+        [Header("Aim Rig (어깨 너머)")]
+        [Tooltip("어깨 피벗 → 카메라 거리 (m)")]
+        public float otsDistance = 0.8f;
+        [Tooltip("머리 높이 앵커 → 오른쪽 (m). 머리를 비켜 어깨 위로 보는 자리")]
+        public float otsShoulder = 0.42f;
+        [Tooltip("머리 높이 앵커 → 위 (m). 음수 = 어깨 쪽으로 내림")]
+        public float otsHeight = -0.08f;
+        public float otsFov = 46f;
         public float rigBlendTime = 0.12f;
 
         [Header("Follow")]
@@ -50,6 +54,8 @@ namespace L4D
         public float nearFadeRadius = 1.1f;
         [Tooltip("가릴 때 남기는 불투명도: 카메라에 붙을수록 x, 2m 이상 떨어지면 y")]
         public Vector2 occluderAlpha = new Vector2(0.18f, 0.5f);
+        [Tooltip("카메라가 내 몸(가슴~머리)에서 이만큼 안으로 붙으면 내 캐릭터도 반투명으로 (벽에 밀린 어깨 너머 카메라)")]
+        public float selfFadeDistance = 0.35f;
 
         [Header("Kick / Shake")]
         public float kickReturnSpeed = 12f;
@@ -125,10 +131,10 @@ namespace L4D
             _kick = Vector2.Lerp(_kick, Vector2.zero, 1f - Mathf.Exp(-kickReturnSpeed * dt));
             _shake = Mathf.MoveTowards(_shake, 0f, shakeDecay * dt * Mathf.Max(0.2f, _shake));
 
-            float dist = Mathf.Lerp(distance, aimDistance, _blend);
-            float side = Mathf.Lerp(shoulder, aimShoulder, _blend);
-            float up = Mathf.Lerp(height, aimHeight, _blend);
-            Cam.fieldOfView = Mathf.Lerp(fov, aimFov, _blend);
+            float dist = Mathf.Lerp(distance, otsDistance, _blend);
+            float side = Mathf.Lerp(shoulder, otsShoulder, _blend);
+            float up = Mathf.Lerp(height, otsHeight, _blend);
+            Cam.fieldOfView = Mathf.Lerp(fov, otsFov, _blend);
 
             // 앵커: 수평은 즉시, 수직은 약간 스무딩
             Vector3 anchor = target.position;
