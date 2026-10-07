@@ -88,7 +88,7 @@ namespace L4D
                 if (!enabled) return; // 플레이어가 조종 중이면 PlayerController 가 처리
                 _items?.Holster();
                 _interactor?.CancelHold();
-                _weapons.Equip(WeaponSlot.Secondary);
+                // 권총은 벨트가 있을 때만 WeaponHandler 가 꺼낸다
             };
         }
 
@@ -120,9 +120,16 @@ namespace L4D
 
             if (_health != null && _health.IsPinned)
             {
+                _motor.SetMoveInput(Vector3.zero, false, false);
+                // 권총 벨트: 스모커에게 끌려가는 동안 권총으로 쏜다
+                if (_health.IsBeingPulled && _weapons.SidearmAllowed && HasTarget)
+                {
+                    CurrentActivity = "끌려가며 사격";
+                    DriveWeapons(now, dt, true, false, leader);
+                    return;
+                }
                 // 제압당함: 팀원을 기다린다
                 CurrentActivity = "잡힘";
-                _motor.SetMoveInput(Vector3.zero, false, false);
                 _weapons.TriggerHeld = _weapons.TriggerPressed = false;
                 return;
             }
@@ -267,7 +274,8 @@ namespace L4D
                 // 할 일 없으면 리더가 보는 방향 멀리를 본다
                 Vector3 fwd = leader != null ? leader.transform.forward : transform.forward;
                 w.AimPoint = transform.position + Vector3.up * 1.4f + fwd * 15f;
-                if (w.Current != null && w.Current.magazine < w.Current.data.magazineSize * 0.5f) w.RequestReload();
+                // 기본 재장전은 남은 탄을 버리므로 거의 비었을 때만 (탄 보존 벨트면 절반)
+                if (w.Current != null && w.Current.magazine < w.Current.data.magazineSize * (w.RetainsAmmo || w.Current.data.infiniteReserve ? 0.5f : 0.2f)) w.RequestReload();
                 return;
             }
 
@@ -286,7 +294,7 @@ namespace L4D
                 else if (dist <= w.Current.data.meleeRange + 0.4f) w.TriggerHeld = true;
                 return;
             }
-            if (dist < shoveRange && Vector3.Angle(transform.forward, _target.position - transform.position) < 60f)
+            if (dist < shoveRange && Vector3.Angle(transform.forward, _target.position - transform.position) < 60f && (_health == null || !_health.IsPinned))
             {
                 w.TryShove();
                 return;

@@ -101,7 +101,7 @@ namespace L4D
             if (!enabled) return; // 이벤트는 모든 피어에서 오지만 처리는 조종하는 쪽만
             if (Items != null) Items.Holster();
             if (Interactor != null) Interactor.CancelHold();
-            Weapons?.Equip(WeaponSlot.Secondary);
+            // 권총 꺼내기는 WeaponHandler 가 벨트(DownedPistol)를 보고 한다 (없으면 총을 못 쓴다)
         }
 
 #if UNITY_EDITOR || DEBUG
@@ -139,8 +139,10 @@ namespace L4D
             ReviveTarget dragging = Interactor != null ? Interactor.HoldTarget as ReviveTarget : null;
             bool itemOut = Items != null && Items.Equipped != ItemType.None;
             bool moveLocked = dead || incap || pinned || (busy && dragging == null) || Motor.InputLocked || ControlsLocked || menu;
-            // 제압당하면 아무것도 못 한다 (팀원이 구해줘야 함)
+            // 제압당하면 아무것도 못 한다 (팀원이 구해줘야 함). 권총 벨트가 있으면 스모커에게 끌려가는 동안은 권총을 쏜다
+            bool pulledArmed = pinned && Health.IsBeingPulled && Weapons != null && Weapons.SidearmAllowed;
             bool canAct = mouseCaptured && !ControlsLocked && !pinned;
+            bool canShoot = mouseCaptured && !ControlsLocked && (!pinned || pulledArmed);
 
             // 손전등 (T): 살아 있으면 다운/제압 중에도 켜고 끌 수 있다
             if (Flashlight != null && !dead && mouseCaptured && input.Pressed(input.Flashlight)) Flashlight.Toggle();
@@ -152,8 +154,8 @@ namespace L4D
             MoveInput = moveLocked ? Vector2.zero : input.MoveValue;
             Vector3 move = cam.PlanarForward * MoveInput.y + cam.PlanarRight * MoveInput.x;
 
-            bool fireHeld = canAct && input.Held(input.Fire);
-            bool aimHeld = canAct && input.Held(input.Aim);
+            bool fireHeld = canShoot && input.Held(input.Fire);
+            bool aimHeld = canShoot && input.Held(input.Aim);
             // 사격/조준 입력은 스프린트를 끊는다
             bool sprint = !moveLocked && input.Held(input.Sprint) && MoveInput.sqrMagnitude > 0.1f && !aimHeld && !fireHeld;
             if (sprint) _combatTimer = 0f;
@@ -180,7 +182,7 @@ namespace L4D
             IsAiming = aimHeld && !itemOut && !busy && !Motor.IsSprinting && !Motor.IsParkouring && !Motor.IsGettingUp;
             cam.SetAiming(IsAiming);
 
-            if (Weapons != null) DriveWeapons(input, itemOut ? false : fireHeld, canAct && !busy, incap);
+            if (Weapons != null) DriveWeapons(input, itemOut ? false : fireHeld, canShoot && !busy, incap || pulledArmed);
             if (Items != null && !incap && !dead) DriveItems(input, fireHeld, aimHeld, canAct);
 
             _combatTimer -= Time.deltaTime;

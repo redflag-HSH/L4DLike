@@ -105,6 +105,8 @@ namespace L4D
         WeaponData _stowedMelee; // 다운 중 권총으로 바꿔 둔 근접무기 (일어서면 되돌림)
         SurvivorHealth _health;
         SurvivorInventory _inventory;
+        bool _stunArmed;          // 특수 스턴 중 권총을 꺼내 둠 (벨트)
+        int _stunPrevSlot = -1;   // 그 전에 들고 있던 슬롯 (풀리면 되돌림)
 
         // 원격 표현
         float _remoteYaw, _remotePitch;
@@ -126,7 +128,14 @@ namespace L4D
         // 아이템(구급상자 등)을 들거나 팀원을 붙잡고 있는 동안 총을 숨기고 사격 불가 (복제된 상태에서 계산 → 모든 피어 동일)
         public bool Holstered =>
             (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget) ||
-            (_motor != null && _motor.ParkourKind == ParkourKind.Mantle);
+            (_motor != null && _motor.ParkourKind == ParkourKind.Mantle) || Disarmed;
+
+        // 특수 스턴 (다운 · 스모커 혀에 끌려가는 중): 권총 벨트(BeltAbility.DownedPistol)가 있으면 권총을 쓰고, 없으면 총을 못 쓴다(집어넣음)
+        public bool StunnedSidearm => _health != null && (_health.IsIncapacitated || _health.IsBeingPulled);
+        public bool SidearmAllowed => _inventory != null && _inventory.Has(BeltAbility.DownedPistol);
+        public bool Disarmed => StunnedSidearm && !SidearmAllowed;
+        // 재장전 때 탄창에 남은 탄을 보존 (벨트 BeltAbility.AmmoRetention). 기본은 남은 탄을 버리고 예비탄에서 장탄수만큼 소모
+        public bool RetainsAmmo => _inventory != null && _inventory.Has(BeltAbility.AmmoRetention);
 
         // 예비탄 최대치 = 무기 기본 + 방탄복 여분 탄창 (탄창 n개분)
         public int MaxReserve(WeaponInstance w)
@@ -749,34 +758,41 @@ namespace L4D
             }
         }
 
-        // 다운되면 근접무기 대신 권총을 쥐고(L4D2), 일어서면 되돌린다. 소유자만 (슬롯 변화는 LoadoutNet 으로 복제)
+        // 특수 스턴(다운 · 스모커에게 끌려감) + 권총 벨트: 근접무기 대신 권총을 꺼내 쥐고(L4D2), 풀리면 근접무기와 원래 들던 슬롯으로 되돌린다.
+        // 벨트가 없으면 아무것도 꺼내지 않는다 (Disarmed → 총을 집어넣음). 소유자만 (슬롯 변화는 LoadoutNet 으로 복제)
         void UpdateDownedSidearm()
         {
-            bool incap = _health != null && _health.IsIncapacitated;
+            bool armed = StunnedSidearm && SidearmAllowed;
             WeaponInstance s = _slots[1];
-            if (incap && s != null && s.data.melee && Db.pistol != null)
+            if (armed && !_stunArmed)
             {
-                _stowedMelee = s.data;
-                _slots[1] = new WeaponInstance(Db.pistol);
-                if (_current == 1)
+                _stunArmed = true;
+                _stunPrevSlot = _current;
+                if (s != null && s.data.melee && Db.pistol != null)
                 {
-                    _current = -1;
-                    Equip(WeaponSlot.Secondary);
+                    _stowedMelee = s.data;
+                    _slots[1] = new WeaponInstance(Db.pistol);
+                    if (_current == 1) _current = -1;
                 }
+                Equip(WeaponSlot.Secondary);
             }
-            else if (!incap && _stowedMelee != null)
+            else if (!armed && _stunArmed)
             {
-                WeaponData melee = _stowedMelee;
-                _stowedMelee = null;
-                if (s == null || s.data == Db.pistol)
+                _stunArmed = false;
+                if (_stowedMelee != null)
                 {
-                    _slots[1] = new WeaponInstance(melee);
-                    if (_current == 1)
+                    WeaponData melee = _stowedMelee;
+                    _stowedMelee = null;
+                    if (s == null || s.data == Db.pistol)
                     {
-                        _current = -1;
-                        Equip(WeaponSlot.Secondary);
+                        _slots[1] = new WeaponInstance(melee);
+                        if (_current == 1) _current = -1;
                     }
                 }
+                int prev = _stunPrevSlot;
+                _stunPrevSlot = -1;
+                if (prev == 0 && _slots[0] != null) Equip(WeaponSlot.Primary);
+                else if (_current < 0) Equip(WeaponSlot.Secondary);
             }
         }
 
@@ -853,10 +869,21 @@ namespace L4D
                 return;
             }
 
-            int need = w.data.magazineSize - w.magazine;
-            int take = w.data.infiniteReserve ? need : Mathf.Min(need, w.reserve);
-            w.magazine += take;
-            if (!w.data.infiniteReserve) w.reserve -= take;
+            if (w.data.infiniteReserve) w.magazine = w.data.magazineSize;
+            else if (RetainsAmmo)
+            {
+                // 탄 보존 벨트: 모자란 만큼만 채운다 (남은 탄 유지)
+                int take = Mathf.Min(w.data.magazineSize - w.magazine, w.reserve);
+                w.magazine += take;
+                w.reserve -= take;
+            }
+            else
+            {
+                // 기본: 탄창째 갈아 끼운다 — 남은 탄은 버리고 예비탄에서 장탄수만큼 소모
+                int fresh = Mathf.Min(w.data.magazineSize, w.reserve);
+                w.reserve -= fresh;
+                w.magazine = fresh;
+            }
             _reloading = false;
             if (!HasCharge(w.data)) PlayWeaponSound(w.data.sounds.reloadEnd);
             if (_model != null) _model.ReloadEnd();
@@ -1088,7 +1115,8 @@ namespace L4D
                         _reloadStart = Time.time;
                         _reloadEnd = Time.time + d.shellReloadTime;
                     }
-                    if (prev.reloading && !l.reloading && mag > prevMag)
+                    // 탄창째 교체는 남은 탄보다 적어질 수도 있다 (예비탄이 모자랄 때) → 바뀌기만 하면 끝난 것
+                    if (prev.reloading && !l.reloading && (d.shellReload ? mag > prevMag : mag != prevMag))
                     {
                         if (!HasCharge(d)) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
                         if (_model != null && !d.shellReload) _model.ReloadEnd();

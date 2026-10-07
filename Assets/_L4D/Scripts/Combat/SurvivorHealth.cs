@@ -125,6 +125,9 @@ namespace L4D
             _inventory = GetComponent<SurvivorInventory>();
         }
 
+        // 스모커 혀에 끌려가는 중 (벨트가 있으면 권총을 쓸 수 있는 특수 상태)
+        public bool IsBeingPulled => PinnedBy is Smoker s && s.IsPulling;
+
         public override void OnNetworkSpawn()
         {
             _seenFlags = _flags.Value;

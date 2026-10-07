@@ -40,6 +40,9 @@ namespace L4D
         protected override Vector2 IdleInterval => new Vector2(2.5f, 5f);
         protected override SoundDef DeathVoice => Sfx.Bank.smokerDeath;
 
+        // 혀로 끌어당기는 중 (복제된 단계, 모든 피어) — 벨트(DownedPistol)가 있으면 끌려가는 생존자가 권총을 쏠 수 있다
+        public bool IsPulling => CurPhase == Phase.Pull;
+
         public override float PoseArmsUp => CurPhase == Phase.Aim || CurPhase == Phase.Pull ? 0.6f : 0f;
         public override float PoseArmsForward => CurPhase == Phase.Choke ? 0.8f : 0.2f;
 
