@@ -44,7 +44,7 @@ namespace L4D.EditorTools
                 d.displayName = "권총";
                 d.slot = WeaponSlot.Secondary; d.fireMode = FireMode.Semi;
                 d.damage = 36f; d.range = 80f; d.falloffStart = 25f; d.minDamageScale = 0.6f;
-                d.roundsPerMinute = 400f; d.magazineSize = 15; d.maxReserve = 0; d.infiniteReserve = true;
+                d.roundsPerMinute = 400f; d.magazineSize = 5; d.maxReserve = 0; d.infiniteReserve = true;
                 d.reloadTime = 1.6f; d.drawTime = 0.3f;
                 d.hipSpread = 1.8f; d.aimSpread = 0.7f; d.bloomPerShot = 0.6f; d.maxBloom = 3f; d.bloomRecovery = 7f;
                 d.aimSmoothTime = 0.06f; d.maxAimSpeed = 1400f; d.sway = 0.4f; d.moveBobScale = 0.7f;
@@ -59,7 +59,7 @@ namespace L4D.EditorTools
                 d.displayName = "SMG";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 20f; d.range = 90f; d.falloffStart = 25f; d.minDamageScale = 0.5f; d.penetration = 1;
-                d.roundsPerMinute = 900f; d.magazineSize = 50; d.maxReserve = 650;
+                d.roundsPerMinute = 900f; d.magazineSize = 17; d.maxReserve = 650;
                 d.reloadTime = 2.2f; d.drawTime = 0.45f;
                 d.hipSpread = 2.6f; d.aimSpread = 1.3f; d.bloomPerShot = 0.25f; d.maxBloom = 3f; d.bloomRecovery = 8f;
                 d.aimSmoothTime = 0.09f; d.maxAimSpeed = 1000f; d.sway = 0.5f; d.moveBobScale = 0.9f;
@@ -71,7 +71,7 @@ namespace L4D.EditorTools
                 d.displayName = "펌프 샷건";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Semi;
                 d.damage = 22f; d.pellets = 10; d.range = 40f; d.falloffStart = 8f; d.minDamageScale = 0.25f; d.stagger = 1f;
-                d.roundsPerMinute = 70f; d.magazineSize = 8; d.maxReserve = 56;
+                d.roundsPerMinute = 70f; d.magazineSize = 3; d.maxReserve = 56;
                 d.shellReload = true; d.shellReloadTime = 0.45f; d.reloadTime = 0.45f; d.drawTime = 0.5f;
                 d.hipSpread = 5.5f; d.aimSpread = 4.5f; d.bloomPerShot = 0f; d.maxBloom = 0f; d.bloomRecovery = 10f;
                 d.aimSmoothTime = 0.16f; d.maxAimSpeed = 650f; d.sway = 0.7f; d.moveBobScale = 1.15f;
@@ -83,7 +83,7 @@ namespace L4D.EditorTools
                 d.displayName = "돌격소총";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 33f; d.range = 150f; d.falloffStart = 60f; d.minDamageScale = 0.7f; d.penetration = 2;
-                d.roundsPerMinute = 700f; d.magazineSize = 50; d.maxReserve = 360;
+                d.roundsPerMinute = 700f; d.magazineSize = 17; d.maxReserve = 360;
                 d.reloadTime = 3f; d.drawTime = 0.5f; // 전술 재장전 + 장전 손잡이 당김 (GSR, 이전 2.3)
                 d.hipSpread = 2.4f; d.aimSpread = 0.5f; d.bloomPerShot = 0.3f; d.maxBloom = 3.5f; d.bloomRecovery = 6f;
                 d.aimSmoothTime = 0.14f; d.maxAimSpeed = 750f; d.sway = 0.65f; d.moveBobScale = 1.1f;
@@ -95,7 +95,7 @@ namespace L4D.EditorTools
                 d.displayName = "헌팅 라이플";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Semi;
                 d.damage = 90f; d.range = 250f; d.falloffStart = 150f; d.minDamageScale = 0.85f; d.penetration = 5; d.stagger = 0.5f;
-                d.roundsPerMinute = 240f; d.magazineSize = 15; d.maxReserve = 150;
+                d.roundsPerMinute = 240f; d.magazineSize = 5; d.maxReserve = 150;
                 d.reloadTime = 3f; d.drawTime = 0.6f;
                 d.hipSpread = 3.5f; d.aimSpread = 0.05f; d.bloomPerShot = 1f; d.maxBloom = 4f; d.bloomRecovery = 5f;
                 d.aimSmoothTime = 0.22f; d.maxAimSpeed = 500f; d.sway = 0.8f; d.moveBobScale = 1.4f;
@@ -136,6 +136,28 @@ namespace L4D.EditorTools
             EditorUtility.SetDirty(db);
             AssetDatabase.SaveAssets();
             return db;
+        }
+
+        // 기본 장탄수 1/3 (2026-10-07 사용자 요청, 이전 권총 15·SMG 50·샷건 8·소총 50·헌팅 15). 프리셋은 새로 만들 때만이라 기존 에셋에 같은 값을 넣는다
+        // invoke L4D.EditorTools.WeaponFactory.ApplyMagazineSizesNow (같은 값을 다시 넣으므로 여러 번 불러도 안전)
+        public static string ApplyMagazineSizesNow()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath);
+            var sb = new System.Text.StringBuilder();
+            void Set(WeaponData d, int size)
+            {
+                if (d == null) return;
+                sb.Append($"{d.name} {d.magazineSize}→{size} ");
+                d.magazineSize = size;
+                EditorUtility.SetDirty(d);
+            }
+            Set(db.pistol, 5);
+            Set(db.smg, 17);
+            Set(db.pumpShotgun, 3);
+            Set(db.assaultRifle, 17);
+            Set(db.huntingRifle, 5);
+            AssetDatabase.SaveAssets();
+            return sb.ToString();
         }
 
         // invoke L4D.EditorTools.WeaponFactory.ApplyScopesNow — 무기 빌드 없이 조준경 눈 위치만
