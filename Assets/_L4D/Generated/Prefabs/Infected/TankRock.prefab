@@ -13,8 +13,8 @@ GameObject:
   - component: {fileID: 1774055427867103767}
   - component: {fileID: 4801369836979189079}
   - component: {fileID: 9054742101592919487}
-  - component: {fileID: 8068013022963910269}
   - component: {fileID: 2184397871827478922}
+  - component: {fileID: 8068013022963910269}
   - component: {fileID: 3134424805273490300}
   m_Layer: 0
   m_Name: TankRock
@@ -143,23 +143,6 @@ Rigidbody:
   m_Interpolate: 0
   m_Constraints: 0
   m_CollisionDetection: 2
---- !u!114 &8068013022963910269
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5273965343271603353}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7d5d91037b35ee64bb8571105c2e34d8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::L4D.TankRock
-  ShowTopMostFoldoutHeaderGroup: 1
-  damage: 24
-  knockback: 9
-  hitRadius: 1.3
-  lifetime: 6
 --- !u!114 &2184397871827478922
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -187,6 +170,23 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
+--- !u!114 &8068013022963910269
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5273965343271603353}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d5d91037b35ee64bb8571105c2e34d8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.TankRock
+  ShowTopMostFoldoutHeaderGroup: 1
+  damage: 24
+  knockback: 9
+  hitRadius: 1.3
+  lifetime: 6
 --- !u!114 &3134424805273490300
 MonoBehaviour:
   m_ObjectHideFlags: 0

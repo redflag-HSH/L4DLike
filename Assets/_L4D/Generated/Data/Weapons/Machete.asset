@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: "\uB9C8\uCCB4\uD14C"
   slot: 1
   modelPrefab: {fileID: 5971957458977333494, guid: bdb086e6bb86d064989ab79faf4d31c0, type: 3}
-  holdOffset: {x: 0.06, y: -0.22, z: 0.2}
+  holdOffset: {x: 0.01, y: -0.25, z: 0.25}
   damage: 80
   pellets: 1
   range: 50
@@ -44,6 +44,9 @@ MonoBehaviour:
   recoilPitch: 0
   recoilYaw: 0
   cameraKick: 0.35
+  scoped: 0
+  scopeFov: 11
+  scopeEye: {x: 0, y: 0, z: 0}
   melee: 1
   meleeRange: 1.9
   meleeArc: 95
@@ -156,20 +159,20 @@ MonoBehaviour:
     reload: {fileID: 0}
     holdSample:
       left:
-        gunPos: {x: -0.12706724, y: -0.044758685, z: -0.032829292}
+        gunPos: {x: -0.12706724, y: -0.044758715, z: -0.032829277}
         gunFingers: {x: -0.20791183, y: -0.86365366, z: 0.45921135}
         gunPalm: {x: 0.9781476, y: -0.18357523, z: 0.09760872}
-        gunElbow: {x: -0.27207768, y: 0.22231878, z: -0.14543098}
+        gunElbow: {x: -0.2720777, y: 0.22231875, z: -0.14543095}
         bodyPos: {x: 0.0053606215, y: -0.15817738, z: 0.24490741}
         bodyFingers: {x: -0.00000031768937, y: -0.0000012697182, z: 1}
         bodyPalm: {x: 1, y: 0.000000024086663, z: 0.0000003176894}
         bodyElbow: {x: -0.19650064, y: -0.13221347, z: -0.0073136366}
         gunWeight: 0
       right:
-        gunPos: {x: 0.0014258083, y: 0.008320373, z: 0.060000338}
+        gunPos: {x: 0.0014258092, y: 0.008320339, z: 0.060000353}
         gunFingers: {x: -0.33281752, y: -0.94299126, z: 0.0000007748604}
         gunPalm: {x: -0.94299126, y: 0.3328175, z: -0.00000023841858}
-        gunElbow: {x: 0.20687316, y: 0.1977299, z: -0.09019823}
+        gunElbow: {x: 0.20687316, y: 0.19772989, z: -0.09019822}
         bodyPos: {x: 0.13036276, y: -0.051294565, z: 0.21497887}
         bodyFingers: {x: -0.152435, y: -0.4427069, z: 0.8836143}
         bodyPalm: {x: -0.98348165, y: 0.15624815, z: -0.091380246}
@@ -177,3 +180,6 @@ MonoBehaviour:
         gunWeight: 1
     reloadSamples: []
     baked: 1
+    reloadProps: []
+    hideMagazine: {x: -1, y: -1}
+    charge: {x: -1, y: 0, z: 0, w: 0}

@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: "\uC57C\uAD6C\uBC29\uB9DD\uC774"
   slot: 1
   modelPrefab: {fileID: 5330406894820988702, guid: 957cf123ab4282b46830bfea4bc6176e, type: 3}
-  holdOffset: {x: 0.04, y: -0.2, z: 0.14}
+  holdOffset: {x: -0.01, y: -0.23, z: 0.19}
   damage: 100
   pellets: 1
   range: 50
@@ -44,6 +44,9 @@ MonoBehaviour:
   recoilPitch: 0
   recoilYaw: 0
   cameraKick: 0.5
+  scoped: 0
+  scopeFov: 11
+  scopeEye: {x: 0, y: 0, z: 0}
   melee: 1
   meleeRange: 2.1
   meleeArc: 125
@@ -177,3 +180,6 @@ MonoBehaviour:
         gunWeight: 1
     reloadSamples: []
     baked: 1
+    reloadProps: []
+    hideMagazine: {x: -1, y: -1}
+    charge: {x: -1, y: 0, z: 0, w: 0}
