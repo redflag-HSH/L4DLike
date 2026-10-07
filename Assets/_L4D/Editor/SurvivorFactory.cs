@@ -147,6 +147,7 @@ namespace L4D.EditorTools
             var items = root.AddComponent<SurvivorItems>();
             items.medkitModel = medkit;
             items.pillsModel = pills;
+            root.AddComponent<SurvivorInventory>(); // 방탄복·가방·벨트
 
             var arms = root.AddComponent<ArmRig>();
             arms.weapons = weapons;

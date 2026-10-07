@@ -24,6 +24,14 @@ namespace L4D
             _i = go.AddComponent<InteractHighlight>();
         }
 
+        // 대상의 모양이 바뀜 (장비 줍기 자리에 다른 장비가 놓임 등) → 다음에 그릴 때 메시를 다시 모은다
+        public static void Invalidate(Interactable t)
+        {
+            if (_i == null || t == null || !_i._entries.TryGetValue(t, out Entry e)) return;
+            e.parts.Clear();
+            e.built = false;
+        }
+
         [Tooltip("이 거리 안의 줍는 물건에 은은한 외곽선 (바깥 40% 구간에서 서서히 옅어짐)")]
         public float nearRadius = 2.5f;
         public Color focusColor = new Color(1f, 0.8f, 0.38f);
@@ -159,7 +167,7 @@ namespace L4D
             }
         }
 
-        static bool IsPickup(Interactable t) => t is WeaponPickup || t is ItemPickup || t is AmmoPile;
+        static bool IsPickup(Interactable t) => t is WeaponPickup || t is ItemPickup || t is AmmoPile || t is GearPickup;
 
         void Apply(Entry e)
         {

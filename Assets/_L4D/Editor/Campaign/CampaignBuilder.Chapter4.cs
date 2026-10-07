@@ -50,6 +50,7 @@ namespace L4D.EditorTools
             WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle, c.db.baseballBat);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
+            SaferoomGear(props, m, c.db, "Armor_AmmoRig", "Belt_Ammo", "Backpack_Tactical");
 
             // 주차장 둘레: 주차 빌딩
             Building(s, m, "GarageSW", -40f, -16f, -14f, -1.7f, 8f, m.concrete, float.NaN, -1.7f);

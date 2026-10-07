@@ -434,6 +434,29 @@ namespace L4D.EditorTools
                 Pickup(parent, weapons[i], pos + new Vector3(0f, 0.97f, -len * 0.5f + 0.6f + i * 0.85f));
         }
 
+        // 장비 테이블 (z 방향으로 늘어놓음): 방탄복·가방·벨트 줍기 — 착용하면 끼던 장비를 그 자리에 내려놓는다 (GearPickup)
+        static void GearTable(Transform parent, Mats m, Vector3 pos, GameDatabase db, params string[] ids)
+        {
+            float len = Mathf.Max(1.4f, ids.Length * 0.7f + 0.4f);
+            Box(parent, "GearTable", pos + new Vector3(0f, 0.45f, 0f), new Vector3(1f, 0.9f, len), m.table);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                GearData g = db.FindGear(ids[i]);
+                if (g == null) Debug.LogWarning("[L4D] 장비 없음: " + ids[i]);
+                else GearFactory.Place(parent, g, pos + new Vector3(0f, 0.9f, -len * 0.5f + 0.55f + i * 0.7f), 90f);
+            }
+        }
+
+        // 챕터 시작 세이프룸(x -5~5, z -10~-2) 뒷벽 앞의 장비 테이블 (x 방향)
+        static void SaferoomGear(Transform props, Mats m, GameDatabase db, params string[] ids)
+        {
+            var t = new GameObject("GearRoot").transform;
+            t.SetParent(props, false);
+            t.localPosition = new Vector3(0f, 0f, -9.25f);
+            t.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            GearTable(t, m, Vector3.zero, db, ids);
+        }
+
         static void ItemTable(Transform parent, Mats m, Vector3 pos, params ItemType[] items)
         {
             float len = Mathf.Max(1.2f, items.Length * 0.8f + 0.4f);

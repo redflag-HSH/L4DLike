@@ -104,6 +104,7 @@ namespace L4D
         bool _swingLeft;
         WeaponData _stowedMelee; // 다운 중 권총으로 바꿔 둔 근접무기 (일어서면 되돌림)
         SurvivorHealth _health;
+        SurvivorInventory _inventory;
 
         // 원격 표현
         float _remoteYaw, _remotePitch;
@@ -126,6 +127,14 @@ namespace L4D
         public bool Holstered =>
             (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget) ||
             (_motor != null && _motor.ParkourKind == ParkourKind.Mantle);
+
+        // 예비탄 최대치 = 무기 기본 + 방탄복 여분 탄창 (탄창 n개분)
+        public int MaxReserve(WeaponInstance w)
+        {
+            if (w == null) return 0;
+            int extra = _inventory != null && !w.data.infiniteReserve ? _inventory.ExtraMagazines * Mathf.Max(0, w.data.magazineSize) : 0;
+            return w.data.maxReserve + extra;
+        }
 
         public WeaponInstance Current => _current >= 0 ? _slots[_current] : null;
         public WeaponInstance GetSlot(WeaponSlot slot) => _slots[(int)slot];
@@ -160,6 +169,16 @@ namespace L4D
             _interactor = ownerRoot.GetComponent<Interactor>();
             _motor = ownerRoot.GetComponent<SurvivorMotor>();
             _health = ownerRoot.GetComponent<SurvivorHealth>();
+            _inventory = ownerRoot.GetComponent<SurvivorInventory>();
+            if (_inventory != null) _inventory.Changed += OnGearChanged;
+        }
+
+        // 방탄복이 바뀌면 예비탄을 새 최대치로 자른다 (소유자)
+        void OnGearChanged()
+        {
+            if (!Owner) return;
+            foreach (WeaponInstance w in _slots)
+                if (w != null && w.reserve > MaxReserve(w)) w.reserve = MaxReserve(w);
         }
 
         void Start()
@@ -868,9 +887,11 @@ namespace L4D
             if (old != null && old.data == data)
             {
                 old.Refill();
+                old.reserve = MaxReserve(old);
                 return;
             }
             _slots[i] = new WeaponInstance(data);
+            _slots[i].reserve = MaxReserve(_slots[i]);
             if (_current == i) _current = -1; // 같은 슬롯 모델 교체
             Equip(data.slot);
         }
@@ -890,14 +911,24 @@ namespace L4D
             WeaponInstance w = _slots[slot];
             if (w == null) return;
             w.magazine = Mathf.Clamp(magazine, 0, w.data.magazineSize);
-            w.reserve = Mathf.Clamp(reserve, 0, w.data.maxReserve);
+            w.reserve = Mathf.Clamp(reserve, 0, MaxReserve(w));
+        }
+
+        // 주무기 예비탄이 최대치(방탄복 여분 포함)보다 적다 — 서버는 복제된 탄약·장비로 판단 (탄약 더미)
+        public bool NeedsAmmo
+        {
+            get
+            {
+                WeaponInstance p = _slots[(int)WeaponSlot.Primary];
+                return p != null && p.reserve < MaxReserve(p);
+            }
         }
 
         public bool RefillAmmo()
         {
             WeaponInstance p = _slots[(int)WeaponSlot.Primary];
-            if (p == null || p.reserve >= p.data.maxReserve) return false;
-            if (Owner) p.reserve = p.data.maxReserve;
+            if (p == null || !NeedsAmmo) return false;
+            if (Owner) p.reserve = MaxReserve(p);
             else if (IsSpawned && Auth) RefillRpc();
             return true;
         }
@@ -906,7 +937,7 @@ namespace L4D
         void RefillRpc()
         {
             WeaponInstance p = _slots[(int)WeaponSlot.Primary];
-            if (p != null) p.reserve = p.data.maxReserve;
+            if (p != null) p.reserve = MaxReserve(p);
         }
 
         public void Equip(WeaponSlot slot)

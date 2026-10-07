@@ -130,6 +130,7 @@ namespace L4D.EditorTools
             // 총 정렬 = 오른쪽 어깨 관절 기준 (규칙이라 매번 덮어씀, GunAlignment)
             GunAlignment.Apply(db);
             ReloadPropFactory.BuildAll(db, false); // 장전 소품 (비어 있는 무기만 기본값)
+            GearFactory.BuildAll(db, false);       // 인벤토리 장비 (처음 만들 때만 값)
             db.survivorModels = CharacterModelFactory.LoadOrBuildSurvivorModels();
 
             EditorUtility.SetDirty(db);

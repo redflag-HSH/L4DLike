@@ -417,6 +417,20 @@ namespace L4D.EditorTools
             Item(range, ItemType.Medkit, new Vector3(5.6f, 0.9f, -26.5f));
             Item(range, ItemType.Pills, new Vector3(5.6f, 0.9f, -25.5f));
 
+            // 장비 테이블 (아이템 테이블 오른쪽): 방탄복 4 / 가방 3 + 벨트 2 — 착용하면 끼던 장비를 그 자리에 내려놓는다
+            Box(range, "ArmorTable", new Vector3(7.2f, 0.45f, -26f), new Vector3(1f, 0.9f, 3.6f), table);
+            Box(range, "GearTable", new Vector3(8.6f, 0.45f, -26f), new Vector3(1f, 0.9f, 3.6f), table);
+            if (db.gear != null)
+            {
+                int armor = 0, other = 0;
+                foreach (GearData g in db.gear)
+                {
+                    if (g == null) continue;
+                    if (g.slot == GearSlot.Armor) GearFactory.Place(range, g, new Vector3(7.2f, 0.9f, -27.35f + 0.9f * armor++), 90f);
+                    else GearFactory.Place(range, g, new Vector3(8.6f, 0.9f, -27.5f + 0.75f * other++), 90f);
+                }
+            }
+
             // 15m 표적 3개, 45m 표적 2개
             Dummy(range, new Vector3(-4f, 0f, -15f), 180f);
             Dummy(range, new Vector3(0f, 0f, -15f), 180f);

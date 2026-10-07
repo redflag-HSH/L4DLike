@@ -48,6 +48,7 @@ namespace L4D.EditorTools
             WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle, c.db.fireAxe);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
+            SaferoomGear(props, m, c.db, "Armor_Heavy", "Belt_Sidearm", "Backpack_Large");
 
             Building(s, m, "WarehouseW", -56f, -16f, -18f, 40f, 11f, m.containerBlue, -18f);
             Building(s, m, "WarehouseE", 18f, -16f, 56f, 40f, 9f, m.rust, 18f);

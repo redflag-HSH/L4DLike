@@ -114,6 +114,7 @@ namespace L4D
         public event Action Healed;
 
         SurvivorMotor _motor;
+        SurvivorInventory _inventory;
         byte _seenFlags;
 
         protected override void Awake()
@@ -121,6 +122,7 @@ namespace L4D
             base.Awake();
             team = Team.Survivor;
             _motor = GetComponent<SurvivorMotor>();
+            _inventory = GetComponent<SurvivorInventory>();
         }
 
         public override void OnNetworkSpawn()
@@ -160,7 +162,13 @@ namespace L4D
                 return;
             }
 
-            // 임시 HP 부터 깎는다
+            // 방탄복 방어막 → 임시 HP → 영구 HP 순서로 깎는다
+            if (_inventory != null) amount = _inventory.Absorb(amount);
+            if (amount <= 0f)
+            {
+                Notify(info);
+                return;
+            }
             float temp = TempHealth;
             float fromTemp = Mathf.Min(temp, amount);
             SetTemp(temp - fromTemp);

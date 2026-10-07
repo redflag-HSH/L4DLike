@@ -7,9 +7,7 @@ namespace L4D
 
         public override bool CanInteract(Interactor who)
         {
-            if (!base.CanInteract(who) || who.Weapons == null) return false;
-            WeaponInstance p = who.Weapons.GetSlot(WeaponSlot.Primary);
-            return p != null && p.reserve < p.data.maxReserve;
+            return base.CanInteract(who) && who.Weapons != null && who.Weapons.NeedsAmmo;
         }
 
         public override void Interact(Interactor who)

@@ -60,6 +60,7 @@ namespace L4D.EditorTools
             WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.huntingRifle, c.db.machete);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
+            SaferoomGear(props, m, c.db, "Armor_Plate", "Belt_Sidearm");
 
             Guardrail(s, m, -20.3f, -16f, -20f, 30f);
             Guardrail(s, m, 20f, -16f, 20.3f, 30f);

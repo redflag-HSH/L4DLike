@@ -74,6 +74,12 @@ namespace L4D
         [Tooltip("NetworkManager 에 등록할 네트워크 프리팹 전체")]
         public GameObject[] networkPrefabs;
 
+        [Header("Gear (인벤토리: 방탄복·가방·벨트)")]
+        [Tooltip("장비 전체 — 네트워크 번호 = 이 배열 순서 (GearFactory 가 채움)")]
+        public GearData[] gear = new GearData[0];
+        [Tooltip("장비 줍기 모형의 바탕 머티리얼 (URP Lit, 색은 장비마다 복사본)")]
+        public Material gearMaterial;
+
         [Header("Audio")]
         public SoundBank sounds;
 
@@ -102,5 +108,19 @@ namespace L4D
         {
             0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, _ => null,
         };
+
+        public int IndexOf(GearData g) => g == null || gear == null ? -1 : System.Array.IndexOf(gear, g);
+        public GearData GearAt(int index) => gear != null && index >= 0 && index < gear.Length ? gear[index] : null;
+
+        // 에셋 이름 또는 표시 이름 일부로 찾기 (DevTools·빌더)
+        public GearData FindGear(string key)
+        {
+            if (gear == null || string.IsNullOrEmpty(key)) return null;
+            foreach (GearData g in gear)
+                if (g != null && string.Equals(g.name, key, System.StringComparison.OrdinalIgnoreCase)) return g;
+            foreach (GearData g in gear)
+                if (g != null && (g.name.IndexOf(key, System.StringComparison.OrdinalIgnoreCase) >= 0 || g.displayName.Contains(key))) return g;
+            return null;
+        }
     }
 }

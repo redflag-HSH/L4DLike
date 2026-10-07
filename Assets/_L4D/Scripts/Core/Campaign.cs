@@ -18,6 +18,8 @@ namespace L4D
             public WeaponData primary;
             public int magazine, reserve;
             public WeaponData melee; // 보조 슬롯의 근접무기 (권총이면 null)
+            public GearData armor, backpack, belt; // 인벤토리 (사망하면 잃는다)
+            public float shield;
         }
 
         static readonly Dictionary<string, SurvivorState> Carry = new Dictionary<string, SurvivorState>();
@@ -57,6 +59,13 @@ namespace L4D
                     {
                         st.medkit = s.Items.HasMedkit;
                         st.pills = s.Items.HasPills;
+                    }
+                    if (s.Inventory != null)
+                    {
+                        st.armor = s.Inventory.Armor;
+                        st.backpack = s.Inventory.Backpack;
+                        st.belt = s.Inventory.Belt;
+                        st.shield = s.Inventory.Shield;
                     }
                     WeaponData sec = s.Weapons != null ? s.Weapons.CarriedSecondary : null;
                     if (sec != null && sec.melee) st.melee = sec;
@@ -99,6 +108,8 @@ namespace L4D
                 if (st.medkit) s.Items.Give(ItemType.Medkit);
                 if (st.pills) s.Items.Give(ItemType.Pills);
             }
+            // 장비 먼저 (방탄복 여분 탄창이 예비탄 최대치에 들어가야 아래 탄약이 잘리지 않음)
+            if (s.Inventory != null) s.Inventory.ApplyCarried(st.armor, st.backpack, st.belt, st.shield);
             // 근접무기 먼저 (지급하면 그 슬롯을 꺼내므로 주무기를 나중에)
             if (st.melee != null && s.Weapons != null) s.Weapons.Give(st.melee);
             if (st.primary != null && s.Weapons != null)
@@ -123,7 +134,8 @@ namespace L4D
                 SurvivorState st = kv.Value;
                 sb.Append(st.dead ? $"[{kv.Key} dead] " :
                     $"[{kv.Key} hp={st.health:F0}+{st.tempHealth:F0} incap={st.incapacitated}({st.incapCount}) " +
-                    $"{(st.primary != null ? $"{st.primary.name} {st.magazine}/{st.reserve}" : "-")} med={st.medkit} pills={st.pills}] ");
+                    $"{(st.primary != null ? $"{st.primary.name} {st.magazine}/{st.reserve}" : "-")} med={st.medkit} pills={st.pills} " +
+                    $"gear={(st.armor != null ? st.armor.name : "-")}/{(st.backpack != null ? st.backpack.name : "-")}/{(st.belt != null ? st.belt.name : "-")} shield={st.shield:F0}] ");
             }
             return sb.ToString();
         }

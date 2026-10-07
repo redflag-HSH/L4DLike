@@ -49,6 +49,7 @@ namespace L4D
         public IDamageable Health { get; private set; }
         public SurvivorHealth SurvivorHealth { get; private set; }
         public SurvivorItems Items { get; private set; }
+        public SurvivorInventory Inventory { get; private set; }
         public Interactor Interactor { get; private set; }
 
         public bool IsAlive => Health == null || Health.IsAlive;
@@ -71,6 +72,7 @@ namespace L4D
             Health = GetComponent<IDamageable>();
             SurvivorHealth = GetComponent<SurvivorHealth>();
             Items = GetComponent<SurvivorItems>();
+            Inventory = GetComponent<SurvivorInventory>();
             Interactor = GetComponent<Interactor>();
             _player = GetComponent<PlayerController>();
             _bot = GetComponent<SurvivorBot>();

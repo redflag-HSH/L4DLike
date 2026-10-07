@@ -25,6 +25,7 @@ namespace L4D.EditorTools
             WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.fireAxe);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
+            SaferoomGear(props, m, c.db, "Armor_Light", "Belt_Sidearm", "Belt_Sidearm"); // 인벤토리 장비
 
             C1_StreetA(c);
             C1_AlleyAndCourtyard(c);

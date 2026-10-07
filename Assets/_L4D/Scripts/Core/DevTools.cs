@@ -185,6 +185,18 @@ namespace L4D
             return "gave " + d.name;
         }
 
+        // "탄창[,예비]": 지금 든 무기의 탄 수 (내 생존자, 소유자에서 바로)
+        public static string Ammo(string arg)
+        {
+            var player = PC();
+            WeaponHandler w = player.Weapons;
+            if (w.Current == null) return "no weapon";
+            string[] p = arg.Split(',');
+            w.Current.magazine = Mathf.Clamp(int.Parse(p[0]), 0, w.Current.data.magazineSize);
+            if (p.Length > 1) w.Current.reserve = Mathf.Max(0, int.Parse(p[1]));
+            return $"{w.Current.data.name} {w.Current.magazine}/{w.Current.reserve} (max {w.MaxReserve(w.Current)})";
+        }
+
         // "p|off": 재장전을 시작해 진행도 p(0~1) 에 멈춰 둔다 (팔·장전 소품·장전 손잡이 자세 촬영). off = 풀고 끝까지 진행
         public static string ReloadPose(string arg)
         {
@@ -206,6 +218,39 @@ namespace L4D
             string rounds = m != null && m.rounds != null ? $" magShown={m.rounds.Shown}" : "";
             return $"reloading={w.IsReloading} p={w.ReloadProgress:F2}{rig}{rounds} mag={(w.Current != null ? w.Current.magazine : -1)}" +
                    $" magObj={(m != null && m.magazine != null ? m.magazine.activeSelf.ToString() : "-")}";
+        }
+
+        // 인벤토리: "" = 모든 생존자 상태 / "list" = 장비 목록 / "장비이름[,생존자 이름]" = 착용 (호스트) / "clear[,생존자]" = 모두 벗기
+        public static string Gear(string arg)
+        {
+            GameDatabase db = GameDatabase.I;
+            if (string.IsNullOrEmpty(arg))
+            {
+                var sb = new StringBuilder();
+                foreach (Survivor s in Survivor.All)
+                    sb.Append($"[{s.displayName} {(s.Inventory != null ? s.Inventory.Describe() : "-")}] ");
+                return sb.ToString();
+            }
+            if (arg == "list") return string.Join(" ", System.Array.ConvertAll(db.gear, g => g != null ? $"{g.name}({g.displayName}: {g.Summary})" : "null"));
+            string[] p = arg.Split(',');
+            Survivor target = p.Length > 1 ? FindSurvivor(p[1].Trim()) : PC().GetComponent<Survivor>();
+            if (target == null || target.Inventory == null) return "no survivor";
+            if (p[0] == "clear")
+            {
+                target.Inventory.Clear();
+                return target.displayName + " " + target.Inventory.Describe();
+            }
+            GearData gear = db.FindGear(p[0].Trim());
+            if (gear == null) return "unknown gear (list)";
+            GearData old = target.Inventory.Equip(gear);
+            return $"{target.displayName} {target.Inventory.Describe()}{(old != null ? $" (벗음 {old.name})" : "")}";
+        }
+
+        static Survivor FindSurvivor(string name)
+        {
+            foreach (Survivor s in Survivor.All)
+                if (s.displayName == name) return s;
+            return null;
         }
 
         // 조준경 시점 상태

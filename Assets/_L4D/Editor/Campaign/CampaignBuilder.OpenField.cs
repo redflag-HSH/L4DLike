@@ -603,6 +603,12 @@ namespace L4D.EditorTools
             ItemTable(t, m, Vector3.zero, items);
         }
 
+        static void LocalGear(Transform root, Ctx c, Vector3 local, float yaw, params string[] ids)
+        {
+            Transform t = Root(root, "GearRoot", root.TransformPoint(local), root.eulerAngles.y + yaw);
+            GearTable(t, c.m, Vector3.zero, c.db, ids);
+        }
+
         static void LocalAmmo(Transform root, Mats m, Vector3 local)
         {
             Transform t = Root(root, "AmmoRoot", root.TransformPoint(local), root.eulerAngles.y);
@@ -626,6 +632,7 @@ namespace L4D.EditorTools
             LocalAmmo(r, c.m, new Vector3(-4.5f, 0f, 1.5f));
             LocalItems(r, c.m, new Vector3(-4.5f, 0f, -2.5f), 0f, ItemType.Pills, ItemType.Pills, ItemType.Medkit, ItemType.Medkit);
             LocalTable(r, c.m, new Vector3(4.2f, 0f, 3.5f), 0f, c.db.huntingRifle, c.db.fireAxe, c.db.baseballBat);
+            LocalGear(r, c, new Vector3(4.2f, 0f, -2.5f), 0f, "Armor_Light", "Armor_AmmoRig", "Belt_Sidearm", "Belt_Sidearm", "Backpack_Small");
             Lamp(r, c.m, new Vector3(0f, 0f, 6f), true);
 
             c.playerStart = o + new Vector3(0f, 0.05f, -1f);
@@ -886,6 +893,9 @@ namespace L4D.EditorTools
             LocalTable(hut, c.m, new Vector3(-2.4f, 0.1f, -0.6f), 0f, c.db.assaultRifle, c.db.huntingRifle);
             LocalItems(hut, c.m, new Vector3(2.4f, 0.1f, -0.8f), 0f, ItemType.Medkit, ItemType.Medkit);
             LocalAmmo(hut, c.m, new Vector3(0f, 0.1f, -1.8f));
+            // 좋은 장비 (약탈자가 지키는 마당, 철탑 남쪽)
+            Transform gearRoot = Root(props, "CommGear", o + new Vector3(7.5f, 0f, -5f), 0f);
+            GearTable(gearRoot, c.m, Vector3.zero, c.db, "Armor_Heavy", "Armor_Plate", "Belt_Ammo", "Backpack_Tactical");
             Lamp(props, c.m, o + new Vector3(0f, 0f, -13f), true, true);
             // 약탈자 캠프: 좋은 보급을 지키는 적대 인간형 적 (좀비 둥지 대신)
             Camp(c, o + new Vector3(0f, 0f, -2f), HumanFaction.Hostile, 4, 8f, c.db.assaultRifle, c.db.smg, c.db.pumpShotgun, c.db.huntingRifle);

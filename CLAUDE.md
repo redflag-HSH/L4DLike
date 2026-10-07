@@ -40,6 +40,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
   - `Build Survivor Animations` — 생존자 클립 데이터: 외부 이동 클립 팩(기본 = Kevin Iglesias 8방향, + Quaternius UAL·KayKit·CMU 비교 후보) 임포트 설정·측정 → `SurvivorAnimSet`, 무기별 팔 클립(없으면 생성) → `WeaponData.arms` 에 손 자세 굽기. **팔 클립을 Animation 창에서 고쳤으면 이 메뉴를 다시** (굽기 반영). `Reset Weapon Arm Clips` = 팔 클립을 코드 기본값으로 다시 생성(손으로 고친 것 사라짐). 바뀌면 플레이어 빌드도 다시
   - `Animation Editor/Open Editor Scene (애니메이션 편집기)` · `Rebuild Editor Scene` — 애니메이션 편집 씬 열기(없으면 만듦). 아래 6장 "애니메이션 편집기"
   - `Build Humans (인간형 적)` — 인간형 적 프리팹 4개(적대/중립 × 남/여) + 네트워크 프리팹 목록. 씬 빌드도 매번 만든다(씬엔 배치 안 됨, `HumanCamp` 가 스폰). 바뀌면 플레이어 빌드도 다시
+  - `Build Gear (인벤토리 장비)` · `Reset Gear Stats` — 장비 9종 데이터(`Generated/Data/Gear`) + DB. 씬 빌드도 매번 부른다(없을 때만 값, Reset = 코드 값으로 덮어씀)
   - `Build Reload Props (장전 소품)` · `Reset Reload Props` — 재장전 때 손에 드는 탄창·산탄 프리팹 + 무기별 기본 설정(비었을 때만) + GSR 장전 손잡이 부품·탄 표시. 무기 빌드(씬 빌드)도 매번 부른다
   - `Build Sounds` — 모든 효과음/음악을 다시 합성 (~13초). 씬 빌드는 없는 WAV 만 합성하므로 **레시피를 고쳤으면 이 메뉴**
 
@@ -74,7 +75,7 @@ Assets/_L4D/
                  ReloadPropDriver(장전 소품 표시, 일반 클래스), GunReloadRig(장전 손잡이·커버·볼트), MagazineRounds(탄창 안 탄 블렌드 셰이프)
     Combat/      DamageInfo(+IDamageable/IShoveable/Team), Health, Hitbox, SurvivorHealth, ReviveTarget, TargetDummy
     Interaction/ Interactable, Interactor, WeaponPickup, AmmoPile, InteractHighlight(포커스/근처 줍는 물건 외곽선, 로컬)
-    Items/       SurvivorItems(구급상자/진통제), ItemPickup
+    Items/       SurvivorItems(구급상자/진통제), ItemPickup, GearData(장비 SO: 방탄복·가방·벨트), SurvivorInventory(장비 슬롯·방어막, 서버 권한), GearPickup(장비 줍기·맞바꾸기)
     Infected/    CommonInfected, InfectedVisual, SpecialInfected(베이스), Hunter, Boomer, Smoker, Tank, TankRock, SpecialVisual
     Humans/      HumanNPC(인간형 적: 서버 AI + 복제), HumanNpcModel(표현: Kevin 마네킹 + 클립·조준·손 IK), HumanCamp(무리 스포너)
     Tools/       AnimEditRig(애니메이션 편집기: 클립 데이터·자세·키·저장/불러오기·되돌리기 + 게임 화면 UI)
@@ -89,8 +90,9 @@ Assets/_L4D/
                  SurvivorAudio, AmbientSound, AudioListenerRig
   Editor/        L4DSceneBuilder(공용+테스트야드), Campaign/CampaignBuilder(+ .Chapter1~5), MenuSceneBuilder(메뉴 씬+플레이어 빌드),
                  NetBuildUtil(네트워크 프리팹·NetworkManager·씬 해시), LevelSnapshot(위에서 본 맵 PNG),
-                 SurvivorFactory(생존자 네트워크 프리팹), WeaponFactory, InfectedFactory(+ InfectedAnimations 좀비 클립 생성, InfectedPosePreview 포즈 시트), SpecialFactory(+탱크 바위), SurvivorAnimationBuilder(생존자 클립 임포트·측정, 무기 팔 클립 생성·굽기), L4DBuildUtil, ClaudeBridge(에디터 원격 제어),
-                 CharacterModelFactory(외부 아바타/총 → 생존자 모델·총 프리팹), HumanoidProbe(머슬/본/총 상태 진단)
+                 SurvivorFactory(생존자 네트워크 프리팹), WeaponFactory, InfectedFactory(+ InfectedAnimations 좀비 클립 생성, InfectedPosePreview 포즈 시트), SpecialFactory(+탱크 바위), HumanFactory(인간형 적 프리팹), AnimEditRigEditor(편집기 Scene 뷰 본 핸들·인스펙터) + AnimEditorSetup(편집 씬·저장 훅), SurvivorAnimationBuilder(생존자 클립 임포트·측정, 무기 팔 클립 생성·굽기), L4DBuildUtil, ClaudeBridge(에디터 원격 제어),
+                 CharacterModelFactory(외부 아바타/총 → 생존자 모델·총 프리팹), HumanoidProbe(머슬/본/총/블렌드 셰이프/부품 위치 진단),
+                 GearFactory(장비 데이터·배치), ReloadPropFactory(장전 소품·GSR 손잡이 부품·탄 표시), GunAlignment(총 정렬)
                  외부 모델 정리: MaterialToURP(Poiyomi/lilToon/빌트인 → URP), MaterialAudit(셰이더·빈 슬롯 진단), MissingScriptCleaner, AssetFixups, ModelSnapshot(모델 촬영)
     Audio/       Synth(DSP), SfxRecipes, MusicRecipes, AudioFactory(WAV 저장 + SoundBank/WeaponData.sounds 채움)
   Generated/     빌더 산출물 (Materials, Prefabs/{Weapons,Infected,Net}, Data/{Weapons,SoundBank}, Animations/Infected, Terrain(오픈 필드 지형 데이터·레이어·텍스처), NavMesh, Textures, Audio, L4D_PostProfile)
@@ -275,6 +277,7 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 | 마체테 | 보조(근접) | 80 | 0.6초 | - | 0.08 | 1.9m·95°·최대 3명, 한 손 |
 
 - `WeaponData` 에셋은 **처음 생성할 때만** 프리셋을 넣는다(인스펙터 튜닝 보존). 코드 프리셋을 바꿨으면 `Reset Weapon Stats`.
+- 예비탄 최대치 = 무기 기본 + 방탄복 `extraMagazines` × 장탄수(`WeaponHandler.MaxReserve`, 탄약 더미·무기 줍기·이월이 이 값으로). 방탄복을 벗으면 넘친 예비탄은 잘린다
 - **장전 소품** (2026-10-07, `WeaponArmPose.reloadProps` + `ReloadPropDriver`, 각 피어 로컬, SurvivorModel·HumanNpcModel·애니메이션 편집기 공용): 재장전 진행도 구간마다 소품(탄창·산탄)을 손바닥 기준 자리(x 가로, y 손바닥 바깥, z 손가락 방향)에 띄우고, `dropWindow` 구간이 끝나면 물리 사본을 떨어뜨리고(빈 탄창, 8초), `hideMagazine` 구간 동안 총의 탄창 부품(`WeaponModel.magazine`)을 숨긴다. 소품 프리팹은 `ReloadPropFactory`(외부 총은 실제 탄창 메시를 구움, 없으면 프리미티브) → `Generated/Prefabs/Weapons/ReloadProps/`. 무기별 기본값은 비었을 때만(인스펙터·애니메이션 편집기 "장전 소품" 섹션에서 고친 값 보존), `RunNow reset:무기이름` 으로 그 무기만 다시
   - 탄창 소품 자리는 **끼우는 순간(hideMagazine.y)의 구운 왼손 자세에서 거꾸로 계산** → 그 순간 소품이 총의 탄창 자리와 겹친다(`AlignMagProp`, 뺄 때도 같은 손 키라 같은 자리에서 나감). 처음엔 "탄창 길이 절반"으로 어림해 새 탄창이 총 위로 솟았다
 - **돌격소총(GSR) 전술 재장전 + 장전 손잡이** (2026-10-07, 사용자 요청): 재장전 3.0초(이전 2.3) — 탄창을 잡아 빼서(14%) **허리 주머니에 넣고**(31~36%, 버리지 않음) 옆 주머니의 새 탄창을 꺼내(45%) 끼운 뒤(60%, 소리) 툭 → 왼손으로 총몸 **왼쪽의 장전 손잡이**(총 기준 (−0.02, 0, 0.45))를 잡아 꺾고(73→77%) 뒤로 당겼다가(→85%, 장전 끝 소리) 놓고 총열 덮개로(96%)
@@ -293,11 +296,32 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 ### 생존자 체력 (`SurvivorHealth`, L4D 규칙)
 - 영구 HP 100 + 임시 HP(초당 0.27 감소). 피해는 임시 HP부터 깎인다. 아군 사격은 10%.
 - HP 0 → **다운**: 다운 체력 300, 초당 3 출혈, 이동 불가, 권총만. 팀원이 E 5초 홀드로 소생 → 1 + 임시 29.
+- 피해 순서: 방탄복 방어막 → 임시 HP → 영구 HP (아래 "인벤토리")
   - **끌면서 소생**(2026-10-02, `ReviveTarget`): 홀드하는 동안 소생자는 총을 집어넣고 웅크린 채(앉기 속도, 스프린트/점프 불가) 움직일 수 있고, 다운된 팀원은 1m 끈처럼 끌려온다(소생자 속도 피드포워드 + 거리 보정 → `ForcedVelocity`, 벽은 CharacterController가 막음). 소생 진행은 끄는 동안에도 계속되고 E를 떼면 그 자리에 놓는다(진행 초기화). 소생자는 팀원을 바라보고 양손으로 어깨를 잡는다(`ArmRig`), 끌려가는 쪽은 끄는 사람 반대쪽을 본다(`SurvivorHealth.DraggedBy` 동안 스스로 회전 안 함). 한 번에 한 명만 붙잡고, 제압된 팀원은 소생 불가. 홀드가 취소 없이 0.25초 끊기면 자동으로 놓는다(봇이 다른 일로 넘어간 경우). 봇은 제자리에서 소생한다.
 - 두 번 다운된 뒤(`maxIncaps=2`)에는 **흑백 상태**, 다음 다운은 사망. 구급상자(5초)는 잃은 체력의 80%를 회복하고 흑백을 해제한다. 진통제는 임시 +50.
 - 합계 HP < 40이면 절뚝임(×0.7), 피격 직후 0.35초 둔화(×0.8).
 - 제압(`PinnedBy`)과 담즙(`BiledUntil`) 상태도 여기서 관리한다. 전원이 다운 또는 사망하면 `GameFlow`가 전멸 처리 후 6초 뒤 재시작.
 - 사망/다운/제압 중엔 `Interactor.CanAct`가 false → 소생·줍기·문·버튼 모두 불가 (포커스/진행 중인 홀드도 해제). 이전엔 사망 후 관전 중에도 시체 위치에서 팀원 소생이 가능했다.
+
+### 인벤토리 (2026-10-07, 사용자 요청 "방탄복·가방·벨트 3종 슬롯")
+- **데이터**: `GearData`(SO 하나, `slot` = Armor/Backpack/Belt) — `Generated/Data/Gear/*.asset`, `GameDatabase.gear`(네트워크 번호 = 배열 순서), `GearFactory`(처음 만들 때만 값, `Reset Gear Stats`)
+  | 장비 | 효과 |
+  |---|---|
+  | 탄띠 조끼 `Armor_AmmoRig` | 방어막 15 · 여분 탄창 +4 |
+  | 경량 방탄조끼 `Armor_Light` | 방어막 35 · 여분 탄창 +2 |
+  | 플레이트 캐리어 `Armor_Plate` | 방어막 60 · 여분 탄창 +1 |
+  | 중장갑 방탄복 `Armor_Heavy` | 방어막 90 · 여분 탄창 0 |
+  | 소형/전술/대형 등산 배낭 `Backpack_*` | 효과 없음 (플레이스홀더, 추후 기능) |
+  | 권총 벨트 `Belt_Sidearm` | 다운·스모커에게 끌려가는 동안 권총 사용 (`BeltAbility.DownedPistol`) |
+  | 탄입대 벨트 `Belt_Ammo` | 재장전 때 남은 탄 보존 (`BeltAbility.AmmoRetention`) |
+- **방탄복**: 방어막이 임시 HP·영구 HP 보다 먼저 피해를 받는다(아군 사격 포함, 다운 중엔 없음). 마지막 피격 8초 뒤부터 초당 4 회복(장비마다 `shieldRegenDelay/Rate`). 방어막이 깨지는 순간 금속 소리. 여분 탄창 = 주무기 장탄수 × n 만큼 예비탄 최대치 증가. 새 방탄복은 방어막이 찬 채로
+- **벨트**: 권총 벨트 = 다운·스모커 혀에 끌려가는 중(`SurvivorHealth.IsBeingPulled` = `Smoker.IsPulling`, 목조르기 단계·헌터 제압은 아님)에 권총을 꺼내 쏜다(`WeaponHandler.StunnedSidearm/SidearmAllowed/Disarmed` — 없으면 `Holstered`). 봇도 같은 규칙(끌려가며 쏘기 포함). 탄입대 벨트 = 위 "재장전 탄약 규칙"
+- **네트워크**: `SurvivorInventory`(생존자 프리팹, 서버 권한) — 장비 번호 NV(`GearNet`) + 방어막 "값 + 마지막 피격 서버 시각" NV(`ShieldNet`, 각 피어가 같은 회복식). `SurvivorHealth.TakeDamage` 가 `Absorb` 를 먼저 부른다. 장비가 바뀌면 `Changed` 이벤트(서버는 바로, 클라이언트는 복제 변화) → 소유자가 예비탄을 새 최대치로 자름
+- **줍기** `GearPickup`(in-scene): E = 착용, 같은 슬롯에 끼던 장비가 있으면 **맞바꿔 그 자리에 내려놓고** 없으면 비어서 사라진다. 놓인 장비 번호를 서버 쓰기 NV(−1 = 빔)로 복제해 모든 피어가 모형(장비 종류·색으로 만든 프리미티브 조끼·가방·벨트)을 다시 만들고 트리거를 끈다 — **디스폰하지 않아** ItemPickup 의 "클라이언트에서 안 사라짐" 버그가 없다. 하이라이트도 모형이 바뀌면 다시 모은다(`InteractHighlight.Invalidate`)
+- **HUD**: 탄약 위 3줄(방탄복 이름·방어막 현재/최대·탄창 +n / 가방 / 벨트 효과), 팀 패널 체력 막대 위 파란 방어막 막대(체력과 같은 눈금, 100 = 꽉 참)
+- **이월**: 챕터 클리어 시 살아 있는 생존자의 장비·방어막을 다음 챕터로(`Campaign`, 장비를 먼저 적용해 예비탄 최대치가 맞게), 사망하면 잃는다
+- **배치**: 테스트 야드 = 아이템 테이블 오른쪽 장비 테이블 2개(방탄복 4 / 가방 3 + 벨트 2) · 챕터 시작 세이프룸 뒷벽 앞 테이블(1 경량 조끼·권총 벨트 2 / 2 탄띠 조끼·탄입대 벨트·소형 배낭 / 3 플레이트·권총 벨트 / 4 탄띠 조끼·탄입대 벨트·전술 배낭 / 5 중장갑·권총 벨트·대형 배낭) · 오픈 미션 출발 지점(경량 조끼·탄띠 조끼·권총 벨트 2·소형 배낭) + 통신 기지 마당(중장갑·플레이트·탄입대 벨트·전술 배낭 — 약탈자가 지킴). 봇은 장비를 줍지 않는다
+- 확인(2026-10-07): 실제 E 로 줍기/맞바꾸기, 방어막 흡수(60→20→0 + 넘친 20 만 체력)·8초 뒤 회복, 벨트 없이 다운 = 사격 불가 / 권총 벨트 다운 = 권총 사격 → 소생 후 원래 무기, 스모커에게 끌려가며 권총으로 스모커 피해, 탄입대 벨트 재장전, 에디터 호스트 + 빌드 클라이언트로 클라이언트 줍기·호스트 맞바꾸기가 양쪽 화면에서 같음
 
 ### 커먼 좀비 (`CommonInfected`)
 - HP 65(2026-10-05, 50→65), 머리 ×4. 배회 → (경계도·움직임 소리·피격·소음) → 추적 5.8 m/s(개체별 ×0.92~1.12) → 공격 3뎀(예비동작 0.3초, 쿨 1.1초). 3.5m 밖에서는 좌우로 흔들며(지그재그 `weaveSpeed`) 달려온다.
@@ -457,6 +481,7 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 - 맵 검증: `L4D.EditorTools.LevelSnapshot.Capture 경로.png` — 열린 씬을 위에서 렌더 + 흐름 경로 높이 범위의 NavMesh(파랑=낮음 → 노랑=높음) + 흐름 경로(빨강, 시작 초록/끝 파랑)
 - 렌더링: `RenderStats 초` → `RenderStatsResult`(평균 드로우콜(에디터)·SetPass·삼각형·프레임·메인 스레드, GRD 여부. 개발 빌드는 드로우콜 0 — 프로파일러 연결 시만) · `TeleportGround x,z[,yaw,pitch]`(땅 위로 + 카메라 방향, 고정 시점) · `DespawnInfected`(시체 없이 전부 제거, 측정용)
 - 애니메이션 편집기: `AnimEdit open|close`(게임 안, F9 과 같음) · `AnimEditDo 명령`(위 6장 "애니메이션 편집기"의 명령)
+- 인벤토리: `Gear`(모든 생존자 장비·방어막) · `Gear list` · `Gear 장비이름[,생존자]`(착용, 호스트) · `Gear clear[,생존자]` · 에디터 `invoke L4D.EditorTools.GearFactory.RunNow [reset]`
 - 무기·재장전: `Ammo 탄창[,예비]`(지금 든 무기) · `ReloadPose p|off`(재장전을 진행도 p 에 멈춤 — 팔·장전 소품·손잡이·탄 표시 촬영, 반환에 fold/pull/magShown) · `Scope`(조준경 진행도·FOV·카메라/눈 위치·감도) · 에디터 `ReloadPropFactory.RunNow [reset|reset:무기]` · `SurvivorAnimationBuilder.RegenerateReload 무기` · `WeaponFactory.ApplyScopesNow` · `HumanoidProbe.BlendShapes 프리팹[,렌더러[,셰이프]]` / `BlendFrames 프리팹,렌더러,번호`(프레임별 무게·움직이는 정점) / `Parts 프리팹,이름;이름`(총 루트 기준 부품 위치·축) · `ModelSnapshot.CaptureBlend 프리팹,렌더러,번호,w1;w2…,png`(블렌드 무게별 촬영 — 편집 모드 스킨드 메시는 무게가 바로 그려지지 않아 CPU 로 섞은 사본을 찍는다)
 - 레벨 찾기: `Find 이름일부[,개수[,x,z,반경]]`(오브젝트·콜라이더 바운즈·지형 높이)
 - 인간형 적: `SpawnHuman hostile|neutral[,pistol|smg|shotgun|rifle|hunting[,수[,거리]]]`(카메라 앞, 한 번에 스폰한 무리는 같은 groupId) · `Humans`(진영·적대·행동·체력·무기·탄·목표·경계도·조준·위치) · `KillHumans` · `ZombieTargets [n]`(가까운 좀비의 상태·생존자 목표·인간형 적 목표·거리) · `View x,y,z,높이,npc0`(인간형 적 n 번째를 찍는 확인 카메라)

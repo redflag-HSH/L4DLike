@@ -18,6 +18,8 @@ namespace L4D
             public RectTransform root;
             public Text name, hp, status, items;
             public Image perm, temp;
+            public GameObject shieldBar;   // 방탄복 방어막 (체력 막대 위, 체력과 같은 눈금: 100 = 꽉 참)
+            public Image shield;
         }
 
         HUD _hud;
@@ -140,6 +142,10 @@ namespace L4D
             r.perm.rectTransform.pivot = new Vector2(0f, 0.5f);
             r.perm.type = Image.Type.Filled;
             r.perm.fillMethod = Image.FillMethod.Horizontal;
+
+            r.shieldBar = _hud.Bar("ShieldBar", r.root, new Vector2(0f, 0f), new Vector2(18f, isPlayer ? 25f : 18f), new Vector2(barW, isPlayer ? 5f : 4f), out r.shield, new Color(0.4f, 0.75f, 1f, 0.95f));
+            ((RectTransform)r.shieldBar.transform).pivot = new Vector2(0f, 0.5f);
+            r.shieldBar.SetActive(false);
             return r;
         }
 
@@ -212,6 +218,11 @@ namespace L4D
 
             SurvivorItems items = r.survivor.Items;
             r.items.text = items == null ? "" : (items.HasMedkit ? "[구급] " : "") + (items.HasPills ? "[진통]" : "");
+
+            SurvivorInventory inv = r.survivor.Inventory;
+            bool shield = inv != null && inv.MaxShield > 0f && !h.IsDead && !h.IsIncapacitated;
+            if (r.shieldBar.activeSelf != shield) r.shieldBar.SetActive(shield);
+            if (shield) r.shield.fillAmount = Mathf.Clamp01(inv.Shield / h.maxHealth);
         }
 
         void OnPlayerDamaged(DamageInfo info)

@@ -27,6 +27,7 @@ namespace L4D
         Color _hitColor = Color.white;
 
         Text _weaponName, _ammoMag, _ammoReserve;
+        Text _gear;  // 인벤토리 (방탄복·가방·벨트) — 탄약 위
         Image _reloadFill;
         GameObject _reloadBar;
 
@@ -133,6 +134,12 @@ namespace L4D
             _reloadBar = Bar("ReloadBar", ammo, new Vector2(1f, 1f), new Vector2(0f, -42f), new Vector2(220f, 6f), out _reloadFill);
             _reloadBar.GetComponent<RectTransform>().pivot = new Vector2(1f, 1f);
 
+            // 인벤토리 (탄약 위, 세 줄: 방탄복 / 가방 / 벨트)
+            _gear = Txt("Gear", _root, new Vector2(1f, 0f), new Vector2(-60f, 200f), new Vector2(520f, 80f), 17, TextAnchor.LowerRight, new Color(1f, 1f, 1f, 0.75f));
+            _gear.rectTransform.pivot = new Vector2(1f, 0f);
+            _gear.supportRichText = true;
+            _gear.lineSpacing = 1.1f;
+
             // 상호작용 프롬프트
             _prompt = Txt("Prompt", _root, Center, new Vector2(0f, -150f), new Vector2(900f, 40f), 28, TextAnchor.MiddleCenter, Color.white, Weight.Title);
             _holdBar = Bar("HoldBar", _root, Center, new Vector2(0f, -182f), new Vector2(260f, 8f), out _holdFill);
@@ -233,6 +240,7 @@ namespace L4D
             Bind();
             UpdateReticle();
             UpdateAmmo();
+            UpdateGear();
             UpdatePrompt();
             UpdateHitMarker();
             if (_toast.enabled && Time.unscaledTime > _toastUntil) _toast.enabled = false;
@@ -264,6 +272,25 @@ namespace L4D
             // 총구가 크로스헤어에 붙으면 살짝 밝게
             bool aligned = local.magnitude < 6f;
             _reticleImage.color = aligned ? new Color(1f, 1f, 1f, 0.9f) : new Color(1f, 0.85f, 0.6f, 0.7f);
+        }
+
+        void UpdateGear()
+        {
+            Survivor me = Survivor.Local;
+            SurvivorInventory inv = me != null ? me.Inventory : null;
+            _gear.enabled = inv != null && !CombatHidden;
+            if (!_gear.enabled) return;
+            _gear.text = GearLine(inv, GearSlot.Armor) + "\n" + GearLine(inv, GearSlot.Backpack) + "\n" + GearLine(inv, GearSlot.Belt);
+        }
+
+        static string GearLine(SurvivorInventory inv, GearSlot slot)
+        {
+            GearData g = inv.Get(slot);
+            string label = $"<color=#ffffff80>{GearData.SlotName(slot)}</color>  ";
+            if (g == null) return label + "<color=#ffffff50>없음</color>";
+            string extra = slot == GearSlot.Armor ? $"  <color=#7fc4ff>방어막 {Mathf.CeilToInt(inv.Shield)}/{g.shield:0}</color> · 탄창 +{g.extraMagazines}" :
+                slot == GearSlot.Belt ? $"  <color=#ffffffa0>{g.Summary}</color>" : "";
+            return label + g.displayName + extra;
         }
 
         void UpdateAmmo()
