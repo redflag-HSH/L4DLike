@@ -100,6 +100,7 @@ namespace L4D.EditorTools
                 d.hipSpread = 3.5f; d.aimSpread = 0.05f; d.bloomPerShot = 1f; d.maxBloom = 4f; d.bloomRecovery = 5f;
                 d.aimSmoothTime = 0.22f; d.maxAimSpeed = 500f; d.sway = 0.8f; d.moveBobScale = 1.4f;
                 d.recoilPitch = 5f; d.recoilYaw = 1f; d.cameraKick = 0.8f;
+                d.scoped = true; d.scopeFov = 11f;
             });
 
             // 근접무기 (보조 슬롯, 권총 대신. 탄약 없음, roundsPerMinute = 휘두르는 주기). 커먼은 한 방, 특수 감염자는 피해만큼
@@ -123,6 +124,9 @@ namespace L4D.EditorTools
                 d.drawTime = 0.35f; d.aimSmoothTime = 0.08f; d.maxAimSpeed = 1100f; d.moveBobScale = 0.7f; d.cameraKick = 0.35f;
             });
 
+            // 조준경 눈 위치 (모델에 Scope 부품이 있는 총)
+            foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle }) ApplyScope(d);
+
             // 총 정렬 = 오른쪽 어깨 관절 기준 (규칙이라 매번 덮어씀, GunAlignment)
             GunAlignment.Apply(db);
             ReloadPropFactory.BuildAll(db, false); // 장전 소품 (비어 있는 무기만 기본값)
@@ -131,6 +135,42 @@ namespace L4D.EditorTools
             EditorUtility.SetDirty(db);
             AssetDatabase.SaveAssets();
             return db;
+        }
+
+        // invoke L4D.EditorTools.WeaponFactory.ApplyScopesNow — 무기 빌드 없이 조준경 눈 위치만
+        public static string ApplyScopesNow()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath);
+            var sb = new System.Text.StringBuilder();
+            foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle })
+            {
+                ApplyScope(d);
+                if (d != null && d.scoped) sb.Append($"{d.name}: eye {d.scopeEye:F3} fov {d.scopeFov} ");
+            }
+            AssetDatabase.SaveAssets();
+            return sb.Length > 0 ? sb.ToString() : "no scoped weapons";
+        }
+
+        // 조준경 1인칭 시점의 눈 = 모델의 Scope 부품 뒤 끝에서 8cm 뒤, 조준경 축 위 (모델이 바뀌어도 맞게 매번 계산).
+        // 처음 계산할 때만 조준경 무기로 지정 — 이후 인스펙터에서 끈 값은 유지
+        static void ApplyScope(WeaponData d)
+        {
+            if (d == null || d.modelPrefab == null) return;
+            Transform root = d.modelPrefab.transform;
+            Transform scope = null;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Scope") { scope = t; break; }
+            var mf = scope != null ? scope.GetComponent<MeshFilter>() : null;
+            if (mf == null || mf.sharedMesh == null) return;
+            Matrix4x4 m = root.worldToLocalMatrix * scope.localToWorldMatrix;
+            Bounds mb = mf.sharedMesh.bounds;
+            var b = new Bounds(m.MultiplyPoint3x4(mb.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                b.Encapsulate(m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+            bool first = d.scopeEye == Vector3.zero;
+            d.scopeEye = new Vector3(b.center.x, b.center.y, b.min.z - 0.08f);
+            if (first) d.scoped = true;
+            EditorUtility.SetDirty(d);
         }
 
         static void Melee(WeaponData d, string name, float damage, float swing, float range, float arc, float hitDelay, int maxTargets)

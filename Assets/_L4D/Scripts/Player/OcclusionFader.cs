@@ -25,7 +25,7 @@ namespace L4D
         {
             public Transform root;
             public readonly List<Part> parts = new List<Part>();
-            public float fade = 1f, request = 1f, nextScan;
+            public float fade = 1f, request = 1f, nextScan, rate = 1f;
             public bool requested, swapped;
         }
 
@@ -52,8 +52,8 @@ namespace L4D
             return sb.Length == 0 ? "none" : sb.ToString();
         }
 
-        // 이번 프레임 이 캐릭터를 최대 alpha 까지 투명하게 (여러 번 부르면 가장 투명한 값)
-        public void Request(Transform root, float alpha)
+        // 이번 프레임 이 캐릭터를 최대 alpha 까지 투명하게 (여러 번 부르면 가장 투명한 값). rate = 사라지는 속도 배율 (조준경 시점의 내 몸)
+        public void Request(Transform root, float alpha, float rate = 1f)
         {
             if (root == null) return;
             if (!_entries.TryGetValue(root, out Entry e))
@@ -62,6 +62,7 @@ namespace L4D
                 _entries[root] = e;
             }
             e.request = e.requested ? Mathf.Min(e.request, alpha) : alpha;
+            e.rate = e.requested ? Mathf.Max(e.rate, rate) : rate;
             e.requested = true;
         }
 
@@ -76,7 +77,8 @@ namespace L4D
                     _remove.Add(e.root);
                     continue;
                 }
-                e.fade = Mathf.MoveTowards(e.fade, target, speed * dt);
+                e.fade = Mathf.MoveTowards(e.fade, target, speed * (target < e.fade ? e.rate : 1f) * dt);
+                e.rate = 1f;
                 if (e.fade < 0.999f) Apply(e);
                 else
                 {

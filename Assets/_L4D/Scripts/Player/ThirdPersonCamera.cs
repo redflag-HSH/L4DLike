@@ -70,6 +70,15 @@ namespace L4D
         // 다운 등으로 카메라 앵커를 추가로 낮춘다 (m)
         public float ExtraDrop { get; set; }
         float _extraDrop;
+        // 조준경 시점 진행도 (ScopeView 가 매 프레임 넣음, 0 = 어깨 너머, 1 = 조준경 안) + 그때의 눈 위치
+        public float ScopeAmount { get; set; }
+        public Vector3 ScopeEye { get; set; }
+        public float ScopeSensitivity { get; set; } = 1f;
+        // 마우스가 정한 조준 광선 (카메라 리그 위치·회전). 조준경 시점에선 카메라가 총을 따라가므로 transform 대신 이것으로 조준점을 잡는다
+        public Vector3 LookPosition => _lookPos;
+        public Quaternion LookRotation => _lookRot;
+        Vector3 _lookPos;
+        Quaternion _lookRot = Quaternion.identity;
 
         public Quaternion YawRotation => Quaternion.Euler(0f, Yaw, 0f);
         public Vector3 PlanarForward => YawRotation * Vector3.forward;
@@ -86,6 +95,9 @@ namespace L4D
             Cam = GetComponent<Camera>();
             Yaw = transform.eulerAngles.y;
             _currentDistance = distance;
+            _lookPos = transform.position;
+            _lookRot = transform.rotation;
+            if (GetComponent<ScopeView>() == null) gameObject.AddComponent<ScopeView>();
         }
 
         void Start()
@@ -121,7 +133,7 @@ namespace L4D
                 // 설정: 감도 배율, Y축 반전 (가상 입력은 테스트 재현성을 위해 설정을 무시)
                 bool sim = GameInput.I.SimActive;
                 float sens = sensitivity * (sim ? 1f : GameSettings.Sensitivity);
-                Vector2 look = GameInput.I.LookDelta * sens * Mathf.Lerp(1f, aimSensitivityMultiplier, _blend);
+                Vector2 look = GameInput.I.LookDelta * sens * Mathf.Lerp(1f, aimSensitivityMultiplier, _blend) * Mathf.Lerp(1f, ScopeSensitivity, ScopeAmount);
                 if (!sim && GameSettings.InvertY) look.y = -look.y;
                 Yaw += look.x;
                 Pitch = Mathf.Clamp(Pitch - look.y, minPitch, maxPitch);
@@ -158,7 +170,9 @@ namespace L4D
                 allowed = Mathf.Max(0.2f, hit.distance - collisionPadding);
             _currentDistance = allowed < _currentDistance ? allowed : Mathf.Lerp(_currentDistance, allowed, 1f - Mathf.Exp(-8f * dt));
 
-            transform.SetPositionAndRotation(pivot + back * _currentDistance, rot);
+            _lookPos = pivot + back * _currentDistance;
+            _lookRot = rot;
+            transform.SetPositionAndRotation(_lookPos, rot);
             FadeOccluders(transform.position, anchor);
         }
 
@@ -184,7 +198,24 @@ namespace L4D
             }
             int m = Physics.OverlapSphereNonAlloc(camPos, nearFadeRadius, OccluderBuffer, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < m; i++) Occlude(OccluderBuffer[i], camPos);
+            FadeSelf(camPos, anchor);
             _fader.Tick(Time.deltaTime);
+        }
+
+        // 내 캐릭터: 조준경 시점이면 빨리 완전히 지우고(눈이 머리 안을 지나감), 벽에 밀려 카메라가 가슴~머리에 붙으면 반투명
+        void FadeSelf(Vector3 camPos, Vector3 anchor)
+        {
+            if (ignoreRoot == null) return;
+            if (ScopeAmount > 0.01f)
+            {
+                _fader.Request(ignoreRoot, 1f - Mathf.InverseLerp(0f, 0.5f, ScopeAmount), 4f);
+                return;
+            }
+            Vector3 a = ignoreRoot.position + Vector3.up * 0.9f;
+            Vector3 ab = anchor - a;
+            float t = Mathf.Clamp01(Vector3.Dot(camPos - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            float d = Vector3.Distance(camPos, a + ab * t) - 0.12f;
+            if (d < selfFadeDistance) _fader.Request(ignoreRoot, Mathf.Lerp(0.2f, 1f, Mathf.InverseLerp(0.1f, selfFadeDistance, d)));
         }
 
         void FadeAlong(Vector3 camPos, Vector3 point)
@@ -218,10 +249,11 @@ namespace L4D
         }
 
         // 크로스헤어가 가리키는 월드 지점. 카메라와 플레이어 사이의 물체는 무시한다.
+        // 마우스 광선(리그 회전) 기준 — 조준경 시점에서도 총은 이 점을 드래그로 따라가고 카메라는 총을 따라간다 (광선 시작은 눈 위치)
         public Vector3 GetAimPoint(float maxDistance, int mask, out RaycastHit hit, out bool hasHit)
         {
-            Vector3 origin = transform.position;
-            Vector3 forward = transform.forward;
+            Vector3 origin = ScopeAmount > 0.5f ? ScopeEye : _lookPos;
+            Vector3 forward = _lookRot * Vector3.forward;
             float skip = target != null ? Mathf.Max(0f, Vector3.Dot(target.position - origin, forward) - 0.4f) : 0f;
             Vector3 start = origin + forward * skip;
             hasHit = PhysicsUtil.Raycast(start, forward, maxDistance, mask, ignoreRoot, out hit);

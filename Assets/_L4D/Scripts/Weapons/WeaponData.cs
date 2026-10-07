@@ -61,6 +61,13 @@ namespace L4D
         [Tooltip("카메라 자체의 작은 킥")]
         public float cameraKick = 0.25f;
 
+        [Header("Scope (조준하면 어깨 너머 대신 조준경 1인칭 시점 — ScopeView)")]
+        public bool scoped;
+        [Tooltip("조준경 시야각 (도). 작을수록 배율이 높다")]
+        public float scopeFov = 11f;
+        [Tooltip("눈 위치 (총 모델 로컬, +Z 총구). WeaponFactory 가 모델의 Scope 부품 뒤쪽으로 계산해 넣는다")]
+        public Vector3 scopeEye;
+
         [Header("Melee (근접무기: 보조 슬롯, 탄약 없음, roundsPerMinute = 휘두르는 주기)")]
         public bool melee;
         [Tooltip("휘두르는 반경 (가슴 높이에서)")]

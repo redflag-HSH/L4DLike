@@ -48,7 +48,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 | WASD / Shift / Ctrl / Space | 이동 / 스프린트(전방향) / 앉기 / 점프 |
 | Space (장애물 앞) · 홀드 · Shift+Ctrl | 파쿠르: 낮은 장애물 뛰어넘기·높은 턱 올라서기 / 누르고 달리면 자동으로 넘고 공중에서는 턱을 붙잡음 / 스프린트 중 앉기 = 슬라이딩(Space 로 점프 연결) |
 | Space 빠르게 두 번 | 뛰어들기(Helldivers 2 식): 이동 방향(없으면 정면)으로 몸을 날려 배로 착지 → 엎드림(조준·사격 가능) → 이동/Space/스프린트/앉기로 일어남 |
-| LMB / RMB / R | 사격 / 숄더 조준 / 재장전 |
+| LMB / RMB / R | 사격 / 숄더 조준(어깨 너머 밀착, 조준경 무기 = 1인칭 조준경) / 재장전 |
 | F (또는 휠클릭) | 밀치기 — 좀비 경직, 헌터를 밀쳐 구출, 스모커에 끌려가는 팀원을 밀쳐 구출 |
 | E | 줍기·문·버튼 / 홀드: 소생(5초) — **홀드 중 이동하면 팀원을 끌고 간다**(배틀필드식, 웅크린 채 느리게) |
 | 1 / 2 / 4 / 5 · Q · 휠 | 주무기 / 권총 / 구급상자 / 진통제 · 직전 무기 · 순환 |
@@ -68,7 +68,7 @@ Assets/_L4D/
                  GameScenes(게임 번호 → 씬: 1~5 챕터, 6 오픈 미션),
                  GameSettings(볼륨·감도 PlayerPrefs),
                  DevTools(테스트용, #if UNITY_EDITOR||DEBUG) + DevTrace(프레임 기록·예약 입력), PlayerBridge(개발 빌드 원격 제어)
-    Player/      SurvivorMotor(관성 이동), ThirdPersonCamera(+ OcclusionFader: 가리는 캐릭터 반투명), PlayerController, SurvivorVisual(프리미티브 절차 애니), SurvivorModel(휴머노이드 모델 + 클립/절차 애니/IK),
+    Player/      SurvivorMotor(관성 이동), ThirdPersonCamera(+ OcclusionFader: 가리는 캐릭터 반투명, ScopeView: 조준경 1인칭 시점), PlayerController, SurvivorVisual(프리미티브 절차 애니), SurvivorModel(휴머노이드 모델 + 클립/절차 애니/IK),
                  SurvivorAnimator(클립 재생 PlayableGraph), SurvivorAnimSet(이동 클립 세트 SO), HumanoidIK(2본 IK·손 방향, 빌더와 공용)
     Weapons/     WeaponData(SO)+WeaponInstance, WeaponArmPose(무기별 팔 클립 + 구운 손 자세), WeaponHandler(드래그/사격/재장전/교체/밀치기), WeaponModel, GunAnimator(총 자체 애니), ArmRig
     Combat/      DamageInfo(+IDamageable/IShoveable/Team), Health, Hitbox, SurvivorHealth, ReviveTarget, TargetDummy
@@ -161,7 +161,7 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 ## 6. 시스템 요약
 
 ### 스크립트 실행 순서 (각 피어 로컬)
-`PlayerController/Bot.Update`(입력 채움) → `ThirdPersonCamera.LateUpdate`(50) → `AudioListenerRig`(60) → `WeaponHandler`(100, 조준·사격) → `ArmRig`(110) → `HUD`(200) → `SurvivorHUD`(210)
+`PlayerController/Bot.Update`(입력 채움) → `ThirdPersonCamera.LateUpdate`(50) → `AudioListenerRig`(60) → `WeaponHandler`(100, 조준·사격) → `ArmRig`(110) → `SurvivorModel`(120, 자세·조준 피벗·장전 소품) → `ScopeView`(130, 조준경 시점) → `HUD`(200) → `SurvivorHUD`(210)
 
 ### 렌더링 / GPU 인스턴싱 (2026-10-07, `L4DSceneBuilder.SetupRendering`, `Setup Project` 가 적용)
 - URP **GPU Resident Drawer = Instanced Drawing**(같은 메시 + 같은 머티리얼을 BatchRendererGroup 로 자동 인스턴싱. Forward+ 필요 — 이미 Forward+) + **GPU 오클루전 컬링** + **작은 메시 컬링(화면 0.5%)** + BatchRendererGroup 셰이더 변형 Keep All(GraphicsSettings `m_BrgStripping`) + **정적 배칭 끔**(합친 메시는 인스턴싱 불가). 레벨·나무·바위·소품이 거의 전부 공유 프리미티브(큐브/구/원기둥)라 대상이 많다
@@ -210,6 +210,10 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
   - **총-몸 각도 제한**(2026-09-30): 총(팔)은 항상 크로스헤어를 따라가므로, 몸 방향이 총구 수평 방향에서 `maxAimTwistRight` 60°(총이 몸 오른쪽) / `maxAimTwistLeft` 45°(총이 가슴 앞, 오른쪽 어깨 피벗이라 좁음)를 넘으면 몸이 따라 돈다. 정지 중엔 필요한 만큼만 돌고, 이동 방향이 한계를 넘으면 뒤쪽일수록 조준 방향으로 모아 정후진 = 조준 방향을 본 채 뒷걸음(×0.8), 옆걸음 = 오른쪽 +30°/왼쪽 −45°. 빠르게 돌려도 한계+20°(`aimTwistHardMargin`)는 강제. 스프린트/무기 꺼내는 중(총이 몸 방향으로 내려감)엔 적용하지 않는다. 치료·소생 중에도 제자리 회전.
     - **봇도 같은 규칙**(2026-10-06, `SurvivorBot.UpdateFacing`): 봇의 총은 목표 또는 리더가 보는 방향을 따라가는데 몸은 이동/목표 방향만 봐서 팔만 비틀리던 문제. 목표 방향 → 한계(같은 프리팹의 `PlayerController` 값) 적용 → 하드 클램프를 공용 정적 함수(`PlayerController.GunYaw/LimitTwist/ClampTwist`)로 같이 쓴다. 따라갈 때 리더 시선과 이동 방향이 크게 다르면 조준 방향을 본 채 옆걸음/뒷걸음. 스프린트·꺼내는 중·총을 집어넣은 동안(소생/치료)은 제외. `DevTools.Bots` 에 body/gun/twist 표시
 - `ThirdPersonCamera`: 기본(거리 3.4, 어깨 0.75, FOV 65) ↔ **어깨 너머 조준**(2026-10-07 사용자 요청 "어깨 뒤에 딱 붙어서 그 너머로": `otsDistance` 0.8 · `otsShoulder` 0.42 · `otsHeight` −0.08 · `otsFov` 46, 이전 2.1·0.85·0.15·50 — 필드 이름을 바꿔 씬에 저장된 옛 값을 버렸다) 블렌드, SphereCast 벽 충돌. 카메라를 가리는 캐릭터는 **디더 반투명**(아래), 벽에 밀린 카메라가 내 가슴~머리 0.35m 안으로 붙으면 내 캐릭터도 반투명(`selfFadeDistance`)
+  - 조준점은 마우스 광선(`LookPosition/LookRotation` = 리그 위치·회전)으로 잡는다 — transform 은 조준경 시점에서 총을 따라가므로
+  - **조준경 1인칭 시점** (2026-10-07, `ScopeView`, 카메라에 `ThirdPersonCamera.Awake` 가 붙임, 실행 순서 130 = WeaponHandler·SurvivorModel 뒤): `WeaponData.scoped` 무기를 조준하면 0.18초에 걸쳐 카메라가 총 모델의 조준경 눈 위치(`scopeEye`, 총 로컬)로 옮겨 가고 **시선 = 조준 피벗 회전**(총구 방향) → 총은 여전히 드래그로 마우스 조준점을 따라가므로 시야도 같은 관성으로 따라오고 반동·숨쉬기 흔들림·이동 보빙이 그대로 보인다. FOV 는 로그 보간으로 `scopeFov`(헌팅 라이플 11°), 감도 × scopeFov/otsFov(0.24), 내 캐릭터는 빠르게 디더로 지움(`FadeSelf`), 화면은 검은 테두리 + 듀플렉스 십자선(코드로 만든 1024² 텍스처, HUD 아래 캔버스), HUD 총구 레티클은 숨김. 재장전·꺼내기·스프린트·다운이면 0.12초에 나온다. 조준 광선의 시작 = 눈 위치
+    - 지정: 헌팅 라이플(프리미티브 조준경). `WeaponFactory.ApplyScope` 가 모델의 `Scope` 부품 뒤 끝 8cm 뒤를 눈 위치로 매번 계산(헌팅 = (0, 0.085, 0.12)), 처음 계산할 때만 `scoped = true`(인스펙터에서 끈 값 유지). 다른 총도 인스펙터에서 `scoped` + `scopeEye` 를 넣으면 된다(GSR 에도 조준경 모델이 있지만 기본은 꺼짐)
+    - 확인: 37m 표적 촬영, `DevTools.Probe` 로 십자선 지점과 실제 탄착 43m 에서 0.2m 안, `DevTools.Scope`
   - **가리는 캐릭터 반투명** (2026-10-06, `OcclusionFader` + 셰이더 그래프 `L4D/CharacterOcclusionFade`): 카메라 → 플레이어의 머리/가슴/발 세 줄(캡슐 r0.35)과 카메라 앞 1.1m 구에 걸린 캐릭터(체력 컴포넌트 루트)를 거리에 따라 불투명도 0.18(붙음)~0.5(2.2m) 로, 초당 5 속도로 서서히. 이전엔 `forceRenderingOff` 로 갑자기 사라졌다(콜라이더가 모델보다 작아 머리 한 줄만 보면 다리를 가리는 팀원도 놓쳤음)
     - 그래프: URP Lit(메탈릭, 양면, 알파 클립) + URP Lit 과 같은 이름의 속성(`_BaseMap/_BaseColor/_BumpMap/_BumpScale/_MetallicGlossMap/_Metallic/_Smoothness/_OcclusionMap/_OcclusionStrength/_EmissionMap/_EmissionColor/_Cutoff`) + `_BaseTiling/_BaseOffset`, `_UseMetallicMap`, `_UseCutoff`, `_UseAlpha`(원본 표면 모드), `_Fade` → 알파 = 원본 알파 × `_Fade` → **Dither** 노드 → 클립 0 (화면 도어 투명: 정렬 문제 없음, 깊이 유지)
     - 런타임: 평소엔 원래 머티리얼 그대로. 가릴 때만 원본(URP Lit/Simple Lit/Complex Lit)마다 페이드 머티리얼을 하나 만들어(`CopyPropertiesFromMaterial` + 타일링/모드/금속맵/발광 키워드 보정) 바꿔 끼우고, 투명도는 렌더러별 `MaterialPropertyBlock._Fade`(같은 모델을 쓰는 다른 캐릭터에 번지지 않음). 다 돌아오면 원래 머티리얼로 되돌리고 원래 블록이 없던 렌더러는 블록을 지운다(SRP 배처). 지원 안 하는 셰이더(파티클·언릿·손전등 빛줄기)는 0.5 아래에서 렌더링만 끈다. 0.5초마다 렌더러를 다시 모아 무기 교체를 따라간다

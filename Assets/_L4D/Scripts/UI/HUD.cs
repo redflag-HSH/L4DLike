@@ -240,7 +240,8 @@ namespace L4D
 
         void UpdateReticle()
         {
-            if (weapons == null || cam == null || weapons.Current == null || weapons.Holstered || CombatHidden)
+            // 조준경 시점에선 조준경 십자선이 대신한다 (ScopeView)
+            if (weapons == null || cam == null || weapons.Current == null || weapons.Holstered || CombatHidden || (ScopeView.I != null && ScopeView.I.Amount > 0.3f))
             {
                 _reticle.gameObject.SetActive(false);
                 return;

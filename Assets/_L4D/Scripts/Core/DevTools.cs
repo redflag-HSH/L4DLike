@@ -185,6 +185,15 @@ namespace L4D
             return "gave " + d.name;
         }
 
+        // 조준경 시점 상태
+        public static string Scope()
+        {
+            var cam = Object.FindAnyObjectByType<ThirdPersonCamera>();
+            ScopeView sv = ScopeView.I;
+            return $"aiming={cam.IsAiming} blend={cam.AimBlend:F2} scope={(sv != null ? sv.Amount : -1f):F2} fov={cam.Cam.fieldOfView:F1} " +
+                   $"camPos={cam.transform.position:F2} look={cam.LookPosition:F2} eye={cam.ScopeEye:F2} sens={cam.ScopeSensitivity:F2}";
+        }
+
         // 플레이어 주변 반경 25m 링에 좀비 n 마리 (추적 상태로)
         public static string SpawnHorde(string arg)
         {
