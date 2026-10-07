@@ -92,6 +92,66 @@ namespace L4D.EditorTools
             return $"state={state} t={st.normalizedTime:0.00} bolt={(bolt != null ? F(bolt.localPosition) : "-")} mag={(mag != null ? mag.gameObject.activeSelf.ToString() : "-")} {parts}";
         }
 
+        // 블렌드 셰이프 목록: invoke L4D.EditorTools.HumanoidProbe.BlendShapes "프리팹[,렌더러 이름 일부[,셰이프 이름 일부]]"
+        public static string BlendShapes(string arg)
+        {
+            string[] p = arg.Split(',');
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(p[0].Trim());
+            if (go == null) return "no prefab";
+            string rf = p.Length > 1 ? p[1].Trim() : "", sf = p.Length > 2 ? p[2].Trim() : "";
+            var sb = new System.Text.StringBuilder();
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh m = r.sharedMesh;
+                if (m == null || m.blendShapeCount == 0) continue;
+                if (rf.Length > 0 && r.name.IndexOf(rf, System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                sb.Append($"[{r.name} mesh={m.name} n={m.blendShapeCount}: ");
+                for (int i = 0; i < m.blendShapeCount; i++)
+                {
+                    string n = m.GetBlendShapeName(i);
+                    if (sf.Length > 0 && n.IndexOf(sf, System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    sb.Append($"{i}:{n}={r.GetBlendShapeWeight(i):0}/f{m.GetBlendShapeFrameCount(i)} ");
+                }
+                sb.Append("] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "no blend shapes";
+        }
+
+        // 블렌드 셰이프 프레임 진단: invoke L4D.EditorTools.HumanoidProbe.BlendFrames "프리팹,렌더러,셰이프번호"
+        // 프레임마다 무게 · 움직이는 정점 수 · 최대 이동량 · 움직이는 정점들의 (메시 로컬) 바운즈
+        public static string BlendFrames(string arg)
+        {
+            string[] p = arg.Split(',');
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(p[0].Trim());
+            if (go == null) return "no prefab";
+            SkinnedMeshRenderer r = go.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(x => x.name == p[1].Trim());
+            if (r == null || r.sharedMesh == null) return "no renderer";
+            Mesh m = r.sharedMesh;
+            int s = int.Parse(p[2].Trim());
+            int n = m.vertexCount;
+            var dv = new Vector3[n];
+            var verts = m.vertices;
+            var sb = new System.Text.StringBuilder($"{m.GetBlendShapeName(s)} frames={m.GetBlendShapeFrameCount(s)} verts={n} meshBounds={m.bounds.center:F3}/{m.bounds.size:F3}\n");
+            for (int f = 0; f < m.GetBlendShapeFrameCount(s); f++)
+            {
+                m.GetBlendShapeFrameVertices(s, f, dv, null, null);
+                int moved = 0;
+                float max = 0f;
+                Bounds b = default;
+                for (int i = 0; i < n; i++)
+                {
+                    float d = dv[i].magnitude;
+                    if (d < 1e-5f) continue;
+                    if (moved == 0) b = new Bounds(verts[i], Vector3.zero);
+                    else b.Encapsulate(verts[i]);
+                    moved++;
+                    max = Mathf.Max(max, d);
+                }
+                sb.Append($"f{f} w={m.GetBlendShapeFrameWeight(s, f):0.##} moved={moved} max={max:F4} at={b.center:F3}/{b.size:F3}\n");
+            }
+            return sb.ToString();
+        }
+
         // 프리팹 안 파티클 설정 요약: invoke L4D.EditorTools.HumanoidProbe.Particles "프리팹"
         public static string Particles(string prefabPath)
         {
