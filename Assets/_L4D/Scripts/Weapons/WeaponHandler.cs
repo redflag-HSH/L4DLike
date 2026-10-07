@@ -413,7 +413,8 @@ namespace L4D
             if (w.magazine <= 0)
             {
                 if (TriggerPressed && !w.HasReserve) PlayWeaponSound(w.data.sounds.dryFire);
-                if (TriggerPressed || w.data.fireMode == FireMode.Auto) RequestReload();
+                //자동 재장전 기능은 일단 비활성화
+                //if (TriggerPressed || w.data.fireMode == FireMode.Auto) RequestReload();
                 return;
             }
 
@@ -496,8 +497,12 @@ namespace L4D
                     if (Auth)
                         target.TakeDamage(new DamageInfo
                         {
-                            amount = d.damage, type = DamageType.Bullet, point = h.point, direction = dir,
-                            attacker = ownerRoot.gameObject, attackerTeam = team,
+                            amount = d.damage,
+                            type = DamageType.Bullet,
+                            point = h.point,
+                            direction = dir,
+                            attacker = ownerRoot.gameObject,
+                            attackerTeam = team,
                         });
                     FX.Impact(h.point, h.normal, Surface.Environment);
                     Sfx.Play(Sfx.Bank.bulletMetal, h.point + h.normal * 0.1f);
@@ -549,7 +554,12 @@ namespace L4D
         {
             Impacts.Add(new ShotImpact
             {
-                kind = kind, point = point, normal = normal, damage = damage, headshot = head, part = part,
+                kind = kind,
+                point = point,
+                normal = normal,
+                damage = damage,
+                headshot = head,
+                part = part,
                 target = target is Component c ? Net.IdOf(c) : Net.NoClient,
             });
         }
@@ -604,8 +614,14 @@ namespace L4D
                 Vector3 dir = im.point - origin;
                 target.TakeDamage(new DamageInfo
                 {
-                    amount = dmg, type = DamageType.Bullet, point = im.point, direction = dir.sqrMagnitude > 0.0001f ? dir.normalized : ownerRoot.forward,
-                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot, part = im.part,
+                    amount = dmg,
+                    type = DamageType.Bullet,
+                    point = im.point,
+                    direction = dir.sqrMagnitude > 0.0001f ? dir.normalized : ownerRoot.forward,
+                    attacker = ownerRoot.gameObject,
+                    attackerTeam = team,
+                    headshot = im.headshot,
+                    part = im.part,
                     stagger = im.kind == ShotImpact.Kind.Flesh ? d.stagger : 0f,
                 });
             }
@@ -689,8 +705,15 @@ namespace L4D
                 Vector3 dir = (p - origin).sqrMagnitude > 1e-4f ? (p - origin).normalized : flat;
                 var info = new DamageInfo
                 {
-                    amount = d.damage * (head ? 1.25f : 1f), type = DamageType.Melee, point = p, direction = dir,
-                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = head, part = part, stagger = d.stagger,
+                    amount = d.damage * (head ? 1.25f : 1f),
+                    type = DamageType.Melee,
+                    point = p,
+                    direction = dir,
+                    attacker = ownerRoot.gameObject,
+                    attackerTeam = team,
+                    headshot = head,
+                    part = part,
+                    stagger = d.stagger,
                 };
                 bool killed;
                 if (Auth)
@@ -752,8 +775,15 @@ namespace L4D
                 if ((no.transform.position - ownerRoot.position).sqrMagnitude > reach * reach) continue;
                 target.TakeDamage(new DamageInfo
                 {
-                    amount = Mathf.Min(im.damage, d.damage * 1.5f), type = DamageType.Melee, point = im.point,
-                    direction = -im.normal, attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot, part = im.part, stagger = d.stagger,
+                    amount = Mathf.Min(im.damage, d.damage * 1.5f),
+                    type = DamageType.Melee,
+                    point = im.point,
+                    direction = -im.normal,
+                    attacker = ownerRoot.gameObject,
+                    attackerTeam = team,
+                    headshot = im.headshot,
+                    part = im.part,
+                    stagger = d.stagger,
                 });
             }
         }
@@ -1216,8 +1246,12 @@ namespace L4D
             if (s is IDamageable dmg && dmg.Team != team)
                 dmg.TakeDamage(new DamageInfo
                 {
-                    amount = shoveDamage, type = DamageType.Shove, point = point, direction = dir,
-                    attacker = ownerRoot.gameObject, attackerTeam = team,
+                    amount = shoveDamage,
+                    type = DamageType.Shove,
+                    point = point,
+                    direction = dir,
+                    attacker = ownerRoot.gameObject,
+                    attackerTeam = team,
                 });
         }
 
