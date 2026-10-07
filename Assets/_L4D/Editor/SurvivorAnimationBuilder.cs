@@ -20,7 +20,7 @@ namespace L4D.EditorTools
         const string DbPath = Root + "/Resources/L4DDatabase.asset";
         const string ReferenceModel = Root + "/Generated/Prefabs/Characters/Survivor_ENO_Black.prefab";
         const string ImportMark = "l4d-anim-v1";
-        const int ReloadSamples = 25;
+        const int ReloadSamples = 61; // 손잡이 당김 같은 짧은 동작도 따라가게 (이전 25)
         const float ClipFps = 30f;
 
         static readonly string[] Takes =
@@ -136,6 +136,24 @@ namespace L4D.EditorTools
             AssetDatabase.SaveAssets();
             return r;
         }
+
+        // 한 무기의 재장전 팔 클립만 코드 규칙으로 다시 만들고 손 자세를 다시 굽는다 (원본은 AssetBackups/ArmClips/ 에 복사)
+        // invoke L4D.EditorTools.SurvivorAnimationBuilder.RegenerateReload AssaultRifle
+        public static string RegenerateReload(string weapon)
+        {
+            string path = $"{ArmsDir}/Arms_{weapon.Trim()}_Reload.anim";
+            if (System.IO.File.Exists(path))
+            {
+                string dir = "AssetBackups/ArmClips";
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.Copy(path, $"{dir}/Arms_{weapon.Trim()}_Reload_{System.DateTime.Now:yyyyMMdd_HHmmss}.anim", true);
+            }
+            _regenReload = weapon.Trim();
+            try { return BakeArmsOnly(); }
+            finally { _regenReload = null; }
+        }
+
+        static string _regenReload;
 
         public static string Build(bool resetArms)
         {
@@ -531,13 +549,21 @@ namespace L4D.EditorTools
                     string holdPath = $"{ArmsDir}/Arms_{d.name}_Hold.anim";
                     string reloadPath = $"{ArmsDir}/Arms_{d.name}_Reload.anim";
                     bool hasReload = !d.melee;
+                    // 장전 손잡이 부품이 있는 소총(GSR) = 전술 재장전 + 손잡이 당김
+                    GunReloadRig rig = kind == Kind.Rifle ? gunGo.GetComponent<GunReloadRig>() : null;
+                    if (rig != null && (rig.handle == null || rig.slides == null || rig.slides.Length == 0 || rig.slides[0] == null)) rig = null;
+                    List<Key> keys = hasReload ? (rig != null ? TacticalChargeKeys(g, rig) : ReloadKeys(kind, g)) : null;
+                    bool genReload = hasReload && (reset || d.name == _regenReload || AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) == null);
+                    if (genReload && rig != null) d.reloadTime = Mathf.Max(d.reloadTime, TacticalReloadTime);
                     float reloadLength = d.shellReload ? d.shellReloadTime : d.reloadTime;
-                    List<Key> keys = hasReload ? ReloadKeys(kind, g) : null;
                     if (reset || AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath) == null) GenerateHold(r, d, g, kind, holdPath);
-                    if (hasReload && (reset || AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) == null)) GenerateReload(r, d, g, kind, keys, reloadLength, reloadPath);
+                    if (genReload) GenerateReload(r, d, g, kind, keys, reloadLength, reloadPath);
 
                     // 굽기: 클립(손으로 고쳤을 수 있음)을 기준 모델에 적용해 손 자세를 측정
                     WeaponArmPose arms = d.arms ?? new WeaponArmPose();
+                    // 손잡이 당김 시점: 클립을 새로 만들었거나 비어 있을 때만 (인스펙터에서 맞춘 값 유지)
+                    if (rig == null) arms.charge = new Vector4(-1f, 0f, 0f, 0f);
+                    else if (genReload || !arms.HasCharge) arms.charge = ChargeTiming;
                     arms.hold = AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath);
                     arms.reload = hasReload ? AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) : null;
                     float holdLeftGun = kind == Kind.OneHandMelee ? 0f : 1f;
@@ -700,6 +726,53 @@ namespace L4D.EditorTools
                     break;
                 }
             }
+            return k;
+        }
+
+        // 돌격소총(GunReloadRig): 전술 재장전 — 탄창을 빼서 허리 주머니에 넣고(버리지 않음) 옆 주머니의 새 탄창을 끼운 뒤,
+        // 왼손으로 총몸 왼쪽의 장전 손잡이를 잡아 꺾고(ChargeTiming.x→y) 뒤로 당겼다가(y→z) 놓는다(z→w). 장전 소품 구간(ReloadPropFactory)과 같은 시점
+        const float TacticalReloadTime = 3f;
+        static readonly Vector4 ChargeTiming = new Vector4(0.73f, 0.77f, 0.85f, 0.9f);
+
+        static List<Key> TacticalChargeKeys(WeaponModel g, GunReloadRig rig)
+        {
+            Transform gt = g.transform;
+            Vector3 gR = gt.InverseTransformPoint(g.gripRight.position);
+            Vector3 gL = g.gripLeft != null ? gt.InverseTransformPoint(g.gripLeft.position) : gR + new Vector3(0f, 0f, 0.15f);
+            Vector3 fwd = Vector3.forward, right = Vector3.right, up = Vector3.up;
+            Vector3 holdF = (fwd * 0.5f + right * 0.8f).normalized;
+            Vector3 pouch = new Vector3(-0.17f, -0.44f, 0.1f), pouchUp = new Vector3(-0.15f, -0.34f, 0.16f);
+            Vector3 pouch2 = pouch + new Vector3(0.07f, 0f, 0.02f), pouch2Up = pouchUp + new Vector3(0.07f, 0f, 0.02f);
+            Vector3 pouchF = new Vector3(0.2f, -1f, 0.3f), pouchN = new Vector3(1f, 0f, 0.1f);
+            Vector3 mag = Vector3.Lerp(gR, gL, 0.35f) + new Vector3(-0.015f, -0.06f, 0f), magLow = mag + new Vector3(0f, -0.15f, -0.02f);
+            Vector3 magF = right * 0.85f + fwd * 0.3f;
+            // 손잡이: 왼쪽으로 꺾여 나온 끝을 위·왼쪽에서 덮어 쥔다 (손가락 = 앞·조금 아래, 손바닥 = 총 쪽 아래)
+            Vector3 handle = gt.InverseTransformPoint(rig.handle.position);
+            Vector3 pull = gt.InverseTransformVector(rig.slides[0].parent.TransformVector(rig.pullLocal));
+            Vector3 grip = handle + new Vector3(-0.045f, 0.03f, 0f);
+            Vector3 hF = fwd - up * 0.35f, hN = right * 0.6f - up * 0.8f;
+            Vector4 c = ChargeTiming;
+            var k = new List<Key>
+            {
+                new Key(0f, true, gL, holdF, up, SupportHand),
+                new Key(0.05f, true, gL, holdF, up, SupportHand),
+                new Key(0.14f, true, mag, magF, up, HoldMag),          // 탄창 잡기 (소품 구간 0.14~)
+                new Key(0.22f, true, magLow, magF, up, HoldMag),       // 빼서 내림
+                new Key(0.31f, false, pouchUp, pouchF, pouchN, HoldMag), // 허리 주머니 위
+                new Key(0.36f, false, pouch, pouchF, pouchN, OpenHand),  // 넣고 놓음 (소품 구간 ~0.36)
+                new Key(0.40f, false, pouch2, pouchF, pouchN, OpenHand), // 옆 주머니
+                new Key(0.45f, false, pouch2Up, pouchF, pouchN, HoldMag),// 새 탄창 (소품 0.43~)
+                new Key(0.53f, true, magLow, magF, up, HoldMag),
+                new Key(0.60f, true, mag, magF, up, HoldMag),          // 끼움 (60%, 소리)
+                new Key(0.65f, true, mag + new Vector3(0f, 0.015f, 0f), magF, up, OpenHand), // 툭
+                new Key(c.x - 0.02f, true, grip + new Vector3(-0.04f, 0.04f, 0.02f), hF, hN, OpenHand), // 손잡이로
+                new Key(c.x + 0.02f, true, grip, hF, hN, HoldMag),     // 잡고 꺾기
+                new Key(c.y, true, grip, hF, hN, HoldMag),
+                new Key(c.z, true, grip + pull, hF, hN, HoldMag),      // 뒤로 당김
+                new Key(c.z + 0.03f, true, grip + pull + new Vector3(-0.06f, 0.04f, 0f), hF, hN, OpenHand), // 놓음
+                new Key(0.96f, true, gL, holdF, up, SupportHand),
+                new Key(1f, true, gL, holdF, up, SupportHand),
+            };
             return k;
         }
 

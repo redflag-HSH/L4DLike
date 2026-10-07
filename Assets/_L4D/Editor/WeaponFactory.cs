@@ -84,7 +84,7 @@ namespace L4D.EditorTools
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 33f; d.range = 150f; d.falloffStart = 60f; d.minDamageScale = 0.7f; d.penetration = 2;
                 d.roundsPerMinute = 700f; d.magazineSize = 50; d.maxReserve = 360;
-                d.reloadTime = 2.3f; d.drawTime = 0.5f;
+                d.reloadTime = 3f; d.drawTime = 0.5f; // 전술 재장전 + 장전 손잡이 당김 (GSR, 이전 2.3)
                 d.hipSpread = 2.4f; d.aimSpread = 0.5f; d.bloomPerShot = 0.3f; d.maxBloom = 3.5f; d.bloomRecovery = 6f;
                 d.aimSmoothTime = 0.14f; d.maxAimSpeed = 750f; d.sway = 0.65f; d.moveBobScale = 1.1f;
                 d.recoilPitch = 1.3f; d.recoilYaw = 0.55f; d.cameraKick = 0.25f;

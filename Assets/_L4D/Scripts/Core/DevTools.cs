@@ -185,6 +185,29 @@ namespace L4D
             return "gave " + d.name;
         }
 
+        // "p|off": 재장전을 시작해 진행도 p(0~1) 에 멈춰 둔다 (팔·장전 소품·장전 손잡이 자세 촬영). off = 풀고 끝까지 진행
+        public static string ReloadPose(string arg)
+        {
+            WeaponHandler w = PC().Weapons;
+            if (arg == "off")
+            {
+                w.DevReloadPin = -1f;
+                return "unpinned";
+            }
+            float p = float.Parse(arg, CultureInfo.InvariantCulture);
+            if (!w.IsReloading)
+            {
+                if (w.Current != null && w.Current.magazine >= w.Current.data.magazineSize) w.Current.magazine = w.Current.data.magazineSize - 1;
+                w.RequestReload();
+            }
+            w.DevReloadPin = p;
+            WeaponModel m = w.Model;
+            string rig = m != null && m.reloadRig != null ? $" fold={m.reloadRig.Fold:F2} pull={m.reloadRig.Pull:F2}" : "";
+            string rounds = m != null && m.rounds != null ? $" magShown={m.rounds.Shown}" : "";
+            return $"reloading={w.IsReloading} p={w.ReloadProgress:F2}{rig}{rounds} mag={(w.Current != null ? w.Current.magazine : -1)}" +
+                   $" magObj={(m != null && m.magazine != null ? m.magazine.activeSelf.ToString() : "-")}";
+        }
+
         // 조준경 시점 상태
         public static string Scope()
         {

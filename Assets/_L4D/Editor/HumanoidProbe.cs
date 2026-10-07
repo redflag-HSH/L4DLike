@@ -117,6 +117,28 @@ namespace L4D.EditorTools
             return sb.Length > 0 ? sb.ToString() : "no blend shapes";
         }
 
+        // 프리팹 루트 기준 부품 위치·축: invoke L4D.EditorTools.HumanoidProbe.Parts "프리팹,이름;이름…"
+        // 위치 · 로컬 회전(오일러) · 부모 로컬 y 축이 루트 좌표에서 가리키는 방향(크기 = 부모 스케일 포함)
+        public static string Parts(string arg)
+        {
+            string[] p = arg.Split(',');
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(p[0].Trim());
+            if (go == null) return "no prefab";
+            Transform root = go.transform;
+            var sb = new System.Text.StringBuilder();
+            foreach (string n in p[1].Split(';'))
+            {
+                Transform t = go.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == n.Trim());
+                if (t == null) { sb.Append($"[{n} 없음] "); continue; }
+                Vector3 py = t.parent != null ? root.InverseTransformVector(t.parent.TransformVector(Vector3.up)) : Vector3.up;
+                sb.Append($"[{n} pos={F(root.InverseTransformPoint(t.position))} localEuler={t.localEulerAngles:F1} localPos={t.localPosition:F4} parentY={py:F3} fwd={F(root.InverseTransformDirection(t.forward))}] ");
+            }
+            var wm = go.GetComponent<WeaponModel>();
+            if (wm != null)
+                sb.Append($"[gripR={(wm.gripRight != null ? F(root.InverseTransformPoint(wm.gripRight.position)) : "-")} gripL={(wm.gripLeft != null ? F(root.InverseTransformPoint(wm.gripLeft.position)) : "-")} muzzle={(wm.muzzle != null ? F(root.InverseTransformPoint(wm.muzzle.position)) : "-")}]");
+            return sb.ToString();
+        }
+
         // 블렌드 셰이프 프레임 진단: invoke L4D.EditorTools.HumanoidProbe.BlendFrames "프리팹,렌더러,셰이프번호"
         // 프레임마다 무게 · 움직이는 정점 수 · 최대 이동량 · 움직이는 정점들의 (메시 로컬) 바운즈
         public static string BlendFrames(string arg)

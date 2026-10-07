@@ -14,13 +14,15 @@ namespace L4D
         public GunAnimator gunAnimator;
         [Tooltip("총의 탄창 부품 — 재장전 중 손에 든 탄창과 겹치지 않게 숨긴다 (WeaponArmPose.hideMagazine). 총 자체 애니메이션이 탄창을 숨기는 총(GSR)은 비운다")]
         public GameObject magazine;
+        [Tooltip("장전 손잡이·커버를 재장전 진행도로 움직이는 부품 (있으면 총 애니메이터의 재장전 트리거를 쓰지 않는다)")]
+        public GunReloadRig reloadRig;
         [Tooltip("끼운 탄창 안의 탄 표시 (블렌드 셰이프)")]
         public MagazineRounds rounds;
 
-        // 재장전 3단계 (WeaponHandler 가 재장전 소리와 같은 시점에 부른다)
-        public void ReloadStart() { if (gunAnimator != null) gunAnimator.ReloadStart(); }
-        public void ReloadMid() { if (gunAnimator != null) gunAnimator.ReloadMid(); }
-        public void ReloadEnd() { if (gunAnimator != null) gunAnimator.ReloadEnd(); }
+        // 재장전 3단계 (WeaponHandler 가 재장전 소리와 같은 시점에 부른다). GunReloadRig 가 있으면 손이 탄창·손잡이를 직접 다룬다
+        public void ReloadStart() { if (gunAnimator != null && reloadRig == null) gunAnimator.ReloadStart(); }
+        public void ReloadMid() { if (gunAnimator != null && reloadRig == null) gunAnimator.ReloadMid(); }
+        public void ReloadEnd() { if (gunAnimator != null && reloadRig == null) gunAnimator.ReloadEnd(); }
 
         float _flashEnd;
 

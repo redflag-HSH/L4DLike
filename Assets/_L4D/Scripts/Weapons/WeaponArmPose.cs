@@ -72,8 +72,12 @@ namespace L4D
         public ReloadProp[] reloadProps = new ReloadProp[0];
         [Tooltip("재장전 진행도 이 구간 동안 총 모델의 탄창(WeaponModel.magazine)을 숨긴다 (x < 0 = 안 숨김)")]
         public Vector2 hideMagazine = new Vector2(-1f, -1f);
+        [Tooltip("장전 손잡이 당김 시점 (총에 GunReloadRig 가 있을 때, 재장전 진행도): x = 손잡이를 잡고 꺾기 시작, y = 다 꺾음·당기기 시작, " +
+                 "z = 다 당김(놓음 — 커버가 튀어 돌아감, 장전 끝 소리), w = 손잡이 접힘. x < 0 = 없음. 왼손 팔 클립의 손잡이 키와 맞춘다")]
+        public Vector4 charge = new Vector4(-1f, 0f, 0f, 0f);
 
         public bool HasHold => baked && hold != null;
+        public bool HasCharge => charge.x >= 0f;
         public bool HasReload => baked && reload != null && reloadSamples != null && reloadSamples.Length >= 2;
 
         public ArmSample SampleReload(float t)

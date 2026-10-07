@@ -109,7 +109,12 @@ namespace L4D
         float _remoteYaw, _remotePitch;
         bool _remoteAimInit;
         LoadoutNet _seenLoadout = LoadoutNet.Empty;
-        float _remoteMidAt = -1f;
+        float _remoteMidAt = -1f, _remoteChargeAt = -1f;
+        bool _reloadChargePlayed;
+
+        // 장전 손잡이 당김이 있는 총 (GunReloadRig + WeaponArmPose.charge): 장전 끝 소리는 손잡이를 놓는 순간
+        static bool HasCharge(WeaponData d) => d != null && d.arms != null && d.arms.HasCharge && d.modelPrefab != null &&
+                                               d.modelPrefab.TryGetComponent(out WeaponModel m) && m.reloadRig != null;
 
         static readonly Collider[] Overlap = new Collider[128]; // 좀비 한 마리 = 콜라이더 ~10개
         static readonly HashSet<IShoveable> ShovedSet = new HashSet<IShoveable>();
@@ -767,6 +772,7 @@ namespace L4D
             _reloadStart = Time.time;
             _reloadEnd = Time.time + (w.data.shellReload ? w.data.shellReloadTime : w.data.reloadTime);
             _reloadMidPlayed = false;
+            _reloadChargePlayed = false;
             PlayWeaponSound(w.data.sounds.reloadStart);
             if (_model != null && !w.data.shellReload) _model.ReloadStart();
         }
@@ -775,15 +781,33 @@ namespace L4D
 
         void PlayWeaponSound(SoundDef def, float delay = 0f) => Sfx.PlayAttached(def, ownerRoot, Vector3.up * 1.3f, 1f, 1f, delay, LocalSound);
 
+#if UNITY_EDITOR || DEBUG
+        // 개발: 재장전을 진행도 p 에 멈춰 둔다 (자세 촬영, DevTools.ReloadPose). < 0 = 해제
+        [NonSerialized] public float DevReloadPin = -1f;
+#endif
+
         void UpdateReload()
         {
             if (!_reloading) return;
+#if UNITY_EDITOR || DEBUG
+            if (DevReloadPin >= 0f)
+            {
+                float len = _reloadEnd - _reloadStart;
+                _reloadStart = Time.time - Mathf.Clamp01(DevReloadPin) * len;
+                _reloadEnd = _reloadStart + len;
+            }
+#endif
             WeaponInstance w = Current;
             if (w != null && !w.data.shellReload && !_reloadMidPlayed && ReloadProgress >= 0.6f)
             {
                 _reloadMidPlayed = true;
                 PlayWeaponSound(w.data.sounds.reloadMid);
                 if (_model != null) _model.ReloadMid();
+            }
+            if (w != null && !w.data.shellReload && !_reloadChargePlayed && HasCharge(w.data) && ReloadProgress >= w.data.arms.charge.z)
+            {
+                _reloadChargePlayed = true;
+                PlayWeaponSound(w.data.sounds.reloadEnd);
             }
             if (Time.time < _reloadEnd) return;
             if (w == null)
@@ -815,7 +839,7 @@ namespace L4D
             w.magazine += take;
             if (!w.data.infiniteReserve) w.reserve -= take;
             _reloading = false;
-            PlayWeaponSound(w.data.sounds.reloadEnd);
+            if (!HasCharge(w.data)) PlayWeaponSound(w.data.sounds.reloadEnd);
             if (_model != null) _model.ReloadEnd();
         }
 
@@ -1024,6 +1048,7 @@ namespace L4D
                         _reloadEnd = Time.time + (d.shellReload ? d.shellReloadTime : d.reloadTime);
                         PlayWeaponSound(d.sounds.reloadStart);
                         _remoteMidAt = d.shellReload ? -1f : Time.time + d.reloadTime * 0.6f;
+                        _remoteChargeAt = !d.shellReload && HasCharge(d) ? Time.time + d.reloadTime * d.arms.charge.z : -1f;
                         if (_model != null && !d.shellReload) _model.ReloadStart();
                     }
                     if (prev.reloading && mag > prevMag && d.shellReload)
@@ -1034,17 +1059,22 @@ namespace L4D
                     }
                     if (prev.reloading && !l.reloading && mag > prevMag)
                     {
-                        PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
+                        if (!HasCharge(d)) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
                         if (_model != null && !d.shellReload) _model.ReloadEnd();
                     }
                 }
-                if (!l.reloading) _remoteMidAt = -1f;
+                if (!l.reloading) _remoteMidAt = _remoteChargeAt = -1f;
             }
             if (_remoteMidAt > 0f && Time.time >= _remoteMidAt)
             {
                 _remoteMidAt = -1f;
                 if (Current != null) PlayWeaponSound(Current.data.sounds.reloadMid);
                 if (_model != null) _model.ReloadMid();
+            }
+            if (_remoteChargeAt > 0f && Time.time >= _remoteChargeAt)
+            {
+                _remoteChargeAt = -1f;
+                if (Current != null) PlayWeaponSound(Current.data.sounds.reloadEnd);
             }
 
             AimNet a = _aimNet.Value;

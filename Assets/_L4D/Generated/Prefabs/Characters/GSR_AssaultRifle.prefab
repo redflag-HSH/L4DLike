@@ -236,6 +236,8 @@ GameObject:
   - component: {fileID: 7089878908014109688}
   - component: {fileID: 2023689462442911440}
   - component: {fileID: 6359747508843252922}
+  - component: {fileID: 7041134112677483004}
+  - component: {fileID: 1521246919960637752}
   m_Layer: 0
   m_Name: GSR_AssaultRifle
   m_TagString: Untagged
@@ -318,6 +320,44 @@ MonoBehaviour:
   flashLight: {fileID: 6301180328753505795}
   flashDuration: 0.045
   gunAnimator: {fileID: 2023689462442911440}
+  magazine: {fileID: 1071878168070941792}
+  reloadRig: {fileID: 7041134112677483004}
+  rounds: {fileID: 1521246919960637752}
+--- !u!114 &7041134112677483004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1280215621091243308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1eff4c96f712829418f430ae144b0a98, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.GunReloadRig
+  handle: {fileID: 264822037812542992}
+  handleAlt: {fileID: 0}
+  foldAngle: -90
+  altFoldAngle: 75
+  slides:
+  - {fileID: 4219820641725143369}
+  - {fileID: 1020455466788281595}
+  pullLocal: {x: 0, y: -0.0874, z: 0}
+--- !u!114 &1521246919960637752
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1280215621091243308}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a1095988cd21fa45aae8d145b00eef9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.MagazineRounds
+  target: {fileID: 6415232993083274566}
+  shape: 1
+  fullAt: 30
 --- !u!1 &1414589735754049003
 GameObject:
   m_ObjectHideFlags: 0
@@ -8437,6 +8477,7 @@ GameObject:
   m_Component:
   - component: {fileID: 5570914412666499847}
   - component: {fileID: 6301180328753505795}
+  - component: {fileID: 8642871843158177370}
   m_Layer: 0
   m_Name: FlashLight
   m_TagString: Untagged
@@ -8524,6 +8565,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &8642871843158177370
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4351396495262806528}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &4383855697562879124
 GameObject:
   m_ObjectHideFlags: 0
