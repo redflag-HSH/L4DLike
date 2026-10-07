@@ -576,6 +576,19 @@ namespace L4D.EditorTools
             if (special.HasValue) n.special = special.Value;
         }
 
+        // 인간형 적 무리 (시작 때 스폰, 서버)
+        static void Camp(Ctx c, Vector3 pos, HumanFaction faction, int count, float radius, params WeaponData[] weapons)
+        {
+            var go = new GameObject(faction == HumanFaction.Hostile ? "RaiderCamp" : "NeutralCamp");
+            go.transform.SetParent(c.events, false);
+            go.transform.position = pos;
+            var camp = go.AddComponent<HumanCamp>();
+            camp.faction = faction;
+            camp.count = count;
+            camp.radius = radius;
+            camp.weapons = weapons;
+        }
+
         static void LocalTable(Transform root, Mats m, Vector3 local, float yaw, params WeaponData[] weapons)
         {
             Transform t = Root(root, "TableRoot", root.TransformPoint(local), root.eulerAngles.y + yaw);
@@ -840,7 +853,9 @@ namespace L4D.EditorTools
             LocalAmmo(store, c.m, new Vector3(3.8f, 0.1f, 2.6f));
             Car(props, c.m, o + new Vector3(-4f, 0f, -6.5f), 90f, true);
             Car(props, c.m, o + new Vector3(-6f, 0f, 7f), 260f);
-            Nest(c, o, 6, 12f);
+            // 좀비 대신 중립 생존자 무리가 주유소를 지킨다 (쏘지 않으면 공격하지 않고 감염자와 싸운다)
+            Camp(c, o + new Vector3(-2f, 0f, 0f), HumanFaction.Neutral, 3, 6f, c.db.smg, c.db.pistol, c.db.pumpShotgun);
+            Hint(c.events, o + Vector3.up * 2f, new Vector3(40f, 8f, 36f), "주유소의 생존자들은 중립이다 · 쏘지 않으면 공격하지 않는다 (맞히면 무리 전체가 적이 된다)");
         }
 
         // 통신 기지 (북쪽 언덕): 철조망 울타리·안테나 철탑·관리동 (좋은 보급, 선택 거점)
@@ -870,7 +885,9 @@ namespace L4D.EditorTools
             LocalItems(hut, c.m, new Vector3(2.4f, 0.1f, -0.8f), 0f, ItemType.Medkit, ItemType.Medkit);
             LocalAmmo(hut, c.m, new Vector3(0f, 0.1f, -1.8f));
             Lamp(props, c.m, o + new Vector3(0f, 0f, -13f), true, true);
-            Nest(c, o, 10, 14f);
+            // 약탈자 캠프: 좋은 보급을 지키는 적대 인간형 적 (좀비 둥지 대신)
+            Camp(c, o + new Vector3(0f, 0f, -2f), HumanFaction.Hostile, 4, 8f, c.db.assaultRifle, c.db.smg, c.db.pumpShotgun, c.db.huntingRifle);
+            Hint(c.events, o + new Vector3(0f, 2f, -24f), new Vector3(30f, 8f, 16f), "통신 기지에 약탈자들이 진을 쳤다 · 보면 바로 쏜다");
         }
 
         // 추락 헬기 (남쪽): 잔해 + 불 + 보급

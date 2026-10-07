@@ -193,6 +193,24 @@ namespace L4D
                 }
             }
 
+            // 적대적인 인간형 적 (총을 쏘므로 일반 좀비보다 먼저, 중립은 쏘지 않는다)
+            foreach (HumanNPC h in HumanNPC.All)
+            {
+                if (!h.IsAlive || !h.HostileToSurvivors) continue;
+                float d2 = (h.Position - transform.position).sqrMagnitude;
+                if (d2 > range2 * 2f) continue;
+                if (!PhysicsUtil.HasLineOfSight(eye, h.ChestPosition)) continue;
+                float score = d2 * 0.5f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = h.transform;
+                    bestHealth = h.Health;
+                    bestSpecial = null;
+                    bestCommon = null;
+                }
+            }
+
             foreach (CommonInfected z in CommonInfected.All)
             {
                 Vector3 zp = z.transform.position;
@@ -296,9 +314,27 @@ namespace L4D
             Vector3 from = _weapons.MuzzlePosition;
             Vector3 d = point - from;
             if (AlarmCarInLine(from, d.normalized)) return false;
+            if (NeutralHumanInLine(from, d)) return false;
             if (!PhysicsUtil.Raycast(from, d.normalized, d.magnitude, 1 << Layers.Survivor, transform, out RaycastHit hit)) return true;
             var s = hit.collider.GetComponent<Survivor>();
             return s != null && (s.IsIncapacitated || s.IsPinned);
+        }
+
+        // 중립 인간형 적이 사선(목표까지, 반경 0.6m)에 있으면 쏘지 않는다 (맞히면 무리 전체가 적대로)
+        bool NeutralHumanInLine(Vector3 from, Vector3 d)
+        {
+            float len = d.magnitude;
+            if (len < 0.01f) return false;
+            Vector3 dir = d / len;
+            foreach (HumanNPC h in HumanNPC.All)
+            {
+                if (!h.IsAlive || h.HostileToSurvivors) continue;
+                Vector3 to = h.ChestPosition - from;
+                float along = Vector3.Dot(to, dir);
+                if (along < 0f || along > len + 1f) continue;
+                if ((to - dir * along).sqrMagnitude < 0.36f) return true;
+            }
+            return false;
         }
 
         // 빗나간 탄/관통탄이 경보차를 울리지 않게: 탄퍼짐 원뿔(+차의 겉보기 크기) 안에 보이는 경보차가 있으면 쏘지 않는다

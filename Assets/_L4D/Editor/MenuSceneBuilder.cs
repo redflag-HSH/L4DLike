@@ -23,6 +23,7 @@ namespace L4D.EditorTools
             {
                 db = WeaponFactory.BuildAll();
                 InfectedFactory.BuildAll(db);
+                HumanFactory.BuildAll(db);
                 NetBuildUtil.BuildAll(db);
                 AudioFactory.BuildAll(db);
             }

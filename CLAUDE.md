@@ -38,6 +38,7 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
   - `Build Open Mission (외곽 농촌 지대)` — 오픈 미션 씬 재생성 (~10초: 지형·거점·NavMesh·검증 `[L4D] OpenField route: OK`·해시)
   - `Build Common Infected` — 커먼 좀비 프리팹 + 애니메이션 클립(`Generated/Animations/Infected/Z_*.anim`)만 다시 생성. 씬에 배치되지 않고 디렉터가 스폰하므로 씬 재빌드 불필요, 플레이어 빌드는 다시(네트워크 프리팹)
   - `Build Survivor Animations` — 생존자 클립 데이터: 외부 이동 클립 팩(기본 = Kevin Iglesias 8방향, + Quaternius UAL·KayKit·CMU 비교 후보) 임포트 설정·측정 → `SurvivorAnimSet`, 무기별 팔 클립(없으면 생성) → `WeaponData.arms` 에 손 자세 굽기. **팔 클립을 Animation 창에서 고쳤으면 이 메뉴를 다시** (굽기 반영). `Reset Weapon Arm Clips` = 팔 클립을 코드 기본값으로 다시 생성(손으로 고친 것 사라짐). 바뀌면 플레이어 빌드도 다시
+  - `Build Humans (인간형 적)` — 인간형 적 프리팹 4개(적대/중립 × 남/여) + 네트워크 프리팹 목록. 씬 빌드도 매번 만든다(씬엔 배치 안 됨, `HumanCamp` 가 스폰). 바뀌면 플레이어 빌드도 다시
   - `Build Sounds` — 모든 효과음/음악을 다시 합성 (~13초). 씬 빌드는 없는 WAV 만 합성하므로 **레시피를 고쳤으면 이 메뉴**
 
 | 입력 | 동작 |
@@ -72,6 +73,7 @@ Assets/_L4D/
     Interaction/ Interactable, Interactor, WeaponPickup, AmmoPile, InteractHighlight(포커스/근처 줍는 물건 외곽선, 로컬)
     Items/       SurvivorItems(구급상자/진통제), ItemPickup
     Infected/    CommonInfected, InfectedVisual, SpecialInfected(베이스), Hunter, Boomer, Smoker, Tank, TankRock, SpecialVisual
+    Humans/      HumanNPC(인간형 적: 서버 AI + 복제), HumanNpcModel(표현: Kevin 마네킹 + 클립·조준·손 IK), HumanCamp(무리 스포너)
     Director/    AIDirector, SpawnFinder, FlowPath, CarAlarm, PanicTrigger, ZombieNest(오픈 미션 거점 무리)
     Level/       SaferoomDoor, SurvivorZone(베이스) → SaferoomExit / EndSaferoom / TankEventZone / HintZone / GauntletTrigger / RescueZone,
                  CrescendoGate, AlarmSwitch, FinaleController, FinaleRadio, ChapterInfo   (+ Core/Campaign: 챕터 간 이월 상태),
@@ -165,7 +167,7 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 - ⚠ BatchRendererGroup 변형 때문에 셰이더가 많아 **첫 플레이어 빌드 ~24분**(이후 증분 15~20초). 에디터는 플레이 시작 직후 몇 초 셰이더 컴파일로 끊긴다(측정은 예열 후)
 
 ### 레이어 / 물리 (`Layers.cs`, `L4DBuildUtil.SetupLayers`)
-- 8 Survivor · 9 Infected · 10 Debris(시체) · 11 Interactable(트리거) · 2 Ignore Raycast(이벤트 영역)
+- 8 Survivor · 9 Infected · 10 Debris(시체) · 11 Interactable(트리거) · 2 Ignore Raycast(이벤트 영역). 인간형 적의 판정 콜라이더도 9 Infected (사격·근접·밀치기·바디블록 그대로, 죽으면 Debris)
 - **Survivor↔Infected 물리 충돌은 의도적으로 끔.** 좀비 무리가 CharacterController 를 밀거나 발판이 되던 문제 때문. 대신 `SurvivorMotor.ApplyBodyBlock` 이 좀비 쪽으로 향하는 속도를 깎고(바디블록), `CommonInfected.KeepOffSurvivors` 가 0.7m 거리 유지.
 - Debris 는 캐릭터와 충돌 안 함. 사격 마스크 = Default|Survivor|Infected.
 
@@ -297,6 +299,24 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 | Tank | 3000 | 크기 1.75. 펀치 24뎀 + 넉백, 12~38m 바위 투척. 밀치기/경직 면역, 등장 중 호드 정지, 보스 바. |
 머리 배율은 특수 감염자 ×2, 탱크 ×1.
 
+### 인간형 적 (2026-10-07, `Scripts/Humans/`, 사용자 요청 "처음부터 적대인 애들과 중립인 애들로 나눠서")
+- **진영**(`HumanFaction`, `Team.Human` — 경보차 같은 `Team.Neutral` 과 달리 총알이 맞고 관통한다):
+  - **적대(약탈자)** = 생존자를 보면 쏜다, HP 125. 생존자를 발견하거나 맞으면 같은 무리(25m)를 부르고, 30m 안 총성은 확인하러 간다(Search)
+  - **중립(떠돌이 생존자)** = 감염자만 쏜다, HP 100. 생존자에게 맞으면 첫 번째는 경고(쏜 사람에게 토스트 "쏘지 마!", 같은 연사 1.2초 안은 한 번으로 — 그 안에 누적 40 이상이면 바로), 경고 뒤 20초 안에 다시 맞으면 **같은 무리(`groupId`) 전체가 적대**로(전체 토스트). 밀치기도 맞은 것으로 친다
+  - 둘 다 감염자와 싸우고, 약탈자 ↔ 중립은 서로 무시. 같은 편은 쏴도 맞지 않는다(레이가 지나감)
+- **AI**(`HumanNPC`, 서버, NavMeshAgent — 회전은 AI 가): Idle(거점 6m 서성임) → Alert(소리/의심 쪽을 봄) → Combat → Search(마지막 위치, 10초) → Idle
+  - 지각 0.2초마다: 감염자 = 추적 중이면 22m, 평온하면 8m(가림 없음) / 특수 감염자 바로. 생존자(적대일 때만) = 시야 120°·38m(앉으면 ×0.6, 5m 안은 각도 무관)·가림 없음 → 경계도가 거리에 따라 5~0.8/초로 차고 1 이면 교전(교전 중엔 각도 무관). 좀비가 6m 안이고 생존자가 확실히 멀면 좀비 먼저
+  - 교전: 무기별 선호 거리(산탄 7 / 권총 11 / SMG 13 / 소총 18 / 헌팅 26m) — 안 보이면 마지막 위치로, 멀면 다가가고, 좀비가 3.5m 안이면 물러나며, 아니면 1.6~3.4초마다 옆으로 조금씩. 몸은 목표 쪽(8방향 걸음 클립이 옆걸음/뒷걸음)
+  - 사격: 조준(월드 yaw/pitch)을 SmoothDamp 0.16초로 따라가 오차 8° 안이면 발사. 자동 = 3~5발 점사(간격 ≥0.11초) + 0.6~1.3초 쉼, 반자동 0.4~0.8초. 오차 원뿔 = 3° + 0.9°/10m + 목표 속도×0.35 + 내 속도×0.4 (산탄은 ×0.6, 최소 무기 hip 퍼짐). 실제 레이캐스트(엄폐가 통함), 탄창·재장전(무기 재장전 시간, 샷건은 4발). 생존자 피해 = 무기 피해 × 0.25(산탄 × 0.6 더), 감염자/다른 진영 = 무기 피해 × 부위 배율. 측정: 18m 에 가만히 선 생존자에게 SMG 약탈자 10초 45 피해
+  - 총성은 `Noise.Emit(.., human)` → 평온한 좀비가 그 사람에게 몰려가고(`CommonInfected.AlertTo`), 다른 인간형 적은 듣는다(`Hear`)
+  - 사망: 무기를 떨군다(`WeaponPickup.SpawnDropped` — 주울 수 있음), 25초 뒤 시체 제거
+- **커먼 좀비**: 생존자보다 확실히(거리² 0.7배) 가까운 인간형 적(18m 안)이 있으면 그쪽을 쫓아 때린다(피해 ×2 = 6), 평온할 때 7m 안에 보이면 알아챈다, 인간형 적에게 맞으면 그쪽으로. 특수 감염자는 인간형 적을 노리지 않는다
+- **봇**: 적대 인간형 적을 일반 좀비보다 먼저 쏘고(사거리 ×1.4), 중립은 쏘지 않으며 사선(목표까지 반경 0.6m)에 중립이 있으면 사격을 멈춘다
+- **표현**(`HumanNpcModel`, 각 피어): Kevin 마네킹(`HumanM/F_Model.fbx`) + 생존자와 같은 `SurvivorAnimator`(8방향 이동 + 무기 팔 클립 + 사망 = `Dead` 동작 클립). 상체를 조준 쪽으로 비틀고(좌우 70%·위아래 45%), 총을 오른쪽 어깨 조준 피벗에(재장전 중엔 굴림), 손은 무기 팔 클립의 구운 손 자세로 IK — `SurvivorModel` 과 같은 규칙. 평소엔 총구를 12° 내림. 발소리 = 걸음 위상, 목소리 = 생존자 합성 목소리(여 = High)
+  - 생김새(`HumanFactory`): 적대 = 어두운 몸 + 빨간 마스크 띠·검은 비니·조끼(빨간 줄)·벨트 / 중립 = 카키 몸 + 파란 모자·국방색 조끼·배낭. 판정 콜라이더는 뼈마다(머리 구 ×2.5, 가슴·골반 상자 ×1, 팔 ×0.6·다리 ×0.7 캡슐, 부위 = `BodyPart`)
+- **복제**: 위치/회전 = NetworkTransform(서버), 상태 NV 하나(행동·적대·무기·재장전 시작/끝·사망 시각) + 조준 NV(0.1초마다 1.5° 넘게 바뀌면) + `ShotRpc`(끝점·종류 → 섬광·총성·트레이서·착탄을 각 피어의 총구 기준으로). 탄 수·목표·경계도는 서버만. 에디터 호스트 + 빌드 클라이언트로 클라이언트 화면의 이동/사격 연출·클라이언트 사격 피해·사망·떨군 무기 확인
+- **배치**: `HumanCamp`(씬, 서버: 시작 1.2초 뒤 또는 `triggerDistance` 안에 오면 반경 안에 count 명, 무기는 목록을 돌려가며, 캠프 = 한 무리). 오픈 미션 = 통신 기지에 약탈자 4(소총·SMG·산탄·헌팅, 좀비 둥지 대신) + 주유소에 중립 3(SMG·권총·산탄, 둥지 대신) + 각각 힌트 영역. 캠페인 챕터엔 아직 없음
+
 ### AI 디렉터 (`AIDirector`)
 - **미리 깔린 감염자 / 은신** (2026-10-06 — "다가가야만 스폰" → 맵에 미리 깔려 있어 조심스럽게 접근하거나 루트를 짤 수 있게):
   - `AIDirector.PrePopulate`(서버, 디렉터 활성화 전에도 시작 1초 뒤): 배회 좀비 무리(2~5)를 미리 깐다 — 캠페인 = 흐름 경로 앞쪽을 따라(`prePopulation` -1 자동: 24 + 챕터×3), 흐름 경로가 없으면 NavMesh 전체에 넓이 비례로 고르게(오픈 미션 44, 그 밖 0). 세이프룸 +4m·시작 위치 30m 안 제외, 무리 간격 9m(흐름)/16m(맵). 오픈 미션 거점 둥지(`ZombieNest.prespawn`)의 커먼도 시작 때(특수 감염자만 접근 시) → 오픈 미션 약 98마리, 챕터 1 27마리
@@ -318,7 +338,7 @@ AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변�
 
 ### 오픈 미션 "외곽 농촌 지대" (2026-10-05, MW3 오픈 전투 미션식, `Editor/Campaign/CampaignBuilder.OpenField.cs`)
 - **필드**: 320m Unity Terrain (플레이 영역 ±140m, 보이지 않는 벽 ±141, 밖은 나무 숲 + 높아지는 둑). 높이 = 완만한 fbm 언덕 + 급수탑/통신 기지 언덕 + 가장자리 둑, 도로(아스팔트/흙길 칠)와 거점 자리는 평평하게 다듬는다. 흙/풀/마른 풀/아스팔트 4레이어(이음새 없는 잡음 텍스처를 코드로 생성, 매끈함은 `ConstantOnly` — 기본값(텍스처 알파)이면 거울처럼 하얗게 보인다). 흐린 해 질 녘 + 안개(100m 너머가 지워져 거점 둥지가 생기는 게 안 보임). NavMesh 는 복셀 0.25 로 구워 ~10초
-- **거점**: 출발 지점(S, 군용 트럭 검문소·보급·`SaferoomExit` 로 나가면 디렉터 활성) · 급수탑 언덕(SW) · 농장(E: 헛간·사일로·농가·밭·트랙터) · 주유소(교차로 NE: 캐노피·매점·경보차) · 마을 6채 + 교회(W) · 통신 기지(N 언덕: 울타리·철탑·관리동 = 좋은 보급, 선택) · 추락 헬기(S) · 헬기 착륙장(NW). 집은 `House`(문 = 로컬 +z, 기초를 땅속 1m, 박공 지붕은 기울인 부모로 마름모를 눌러 삼각형)
+- **거점** (2026-10-07 부터 통신 기지 = 약탈자 캠프, 주유소 = 중립 생존자 — 위 "인간형 적"): 출발 지점(S, 군용 트럭 검문소·보급·`SaferoomExit` 로 나가면 디렉터 활성) · 급수탑 언덕(SW) · 농장(E: 헛간·사일로·농가·밭·트랙터) · 주유소(교차로 NE: 캐노피·매점·경보차) · 마을 6채 + 교회(W) · 통신 기지(N 언덕: 울타리·철탑·관리동 = 좋은 보급, 선택) · 추락 헬기(S) · 헬기 착륙장(NW). 집은 `House`(문 = 로컬 +z, 기초를 땅속 1m, 박공 지붕은 기울인 부모로 마름모를 눌러 삼각형)
 - **목표**(`MissionObjective`, 순서 자유, 상태·진행도 복제): A 농장 발전기 = 홀드 4초 → 3웨이브 패닉 + 투광등/발전기 소리 · B 교회 중계기 = 홀드 3초로 시작 → 16m 안에 서 있는 생존자가 있는 동안 45초 업로드(무한 패닉, 아무도 없으면 멈춤 + 경고) · C 급수탑 안테나 = 홀드 8초(무방비). 완료 표시(`activeVisual`)는 꺼진 채 저장되고 상태로 켠다. 포커스 점은 장치 높이(+0.9m)
 - **둥지**(`ZombieNest`): 생존자가 처음 80m 안에 오면 커먼 6~14 + 특수 하나(농장 부머·마을 헌터·급수탑 스모커)를 한 번 깐다. 디렉터 `despawnDistance` 를 110m 로 늘려 바로 회수되지 않게. 디렉터는 FlowPath 없음(앞쪽 편향 0), 배회 14·상한 40·호드 70~110초·특수 30~50초
 - **탈출**: 목표 3개 완료 → 착륙장 신호 상자(`FinaleRadio`, 목표를 다 끝내야 쓸 수 있음, 홀드 2초) → `FinaleController`(`helicopter`, `secondTank=false`): 호드 50초 → 탱크 → 헬기 접근 16초(로터 루프 `heliRotor` 합성, `Spinner` 로터) → 착륙 지점 탑승 구역(`RescueZone` 20×20)에 서 있는 전원 → `GameFlow.End(true)` → "미션 완료" → 미션 재시작. `OpenMission.Awake` 가 캠페인 이월 상태를 지운다
@@ -402,6 +422,7 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 - 캠페인: `Chapter n`(챕터 씬 로드, 이월 유지, 6 = 오픈 미션) · `Win`(강제 클리어 → 다음 챕터) · `Carry`(이월 상태 + 누적 통계) · `Finale` · `FinaleSkip`(현재 단계 즉시 종료) · `PathTest x,y,z`(플레이어→지점 NavMesh 경로 상태, 문이 막는지) · `SpawnScan n`(호드 조건으로 스폰 지점 n개 표본 → 세이프룸 안 개수) · `SaferoomZombies` · `Obstacles`(carving 장애물 상태) · `Progress`(문/게이트/질주/경보차/피날레/패닉)
 - 맵 검증: `L4D.EditorTools.LevelSnapshot.Capture 경로.png` — 열린 씬을 위에서 렌더 + 흐름 경로 높이 범위의 NavMesh(파랑=낮음 → 노랑=높음) + 흐름 경로(빨강, 시작 초록/끝 파랑)
 - 렌더링: `RenderStats 초` → `RenderStatsResult`(평균 드로우콜(에디터)·SetPass·삼각형·프레임·메인 스레드, GRD 여부. 개발 빌드는 드로우콜 0 — 프로파일러 연결 시만) · `TeleportGround x,z[,yaw,pitch]`(땅 위로 + 카메라 방향, 고정 시점) · `DespawnInfected`(시체 없이 전부 제거, 측정용)
+- 인간형 적: `SpawnHuman hostile|neutral[,pistol|smg|shotgun|rifle|hunting[,수[,거리]]]`(카메라 앞, 한 번에 스폰한 무리는 같은 groupId) · `Humans`(진영·적대·행동·체력·무기·탄·목표·경계도·조준·위치) · `KillHumans` · `ZombieTargets [n]`(가까운 좀비의 상태·생존자 목표·인간형 적 목표·거리) · `View x,y,z,높이,npc0`(인간형 적 n 번째를 찍는 확인 카메라)
 - 감염자: `Population`(미리 깐/디렉터가 띄운, 평온/추적, 미리 깔기 목표) · `Awareness [n]`(가까운 좀비의 거리·위치·경계도·상태, `*` = 나를 의심 중)
 - 하이라이트: `Highlight`(포커스, 근처 줍는 물건 수, 그리는 대상별 세기·부품·정적 배칭 여부)
 - 동작 클립: `BakeActionClips`/`BakeActionStatus`(위 굽기) · `Prone 1|0`(그 자리에서 엎드리기/해제) · `PoseMuscles [필터]`(첫 호출로 다음 프레임 클립 평가 직후(보정 전) 자세를 잡고, 다시 부르면 머슬 값·몸 위치/회전) · 에디터 `invoke L4D.EditorTools.SurvivorAnimationBuilder.ClipMuscles 클립경로,필터`(클립 첫 키 값) — 둘을 비교해 Playable 평가와 클립이 다른지 본다

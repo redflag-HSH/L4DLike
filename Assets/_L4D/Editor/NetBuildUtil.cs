@@ -105,7 +105,10 @@ namespace L4D.EditorTools
             EnsureFolder(NetDir);
             db.survivor = SurvivorFactory.BuildPrefab(db);
             db.droppedWeapon = BuildDroppedWeapon();
-            db.networkPrefabs = new[] { db.survivor, db.commonInfected, db.hunter, db.boomer, db.smoker, db.tank, db.tankRock, db.droppedWeapon };
+            var list = new System.Collections.Generic.List<GameObject> { db.survivor, db.commonInfected, db.hunter, db.boomer, db.smoker, db.tank, db.tankRock, db.droppedWeapon };
+            foreach (GameObject h in db.humanHostile) if (h != null) list.Add(h);
+            foreach (GameObject h in db.humanNeutral) if (h != null) list.Add(h);
+            db.networkPrefabs = list.ToArray();
             foreach (GameObject p in db.networkPrefabs) FixPrefabHash(p);
             db.networkManager = BuildNetworkManager();
             EditorUtility.SetDirty(db);

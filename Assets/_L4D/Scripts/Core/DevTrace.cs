@@ -240,15 +240,18 @@ namespace L4D
         void UpdateView()
         {
             if (_viewCam == null) return;
-            Survivor s = Survivor.Local;
-            if (!string.IsNullOrEmpty(_viewWho))
+            // 대상: 생존자 이름, 또는 npc0/npc1… = 인간형 적 (HumanNPC.All 순서)
+            Transform t = Survivor.Local != null ? Survivor.Local.transform : null;
+            if (!string.IsNullOrEmpty(_viewWho) && _viewWho.StartsWith("npc") && int.TryParse(_viewWho.Substring(3), out int ni))
+                t = ni < HumanNPC.All.Count ? HumanNPC.All[ni].transform : null;
+            else if (!string.IsNullOrEmpty(_viewWho))
                 foreach (Survivor o in Survivor.All)
-                    if (o.displayName == _viewWho) s = o;
-            if (s == null) return;
-            Vector3 c = s.transform.position + Vector3.up * _viewHeight + s.transform.right * _viewLook.x + s.transform.forward * _viewLook.y;
-            SurvivorModel model = s.GetComponent<SurvivorModel>();
+                    if (o.displayName == _viewWho) t = o.transform;
+            if (t == null) return;
+            Vector3 c = t.position + Vector3.up * _viewHeight + t.right * _viewLook.x + t.forward * _viewLook.y;
+            SurvivorModel model = t.GetComponent<SurvivorModel>();
             if (ViewHands && model != null && model.HasModel) c = (model.Hand(0).position + model.Hand(1).position) * 0.5f;
-            Vector3 pos = c + s.transform.rotation * _viewOffset;
+            Vector3 pos = c + t.rotation * _viewOffset;
             _viewCam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(c - pos));
         }
 

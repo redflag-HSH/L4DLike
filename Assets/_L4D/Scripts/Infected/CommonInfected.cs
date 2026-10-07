@@ -152,6 +152,8 @@ namespace L4D
         float _attackWindupNow, _attackLengthNow, _speedJitter = 1f, _weavePhase, _weaveFreq = 4f;
         float _awareness, _lastPerceive, _groupAlertAt = -1f, _lookUntil;
         Survivor _suspect, _groupAlertTarget;
+        // 인간형 적 목표: 생존자보다 확실히 가까우면 그쪽을 쫓아 때린다 (서버)
+        HumanNPC _human;
         Vector3 _lookAt;
         InfectedVisual _visual;
 
@@ -223,6 +225,20 @@ namespace L4D
             SetState(State.Chase, Vocal.Alert); // 발견 비명
             if (propagate) AlertGroup(source);
         }
+
+        // 인간형 적의 총성/공격 (서버)
+        public void AlertTo(HumanNPC human)
+        {
+            if (IsDead || human == null) return;
+            _human = human;
+            if (!IsCalm) return;
+            _awareness = 0f;
+            SetState(State.Chase, Vocal.Alert);
+        }
+
+        public HumanNPC HumanTarget => _human;
+        bool HasGoal => (_human != null && _human.IsAlive) || Target != null;
+        Vector3 GoalPosition => _human != null && _human.IsAlive ? _human.Position : Target.Position;
 
         void AlertGroup(Survivor source)
         {
@@ -381,6 +397,12 @@ namespace L4D
                 Alert(seen);
                 return;
             }
+            HumanNPC near = HumanNPC.Nearest(transform.position, 7f);
+            if (near != null && PhysicsUtil.HasLineOfSight(transform.position + Vector3.up * 1.6f, near.ChestPosition))
+            {
+                AlertTo(near);
+                return;
+            }
             // 수상함: 멈춰서 그쪽을 본다 (은신 플레이의 신호)
             if (_awareness > 0.4f && _suspect != null)
             {
@@ -456,8 +478,14 @@ namespace L4D
                 if (biled != null || (nearest != null && (Target == null || !Target.IsAlive ||
                     (nearest.Position - transform.position).sqrMagnitude < (Target.Position - transform.position).sqrMagnitude * 0.6f)))
                     Target = nearest;
+                // 인간형 적: 생존자보다 확실히 가까우면 (담즙 맞은 생존자가 있으면 그쪽이 우선)
+                HumanNPC h = biled != null ? null : HumanNPC.Nearest(transform.position, 18f);
+                float sd = Target != null && Target.IsAlive ? (Target.Position - transform.position).sqrMagnitude : float.MaxValue;
+                if (h != null && (h.Position - transform.position).sqrMagnitude < sd * 0.7f) _human = h;
+                else if (Target != null && Target.IsAlive) _human = null;
             }
-            if (Target == null)
+            if (_human != null && !_human.IsAlive) _human = null;
+            if (!HasGoal)
             {
                 SetState(State.Idle);
                 return;
@@ -467,10 +495,10 @@ namespace L4D
             if (now >= _nextRepath)
             {
                 _nextRepath = now + Random.Range(0.25f, 0.4f);
-                _agent.SetDestination(Target.Position);
+                _agent.SetDestination(GoalPosition);
             }
 
-            Vector3 to = Target.Position - transform.position;
+            Vector3 to = GoalPosition - transform.position;
             float flat = new Vector2(to.x, to.z).magnitude;
             // 멀리서는 좌우로 흔들리며 달려온다 (기어오는 좀비는 그대로)
             if (flat > weaveMinDistance && !IsCrawling && _agent.hasPath)
@@ -501,9 +529,17 @@ namespace L4D
             {
                 _attackHitDone = true;
                 float hitRange = IsCrawling ? crawlAttackHitRange : attackHitRange;
-                Vector3 rel = Target != null ? Target.Position - transform.position : Vector3.zero;
+                Vector3 rel = HasGoal ? GoalPosition - transform.position : Vector3.zero;
                 bool inReach = new Vector2(rel.x, rel.z).magnitude <= hitRange && Mathf.Abs(rel.y) <= 2.1f;
-                if (Target != null && Target.IsAlive && inReach && Target.Health != null)
+                if (_human != null && _human.IsAlive && inReach && _human.Health != null)
+                {
+                    _human.Health.TakeDamage(new DamageInfo
+                    {
+                        amount = attackDamage * 2f * (IsCrawling ? crawlDamageScale : 1f), type = DamageType.Infected, point = _human.ChestPosition,
+                        direction = rel.normalized, attacker = gameObject, attackerTeam = Team.Infected,
+                    });
+                }
+                else if (Target != null && Target.IsAlive && inReach && Target.Health != null)
                 {
                     Vector3 dir = (Target.Position - transform.position).normalized;
                     Target.Health.TakeDamage(new DamageInfo
@@ -524,15 +560,15 @@ namespace L4D
         {
             _staggerVelocity = Vector3.MoveTowards(_staggerVelocity, Vector3.zero, staggerPush * 2.5f * Time.deltaTime);
             _agent.Move(_staggerVelocity * Time.deltaTime);
-            if (now >= _stateUntil) SetState(Target != null ? State.Chase : State.Idle);
+            if (now >= _stateUntil) SetState(HasGoal ? State.Chase : State.Idle);
         }
 
         void UpdateFacing()
         {
             Vector3 look;
-            if ((_state == State.Attack || _state == State.Chase) && Target != null &&
-                (Target.Position - transform.position).sqrMagnitude < 9f)
-                look = Target.Position - transform.position;
+            if ((_state == State.Attack || _state == State.Chase) && HasGoal &&
+                (GoalPosition - transform.position).sqrMagnitude < 9f)
+                look = GoalPosition - transform.position;
             else if (_state == State.Stagger) return;
             else if (_state == State.Idle && Time.time < _lookUntil) look = _lookAt - transform.position; // 수상한 쪽을 돌아봄
             else look = _agent.velocity;
@@ -567,7 +603,12 @@ namespace L4D
             if (IsDead) return;
             DamageLimb(info);
             Survivor s = info.attacker != null ? info.attacker.GetComponent<Survivor>() : null;
-            Alert(s);
+            if (s == null && info.attacker != null && info.attacker.TryGetComponent(out HumanNPC human)) AlertTo(human);
+            else
+            {
+                if (s != null) _human = null;
+                Alert(s);
+            }
             if (!_health.IsAlive) return;
             if (info.stagger > 0f) Stagger(info.direction, info.stagger);
             else _flinchUntil = Time.time + 0.25f; // 총에 맞으면 잠깐 휘청

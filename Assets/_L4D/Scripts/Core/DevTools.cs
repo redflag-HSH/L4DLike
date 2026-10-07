@@ -431,6 +431,77 @@ namespace L4D
             return $"spawned {type} at {hit.position:F1}";
         }
 
+        // "hostile|neutral[,무기(pistol|smg|shotgun|rifle|hunting)[,수[,거리]]]": 카메라 앞 거리 m 에 인간형 적 (호스트). 한 번에 스폰한 무리는 같은 groupId
+        public static string SpawnHuman(string arg)
+        {
+            string[] p = (arg ?? "").Split(',');
+            HumanFaction f = p[0].Trim().StartsWith("n") ? HumanFaction.Neutral : HumanFaction.Hostile;
+            GameDatabase db = GameDatabase.I;
+            WeaponData w = p.Length > 1 ? p[1].Trim() switch
+            {
+                "pistol" => db.pistol, "shotgun" => db.pumpShotgun, "rifle" => db.assaultRifle, "hunting" => db.huntingRifle, _ => db.smg,
+            } : db.smg;
+            int n = p.Length > 2 ? int.Parse(p[2], CultureInfo.InvariantCulture) : 1;
+            float dist = p.Length > 3 ? float.Parse(p[3], CultureInfo.InvariantCulture) : 12f;
+            var player = PC();
+            Vector3 fwd = player.cam.PlanarForward, side = Vector3.Cross(Vector3.up, fwd);
+            int group = Random.Range(1000, 1000000);
+            var sb = new StringBuilder();
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 pos = player.transform.position + fwd * dist + side * ((i - (n - 1) * 0.5f) * 1.6f);
+                if (!UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                HumanNPC h = HumanCamp.SpawnOne(f, w, hit.position, Quaternion.LookRotation(-fwd), group);
+                if (h != null) sb.Append($"{h.name}@{hit.position:F1} ");
+            }
+            return sb.Length > 0 ? $"spawned {f} {w.name}: {sb}" : "no navmesh / no prefab";
+        }
+
+        // 인간형 적 상태: 진영·적대·행동·체력·무기·탄·목표·경계도·거리
+        public static string Humans()
+        {
+            var sb = new StringBuilder();
+            Survivor me = Survivor.Local;
+            foreach (HumanNPC h in HumanNPC.All)
+            {
+                float d = me != null ? Vector3.Distance(me.Position, h.Position) : -1f;
+                sb.Append($"[{h.name.Replace("(Clone)", "")} {h.faction} hostile={h.HostileToSurvivors} {h.CurrentMode} hp={(h.Health != null ? h.Health.Current : 0f):F0} " +
+                          $"{(h.Weapon != null ? h.Weapon.name : "-")} ammo={h.Ammo} target={h.TargetName} aware={h.Awareness:F2} aim=({h.Aim.x:F0},{h.Aim.y:F0}) pos={h.Position.x:F1};{h.Position.y:F1};{h.Position.z:F1} d={d:F1}] ");
+            }
+            return sb.Length > 0 ? $"{HumanNPC.All.Count}: {sb}" : "none";
+        }
+
+        // 커먼 좀비별 상태·목표 (생존자 / 인간형 적) — 가까운 n 마리
+        public static string ZombieTargets(string arg)
+        {
+            int n = string.IsNullOrEmpty(arg) ? 8 : int.Parse(arg);
+            Survivor me = Survivor.Local;
+            var list = new List<CommonInfected>(CommonInfected.All);
+            if (me != null) list.Sort((a, b) => (a.transform.position - me.Position).sqrMagnitude.CompareTo((b.transform.position - me.Position).sqrMagnitude));
+            var sb = new StringBuilder();
+            for (int i = 0; i < list.Count && i < n; i++)
+            {
+                CommonInfected z = list[i];
+                HumanNPC h = z.HumanTarget;
+                HumanNPC nh = HumanNPC.Nearest(z.transform.position, 99f);
+                sb.Append($"[{z.CurrentState} @{z.transform.position.x:F1};{z.transform.position.z:F1} target={(z.Target != null ? z.Target.displayName + "@" + Vector3.Distance(z.Target.Position, z.transform.position).ToString("F1") : "-")} " +
+                          $"human={(h != null ? h.name.Replace("(Clone)", "") + "@" + Vector3.Distance(h.Position, z.transform.position).ToString("F1") : "-")} nearestHuman={(nh != null ? Vector3.Distance(nh.Position, z.transform.position).ToString("F1") : "-")}] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
+        public static string KillHumans()
+        {
+            int n = 0;
+            foreach (HumanNPC h in new List<HumanNPC>(HumanNPC.All))
+            {
+                if (!h.IsAlive || h.Health == null) continue;
+                h.Health.TakeDamage(new DamageInfo { amount = 9999f, type = DamageType.Bullet, point = h.ChestPosition, direction = Vector3.forward, attackerTeam = Team.Infected });
+                n++;
+            }
+            return $"killed {n}";
+        }
+
         public static string FaceSpecial()
         {
             if (SpecialInfected.All.Count == 0) return "none";

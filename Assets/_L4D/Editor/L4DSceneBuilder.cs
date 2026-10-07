@@ -103,6 +103,7 @@ namespace L4D.EditorTools
             GameDatabase db = WeaponFactory.BuildAll();
             AssignShaders(db);
             InfectedFactory.BuildAll(db);
+            HumanFactory.BuildAll(db);
             NetBuildUtil.BuildAll(db);
             AudioFactory.BuildAll(db);
             SetupLighting();

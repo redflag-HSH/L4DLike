@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace L4D
 {
-    public enum Team { Survivor, Infected, Neutral }
+    // Human = 인간형 적(HumanNPC). 중립 물체(Neutral, 경보차)와 달리 총알이 맞고 관통한다
+    public enum Team { Survivor, Infected, Neutral, Human }
 
     public enum DamageType { Bullet, Melee, Shove, Explosion, Fire, Infected, Fall, Bleed }
 

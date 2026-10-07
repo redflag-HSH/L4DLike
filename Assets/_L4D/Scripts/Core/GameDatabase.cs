@@ -67,6 +67,10 @@ namespace L4D
         public SurvivorActionClips actionClips = new SurvivorActionClips();
         [Tooltip("떨군 무기 (줍기)")]
         public GameObject droppedWeapon;
+        [Header("Humans")]
+        [Tooltip("인간형 적 프리팹 (HumanFactory) — 적대(약탈자) / 중립(떠돌이 생존자), 남·여")]
+        public GameObject[] humanHostile = new GameObject[0];
+        public GameObject[] humanNeutral = new GameObject[0];
         [Tooltip("NetworkManager 에 등록할 네트워크 프리팹 전체")]
         public GameObject[] networkPrefabs;
 
