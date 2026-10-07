@@ -49,7 +49,6 @@ namespace L4D.EditorTools
                 d.hipSpread = 1.8f; d.aimSpread = 0.7f; d.bloomPerShot = 0.6f; d.maxBloom = 3f; d.bloomRecovery = 7f;
                 d.aimSmoothTime = 0.06f; d.maxAimSpeed = 1400f; d.sway = 0.4f; d.moveBobScale = 0.7f;
                 d.recoilPitch = 2.4f; d.recoilYaw = 0.8f; d.cameraKick = 0.35f;
-                d.holdOffset = new Vector3(-0.14f, -0.1f, 0.42f);
             });
 
             // 외부 에셋 총이 있으면 그것을 쓴다 (돌격소총 = GSR, SMG = TKB-19). 없으면 프리미티브
@@ -65,7 +64,6 @@ namespace L4D.EditorTools
                 d.hipSpread = 2.6f; d.aimSpread = 1.3f; d.bloomPerShot = 0.25f; d.maxBloom = 3f; d.bloomRecovery = 8f;
                 d.aimSmoothTime = 0.09f; d.maxAimSpeed = 1000f; d.sway = 0.5f; d.moveBobScale = 0.9f;
                 d.recoilPitch = 0.8f; d.recoilYaw = 0.6f; d.cameraKick = 0.18f;
-                d.holdOffset = new Vector3(-0.06f, -0.08f, 0.3f);
             });
 
             db.pumpShotgun = Weapon("PumpShotgun", resetStats, BuildShotgun(metal, wood, flash), d =>
@@ -78,7 +76,6 @@ namespace L4D.EditorTools
                 d.hipSpread = 5.5f; d.aimSpread = 4.5f; d.bloomPerShot = 0f; d.maxBloom = 0f; d.bloomRecovery = 10f;
                 d.aimSmoothTime = 0.16f; d.maxAimSpeed = 650f; d.sway = 0.7f; d.moveBobScale = 1.15f;
                 d.recoilPitch = 7f; d.recoilYaw = 2f; d.cameraKick = 1.2f;
-                d.holdOffset = new Vector3(-0.02f, -0.08f, 0.06f);
             });
 
             db.assaultRifle = Weapon("AssaultRifle", resetStats, rifleModel != null ? rifleModel : BuildRifle(metal, polymer, flash), d =>
@@ -91,7 +88,6 @@ namespace L4D.EditorTools
                 d.hipSpread = 2.4f; d.aimSpread = 0.5f; d.bloomPerShot = 0.3f; d.maxBloom = 3.5f; d.bloomRecovery = 6f;
                 d.aimSmoothTime = 0.14f; d.maxAimSpeed = 750f; d.sway = 0.65f; d.moveBobScale = 1.1f;
                 d.recoilPitch = 1.3f; d.recoilYaw = 0.55f; d.cameraKick = 0.25f;
-                d.holdOffset = new Vector3(-0.02f, -0.07f, 0.05f);
             });
 
             db.huntingRifle = Weapon("HuntingRifle", resetStats, BuildHuntingRifle(metal, tan, flash), d =>
@@ -104,7 +100,6 @@ namespace L4D.EditorTools
                 d.hipSpread = 3.5f; d.aimSpread = 0.05f; d.bloomPerShot = 1f; d.maxBloom = 4f; d.bloomRecovery = 5f;
                 d.aimSmoothTime = 0.22f; d.maxAimSpeed = 500f; d.sway = 0.8f; d.moveBobScale = 1.4f;
                 d.recoilPitch = 5f; d.recoilYaw = 1f; d.cameraKick = 0.8f;
-                d.holdOffset = new Vector3(-0.02f, -0.07f, 0.02f);
             });
 
             // 근접무기 (보조 슬롯, 권총 대신. 탄약 없음, roundsPerMinute = 휘두르는 주기). 커먼은 한 방, 특수 감염자는 피해만큼
@@ -116,24 +111,20 @@ namespace L4D.EditorTools
             {
                 Melee(d, "소방 도끼", damage: 130f, swing: 1.0f, range: 2.25f, arc: 110f, hitDelay: 0.24f, maxTargets: 4);
                 d.drawTime = 0.55f; d.aimSmoothTime = 0.13f; d.maxAimSpeed = 800f; d.moveBobScale = 0.85f; d.cameraKick = 0.6f;
-                d.holdOffset = new Vector3(0.04f, -0.2f, 0.14f);
             });
             db.baseballBat = Weapon("BaseballBat", resetStats, BuildBat(bat, grip), d =>
             {
                 Melee(d, "야구방망이", damage: 100f, swing: 0.8f, range: 2.1f, arc: 125f, hitDelay: 0.19f, maxTargets: 6);
                 d.drawTime = 0.45f; d.aimSmoothTime = 0.11f; d.maxAimSpeed = 900f; d.moveBobScale = 0.8f; d.cameraKick = 0.5f;
-                d.holdOffset = new Vector3(0.04f, -0.2f, 0.14f);
             });
             db.machete = Weapon("Machete", resetStats, BuildMachete(blade, grip), d =>
             {
                 Melee(d, "마체테", damage: 80f, swing: 0.6f, range: 1.9f, arc: 95f, hitDelay: 0.13f, maxTargets: 3);
                 d.drawTime = 0.35f; d.aimSmoothTime = 0.08f; d.maxAimSpeed = 1100f; d.moveBobScale = 0.7f; d.cameraKick = 0.35f;
-                d.holdOffset = new Vector3(0.06f, -0.22f, 0.2f);
             });
 
-            // 외부 총은 개머리를 어깨에 댄다 (원점 = 개머리 끝)
-            if (smgModel != null) db.smg.holdOffset = new Vector3(-0.03f, -0.075f, 0.04f);
-            if (rifleModel != null) db.assaultRifle.holdOffset = new Vector3(-0.02f, -0.07f, 0.04f);
+            // 총 정렬 = 오른쪽 어깨 관절 기준 (규칙이라 매번 덮어씀, GunAlignment)
+            GunAlignment.Apply(db);
             db.survivorModels = CharacterModelFactory.LoadOrBuildSurvivorModels();
 
             EditorUtility.SetDirty(db);

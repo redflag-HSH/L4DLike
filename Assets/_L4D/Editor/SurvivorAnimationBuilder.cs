@@ -39,6 +39,94 @@ namespace L4D.EditorTools
         public static string BuildNow(string arg) => Build(arg == "reset");
 
         // 무기 팔 클립의 손 자세만 다시 굽는다 (애니메이션 편집기로 팔 클립을 저장한 뒤 — 이동 클립 측정은 건너뜀)
+        // 총 자리가 무기마다 delta(몸 좌표, m)만큼 옮겨질 때: 무기 팔 클립의 손을 같은 만큼 옮긴다 — 손가락·손 방향은 그대로, 팔 머슬만 다시(IK).
+        // 손이 총에 붙은 비율(지금 굽힌 gunWeight)만큼 옮긴다 (재장전의 탄창 주머니 구간 = 몸 기준이라 그대로). 원본은 AssetBackups/GunAlign_<시각>/ 에
+        public static string ShiftArmClips(Dictionary<WeaponData, Vector3> deltas)
+        {
+            if (deltas == null || deltas.Count == 0) return "shift arms: 없음";
+            var refPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ReferenceModel);
+            if (refPrefab == null) return "shift arms: no reference model";
+            string backup = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "AssetBackups", $"GunAlign_{System.DateTime.Now:yyyyMMdd_HHmmss}");
+            System.IO.Directory.CreateDirectory(backup);
+            var sb = new StringBuilder("shift arms:");
+            using (var r = new Ref(refPrefab, Vector3.zero))
+            {
+                foreach (KeyValuePair<WeaponData, Vector3> kv in deltas)
+                {
+                    WeaponData d = kv.Key;
+                    if (d == null || d.arms == null) continue;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        AnimationClip clip = k == 0 ? d.arms.hold : d.arms.reload;
+                        if (clip == null) continue;
+                        string path = AssetDatabase.GetAssetPath(clip);
+                        System.IO.File.Copy(path, System.IO.Path.Combine(backup, System.IO.Path.GetFileName(path)), true);
+                        int n = ShiftClip(r, clip, d, k == 1, kv.Value);
+                        sb.Append($" {clip.name}({n}키)");
+                    }
+                }
+            }
+            AssetDatabase.SaveAssets();
+            return sb + $" · 백업 {backup}";
+        }
+
+        static readonly string[] ArmMuscles = { "Arm Down-Up", "Arm Front-Back", "Arm Twist In-Out", "Forearm Stretch", "Forearm Twist In-Out", "Hand Down-Up", "Hand In-Out" };
+
+        static int ShiftClip(Ref r, AnimationClip clip, WeaponData d, bool reload, Vector3 delta)
+        {
+            string[] names = HumanTrait.MuscleName;
+            var curves = new List<(int idx, EditorCurveBinding b, AnimationCurve c)>();
+            foreach (string side in new[] { "Left", "Right" })
+                foreach (string m in ArmMuscles)
+                {
+                    string name = side + " " + m;
+                    int idx = System.Array.IndexOf(names, name);
+                    var b = EditorCurveBinding.FloatCurve("", typeof(Animator), Attr(name));
+                    AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+                    if (idx >= 0 && c != null && c.length > 0) curves.Add((idx, b, c));
+                }
+            if (curves.Count == 0) return 0;
+            var times = new List<float>();
+            foreach (var e in curves)
+                for (int i = 0; i < e.c.length; i++)
+                {
+                    float kt = e.c[i].time;
+                    if (!times.Exists(t => Mathf.Abs(t - kt) < 1e-4f)) times.Add(kt);
+                }
+            times.Sort();
+            float len = Mathf.Max(clip.length, 1e-4f);
+            var pose = new HumanPose();
+            foreach (float t in times)
+            {
+                r.s.Sample(clip, t);
+                ArmSample smp = reload && d.arms.HasReload ? d.arms.SampleReload(t / len) : d.arms.holdSample;
+                for (int side = 0; side < 2; side++)
+                {
+                    float w = !d.arms.baked ? 1f : side == 0 ? smp.left.gunWeight : smp.right.gunWeight;
+                    if (w <= 0.001f) continue;
+                    Vector3 f = HumanoidIK.FingerDir(r.hand[side], r.middle[side]);
+                    Vector3 n = HumanoidIK.PalmNormal(side == 0, r.hand[side], r.middle[side], r.index[side], r.little[side]);
+                    Vector3 grip = HumanoidIK.PalmCenter(r.hand[side], f, n, r.palmLength) + delta * w;
+                    Vector3 elbow = r.lower[side].position + delta * w;
+                    Vector3 pole = elbow + (elbow - (r.upper[side].position + grip) * 0.5f).normalized * 0.3f;
+                    r.PoseHand(side, grip, f, n, pole);
+                }
+                r.handler.GetHumanPose(ref pose);
+                foreach (var e in curves)
+                    for (int i = 0; i < e.c.length; i++)
+                        if (Mathf.Abs(e.c[i].time - t) < 1e-4f)
+                        {
+                            Keyframe key = e.c[i];
+                            key.value = pose.muscles[e.idx];
+                            e.c.MoveKey(i, key);
+                        }
+                r.s.RestoreBind();
+            }
+            foreach (var e in curves) AnimationUtility.SetEditorCurve(clip, e.b, e.c);
+            EditorUtility.SetDirty(clip);
+            return times.Count;
+        }
+
         public static string BakeArmsOnly()
         {
             var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DbPath);
@@ -423,7 +511,7 @@ namespace L4D.EditorTools
             var refPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ReferenceModel);
             if (refPrefab == null) return "arms: no reference model (Build Character Models)";
             L4DBuildUtil.EnsureFolder(ArmsDir);
-            Vector3 stp = new Vector3(-0.05f, -0.03f, 0.05f);
+            Vector3 stp = GunAlignment.Pivot;
             if (db.survivor != null && db.survivor.GetComponent<SurvivorModel>() != null) stp = db.survivor.GetComponent<SurvivorModel>().shoulderToPivot;
             var sb = new StringBuilder("arms:");
             using (var r = new Ref(refPrefab, stp))

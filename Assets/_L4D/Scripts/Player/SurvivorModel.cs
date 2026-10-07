@@ -39,8 +39,8 @@ namespace L4D
         [Tooltip("이동 중 총(조준 피벗) 높이의 출렁임을 걸러내는 비율 — 손은 총을 따라간다")]
         [Range(0f, 1f)] public float gunSteady = 0.75f;
 
-        [Tooltip("조준 피벗(총 개머리 기준)의 오른쪽 어깨 기준 위치 (몸통 좌표: x 오른쪽, y 위, z 앞)")]
-        public Vector3 shoulderToPivot = new Vector3(-0.05f, -0.03f, 0.05f);
+        [Tooltip("조준 피벗의 오른쪽 어깨 관절 기준 위치 (몸통 좌표: x 오른쪽, y 위, z 앞). 0 = 모든 총의 정렬 기준이 오른쪽 어깨 관절 (GunAlignment)")]
+        public Vector3 shoulderToPivot = Vector3.zero;
 
         // 카메라 가림 처리가 렌더러 목록을 다시 모으도록 (모델이 바뀌면 증가)
         public static int RendererVersion { get; private set; }
