@@ -494,13 +494,15 @@ namespace L4D.EditorTools
             float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
             Vector3 mid = (a + b) * 0.5f;
             Box(parent, "FenceRail", mid + Vector3.up * 0.75f, new Vector3(0.08f, 0.1f, len), _f.wood, yaw);
-            Part(parent, PrimitiveType.Cube, "FenceRailLow", mid + Vector3.up * 0.4f, new Vector3(0.08f, 0.1f, len), _f.wood, Quaternion.Euler(0f, yaw, 0f));
+            // 가로대·기둥 모두 콜라이더 (예전엔 위 가로대만 있어 아래 가로대·기둥은 통과되고 파쿠르 감지도 위 가로대만 볼 수 있었다)
+            Box(parent, "FenceRailLow", mid + Vector3.up * 0.4f, new Vector3(0.08f, 0.1f, len), _f.wood, yaw);
             int posts = Mathf.Max(2, Mathf.CeilToInt(len / 2.5f) + 1);
             for (int i = 0; i < posts; i++)
             {
                 Vector3 p = Vector3.Lerp(a, b, i / (float)(posts - 1));
                 p.y = H(p.x, p.z);
-                Part(parent, PrimitiveType.Cube, "FencePost", p + Vector3.up * 0.5f, new Vector3(0.12f, 1.1f, 0.12f), _f.wood);
+                // 기둥 꼭대기는 위 가로대(0.80m)보다 5cm 위까지만 — 높이 솟으면 넘어가는 몸이 지나갈 틈(뛰어넘기 검사)을 막는다
+                Box(parent, "FencePost", p + Vector3.up * 0.375f, new Vector3(0.12f, 0.85f, 0.12f), _f.wood);
             }
         }
 

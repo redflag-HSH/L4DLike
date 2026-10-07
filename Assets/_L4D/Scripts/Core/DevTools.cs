@@ -505,6 +505,29 @@ namespace L4D
             return rig != null ? rig.Command(cmd) : "no editor (AnimEdit open)";
         }
 
+        // "이름일부[,개수[,x,z,반경]]": 씬 오브젝트 찾기 — 위치·콜라이더 바운즈 (지형 높이 = 그 자리 지면)
+        public static string Find(string arg)
+        {
+            string[] p = arg.Split(',');
+            int max = p.Length > 1 ? int.Parse(p[1]) : 10;
+            bool near = p.Length > 4;
+            Vector2 c = near ? new Vector2(float.Parse(p[2], CultureInfo.InvariantCulture), float.Parse(p[3], CultureInfo.InvariantCulture)) : Vector2.zero;
+            float r = near ? float.Parse(p[4], CultureInfo.InvariantCulture) : 0f;
+            var sb = new StringBuilder();
+            int n = 0;
+            foreach (Transform t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+            {
+                if (t.name.IndexOf(p[0], System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (near && (new Vector2(t.position.x, t.position.z) - c).magnitude > r) continue;
+                Collider col = t.GetComponent<Collider>();
+                Terrain tr = Terrain.activeTerrain;
+                float ground = tr != null ? tr.SampleHeight(t.position) + tr.transform.position.y : float.NaN;
+                sb.Append($"[{t.name} pos={t.position:F2} {(col != null ? $"bounds={col.bounds.min:F2}~{col.bounds.max:F2}" : "nocol")} terrain={ground:F2}] ");
+                if (++n >= max) break;
+            }
+            return n > 0 ? sb.ToString() : "none";
+        }
+
         public static string KillHumans()
         {
             int n = 0;

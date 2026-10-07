@@ -86,6 +86,9 @@ namespace L4D
         public float proneMinTime = 0.35f;
         public float getUpDuration = 0.45f;
         public float diveCooldown = 0.5f;
+        [Tooltip("엎드린 채 일어설 틈(앉은 키)도 없을 때 기어서 빠져나가는 속도 (m/s)")]
+        public float proneCrawlSpeed = 1.0f;
+        public float proneCrawlTurn = 140f;
 
         [Header("Body Block (좀비)")]
         public float bodyBlockRadius = 0.75f;
@@ -120,6 +123,9 @@ namespace L4D
         public bool InDive => Parkour.kind >= ParkourKind.Dive;
         public bool IsDiving => Parkour.kind == ParkourKind.Dive;
         public bool IsProne => Parkour.kind == ParkourKind.Prone || Parkour.kind == ParkourKind.GetUp;
+        // 낮은 틈 밑에 엎드려 있어 기어가는 중 (일어설 공간이 없을 때)
+        public bool IsCrawling => _crawl && Parkour.kind == ParkourKind.Prone;
+        bool _crawl;
         public bool IsGettingUp => Parkour.kind == ParkourKind.GetUp;
         // 몸을 눕힌 정도 0~1 (다운 자세 포함, 카메라 낮춤용)
         public float LieAmount => _prone;
@@ -335,6 +341,13 @@ namespace L4D
                 accel *= Mathf.Lerp(1f - sprintTurnDrag, 1f, (align + 1f) * 0.5f);
             }
             if (diving) { } // 공중에서는 뛰어든 속도 그대로 (방향 조종 없음)
+            else if (prone && IsCrawling)
+            {
+                // 기기: 입력 방향으로 천천히, 몸(다리)도 그쪽으로 돈다
+                Vector3 cd = _desiredDirection.normalized;
+                _planar = Vector3.MoveTowards(_planar, cd * proneCrawlSpeed, groundAcceleration * dt);
+                if (cd.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(cd), proneCrawlTurn * dt);
+            }
             else if (prone) _planar = Vector3.MoveTowards(_planar, Vector3.zero, proneSlideDecel * dt);
             else _planar = Vector3.MoveTowards(_planar, target, accel * dt);
             if (_pk.kind == ParkourKind.Slide) UpdateSlide(dt);
@@ -567,6 +580,10 @@ namespace L4D
         }
 
         // 앞 벽면 → 윗면 높이 → 윗면이 끝나는 깊이 → 뛰어넘기(낮고 얇음) 아니면 올라서기
+        static readonly float[] GroundRayHeights = { 0.3f, 0.45f, 0.6f, 0.75f, 0.9f, 1.1f };
+        static readonly float[] AirRayHeights = { 0.5f, 0.7f, 0.85f, 1.0f, 1.15f, 1.3f };
+        static readonly float[] TopInsets = { 0.04f, 0.1f };
+
         bool TryParkour(bool air)
         {
             const int mask = Layers.EnvironmentMask;
@@ -576,19 +593,30 @@ namespace L4D
             Vector3 feet = transform.position;
             float reach = r + 0.75f + _planar.magnitude * 0.1f;
             RaycastHit face;
-            // 무릎/허리 높이 두 줄 (차체처럼 바닥에서 뜬 장애물), 공중이면 허리/가슴
-            float h0 = air ? 0.7f : 0.35f, h1 = air ? 1.3f : 0.9f;
-            if (!Physics.Raycast(feet + Vector3.up * h0, dir, out face, reach, mask, qt) &&
-                !Physics.Raycast(feet + Vector3.up * h1, dir, out face, reach, mask, qt)) return Fail("no wall");
+            // 정강이~가슴 높이 여러 줄 (가장 낮게 맞은 것): 두 줄(무릎·허리)이던 때는 그 사이에 뜬 얇은 난간·울타리 가로대
+            // (예: 오픈 미션 마을 울타리 0.70~0.80m)를 놓쳐 "no wall" 이 났다. 공중이면 한 칸 위로
+            bool hitAny = false;
+            face = default;
+            float[] heights = air ? AirRayHeights : GroundRayHeights;
+            for (int i = 0; i < heights.Length && !hitAny; i++)
+                hitAny = Physics.Raycast(feet + Vector3.up * heights[i], dir, out face, reach, mask, qt);
+            if (!hitAny) return Fail("no wall");
             if (Mathf.Abs(face.normal.y) > 0.3f) return Fail("slope");            // 경사면/계단 윗면
             Vector3 wallIn = Flat(-face.normal);
             if (Vector3.Dot(wallIn, dir) < 0.5f) return Fail("glancing");            // 비스듬히 스치는 벽
 
             float maxH = mantleMaxHeight + (air ? 0.4f : 0f);
-            Vector3 probe = face.point + wallIn * 0.1f; // 얇은 난간/울타리도 윗면을 찾도록 얕게
-            probe.y = feet.y + maxH + 0.3f;
-            if (Physics.CheckSphere(probe, 0.05f, mask, qt)) return Fail("too high"); // 손이 닿지 않는 높은 벽
-            if (!Physics.Raycast(probe, Vector3.down, out RaycastHit top, maxH + 0.3f, mask, qt)) return Fail("no top");
+            // 윗면: 벽면에서 4cm(얇은 가로대 — 8cm 울타리 가로대는 10cm 안쪽이면 이미 지나친다) → 10cm 순서로 아래로
+            RaycastHit top = default;
+            bool gotTop = false;
+            foreach (float inset in TopInsets)
+            {
+                Vector3 probe = face.point + wallIn * inset;
+                probe.y = feet.y + maxH + 0.3f;
+                if (Physics.CheckSphere(probe, 0.05f, mask, qt)) return Fail("too high"); // 손이 닿지 않는 높은 벽
+                if (Physics.Raycast(probe, Vector3.down, out top, maxH + 0.3f - 0.1f, mask, qt)) { gotTop = true; break; }
+            }
+            if (!gotTop) return Fail("no top");
             float h = top.point.y - feet.y;
             if (top.normal.y < 0.7f || h < (air ? 0.35f : vaultMinHeight) || h > maxH) return Fail($"height {h:F2}");
 
@@ -602,8 +630,15 @@ namespace L4D
                 if (!Physics.Raycast(p, Vector3.down, 0.55f, mask, qt)) { depth = d; break; }
             }
             Vector3 hand = new Vector3(face.point.x, top.point.y, face.point.z) + wallIn * 0.08f;
-            if (!air && h <= vaultMaxHeight && depth > 0f && TryVault(feet, wallIn, face.point, top.point.y, depth, hand)) return true;
-            return TryMantle(feet, wallIn, face.point, top.point.y, hand);
+            string vaultWhy = null;
+            if (!air && h <= vaultMaxHeight && depth > 0f)
+            {
+                if (TryVault(feet, wallIn, face.point, top.point.y, depth, hand)) return true;
+                vaultWhy = ParkourFail;
+            }
+            if (TryMantle(feet, wallIn, face.point, top.point.y, hand)) return true;
+            if (vaultWhy != null) ParkourFail = $"{vaultWhy} / {ParkourFail} (h {h:F2} d {depth:F2})"; // 둘 다 실패면 이유를 모두
+            return false;
         }
 
         bool TryVault(Vector3 feet, Vector3 dir, Vector3 facePoint, float topY, float depth, Vector3 hand)
@@ -615,7 +650,10 @@ namespace L4D
             Vector3 landProbe = edge + dir * (depth + r + 0.3f);
             landProbe.y = topY + 0.3f;
             if (!Physics.SphereCast(landProbe, r * 0.8f, Vector3.down, out RaycastHit ground, topY - feet.y + 3.3f, mask, QueryTriggerInteraction.Ignore)) return Fail("vault: no landing");
-            if (ground.normal.y < 0.7f) return Fail("vault: steep landing");
+            // 구 캐스트가 상자 모서리를 스치면 법선이 기운다 → 바로 아래로 쏜 레이의 실제 면 법선으로 다시 본다
+            if (ground.normal.y < 0.7f &&
+                !(Physics.Raycast(new Vector3(landProbe.x, landProbe.y, landProbe.z), Vector3.down, out RaycastHit flat, topY - feet.y + 3.3f, mask, QueryTriggerInteraction.Ignore) && flat.normal.y >= 0.7f))
+                return Fail("vault: steep landing");
             Vector3 land = new Vector3(landProbe.x, ground.point.y, landProbe.z);
             // 넘어가는 몸이 지나갈 틈 (윗면 위 0.35~1.05m)
             Vector3 mid = edge + dir * (depth * 0.5f);
@@ -806,9 +844,16 @@ namespace L4D
             {
                 bool crouchPress = _wantCrouch && !_prevWantCrouch;
                 bool wantUp = _pkElapsed >= proneMinTime && (_desiredDirection.sqrMagnitude > 0.25f || jump || _wantSprint || crouchPress);
+                _crawl = false;
                 if (!wantUp) return;
-                _getUpCrouch = _wantCrouch;
-                if (!HasHeadroom(_getUpCrouch ? crouchHeight : standHeight)) return;
+                // 설 공간이 없으면 앉은 채로 일어서고, 앉을 틈도 없으면(낮은 틈 밑) 기어서 빠져나간다 — 예전엔 그대로 갇혔다
+                bool standOk = HasHeadroom(standHeight);
+                _getUpCrouch = _wantCrouch || !standOk;
+                if (!HasHeadroom(_getUpCrouch ? crouchHeight : standHeight))
+                {
+                    _crawl = _desiredDirection.sqrMagnitude > 0.25f;
+                    return;
+                }
                 _pkElapsed = 0f;
                 SetParkour(new ParkourNet { kind = ParkourKind.GetUp, start = Net.Now, duration = getUpDuration, dir = _pk.dir, hand = _pk.hand, top = _pk.top });
             }
