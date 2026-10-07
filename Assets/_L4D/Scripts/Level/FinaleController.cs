@@ -26,6 +26,10 @@ namespace L4D
         public Vector3 vehicleApproach = new Vector3(90f, 0f, 0f);
         public float vehicleTravelTime = 14f;
         public string vehicleName = "보트";
+        [Tooltip("헬기: 엔진 = 로터 소리, 뱃고동 없음")]
+        public bool helicopter;
+        [Tooltip("false = 탱크 한 번 뒤 바로 구조 (오픈 미션 탈출)")]
+        public bool secondTank = true;
 
         readonly NetworkVariable<byte> _phase = new NetworkVariable<byte>(0, Everyone, ServerWrite);
         readonly NetworkVariable<float> _phaseUntil = new NetworkVariable<float>(0f, Everyone, ServerWrite);
@@ -126,7 +130,7 @@ namespace L4D
                     bool tankDone = _tankSpawned && d != null && !d.TankAlive;
                     if (tankDone || now >= _phaseUntil.Value)
                     {
-                        if (CurrentPhase == Phase.Tank1) EnterHorde(Phase.Horde2, horde2Duration, "또 몰려온다! 버텨라!");
+                        if (CurrentPhase == Phase.Tank1 && secondTank) EnterHorde(Phase.Horde2, horde2Duration, "또 몰려온다! 버텨라!");
                         else EnterRescue();
                     }
                     break;
@@ -141,8 +145,8 @@ namespace L4D
             {
                 _vehicleShown = true;
                 rescueVehicle.gameObject.SetActive(true);
-                _engine = Sfx.Loop(Sfx.Bank.boatEngine, rescueVehicle, 1f, false, false);
-                Sfx.PlayAttached(Sfx.Bank.boatHorn, rescueVehicle);
+                _engine = Sfx.Loop(helicopter ? Sfx.Bank.heliRotor : Sfx.Bank.boatEngine, rescueVehicle, 1f, false, false);
+                if (!helicopter) Sfx.PlayAttached(Sfx.Bank.boatHorn, rescueVehicle);
             }
             float travel = Travel;
             // 감속하며 접안
@@ -151,7 +155,7 @@ namespace L4D
             if (travel >= 1f && !_arrivedAnnounced)
             {
                 _arrivedAnnounced = true;
-                Sfx.PlayAttached(Sfx.Bank.boatHorn, rescueVehicle);
+                if (!helicopter) Sfx.PlayAttached(Sfx.Bank.boatHorn, rescueVehicle);
                 if (Auth) NetFx.Toast($"{vehicleName} 도착! 모두 탑승 구역으로!", 5f);
             }
         }

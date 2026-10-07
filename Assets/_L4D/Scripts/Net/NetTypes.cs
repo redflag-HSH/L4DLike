@@ -17,6 +17,7 @@ namespace L4D
         public bool tracer;      // 이 지점까지 트레이서를 그린다 (펠릿의 끝점)
         public ulong target;     // 피해 대상 NetworkObjectId (Net.NoClient = 없음)
         public float damage;
+        public BodyPart part;    // 맞은 부위 (커먼 좀비 부위 파괴)
     }
 
     // 총구 드래그 결과 (조준 피벗의 월드 각도: 반동·흔들림·보빙 포함)
@@ -41,5 +42,18 @@ namespace L4D
     public struct MotorNet : INetworkSerializeByMemcpy
     {
         public bool grounded, crouching, sprinting;
+    }
+
+    // Dive = 점프 두 번으로 뛰어든 공중 / Prone = 엎드림(배로 미끄러짐 → 입력이 있을 때까지) / GetUp = 일어서는 중
+    public enum ParkourKind : byte { None, Vault, Mantle, Slide, Dive, Prone, GetUp }
+
+    // 파쿠르 동작 (소유자 쓰기): 다른 피어는 위치를 NetworkTransform 으로 받고, 자세/소리는 이 값과 서버 시각으로 계산한다
+    public struct ParkourNet : INetworkSerializeByMemcpy
+    {
+        public ParkourKind kind;
+        public float start, duration; // Net.Now 기준
+        public Vector3 hand;          // 손 짚는 점 (윗면 모서리)
+        public Vector3 dir;           // 넘는/올라서는 수평 방향
+        public float top;             // 윗면 높이 (월드 y)
     }
 }

@@ -47,7 +47,17 @@ namespace L4D
             return v.transform;
         }
 
-        public override bool CanInteract(Interactor who) => base.CanInteract(who) && weapon != null && _remaining.Value != 0;
+        public override bool CanInteract(Interactor who)
+        {
+            if (!base.CanInteract(who) || weapon == null || _remaining.Value == 0) return false;
+            // 같은 근접무기는 보충할 탄약도 없다
+            if (weapon.melee && who.Weapons != null)
+            {
+                WeaponInstance held = who.Weapons.GetSlot(weapon.slot);
+                if (held != null && held.data == weapon) return false;
+            }
+            return true;
+        }
 
         public override string GetPrompt(Interactor who)
         {
@@ -60,7 +70,8 @@ namespace L4D
             if (who.Weapons == null || _remaining.Value == 0) return;
             PickupSound(who, Sfx.Bank.pickupWeapon);
             WeaponData dropped = who.Weapons.Give(weapon);
-            if (dropped != null && !dropped.infiniteReserve)
+            // 바뀐 무기는 바닥에 남긴다 (근접무기 ↔ 권총도 다시 바꿔 들 수 있게)
+            if (dropped != null)
                 SpawnDropped(dropped, who.transform.position + who.transform.forward * 0.6f + Vector3.up * 0.3f, who.transform.rotation);
 
             if (_remaining.Value > 0 && --_remaining.Value == 0) Net.Despawn(gameObject);

@@ -6,6 +6,9 @@ namespace L4D
 
     public enum DamageType { Bullet, Melee, Shove, Explosion, Fire, Infected, Fall, Bleed }
 
+    // 맞은 부위 (Hitbox.part). 커먼 좀비는 팔/다리가 부위 체력을 가져 파괴된다
+    public enum BodyPart : byte { None, Torso, Head, ArmL, ArmR, LegL, LegR }
+
     public struct DamageInfo
     {
         public float amount;
@@ -15,6 +18,7 @@ namespace L4D
         public GameObject attacker;
         public Team attackerTeam;
         public bool headshot;
+        public BodyPart part;
         [Tooltip("경직/넉백 세기 (0 = 없음)")]
         public float stagger;
     }

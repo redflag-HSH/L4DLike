@@ -33,9 +33,18 @@ namespace L4D
         public WeaponData pumpShotgun;
         public WeaponData assaultRifle;
         public WeaponData huntingRifle;
+        [Tooltip("근접무기 (보조 슬롯, 권총 대신)")]
+        public WeaponData fireAxe;
+        public WeaponData baseballBat;
+        public WeaponData machete;
 
         [Header("Infected")]
         public GameObject commonInfected;
+        [Tooltip("카메라를 가리는 캐릭터용 디더 반투명 셰이더 그래프 (OcclusionFader)")]
+        public Shader occlusionFadeShader;
+        [Tooltip("상호작용 대상 하이라이트: 외곽선 / 림 글로우 셰이더 그래프 (InteractHighlight)")]
+        public Shader highlightOutlineShader;
+        public Shader highlightRimShader;
         public GameObject hunter;
         public GameObject boomer;
         public GameObject smoker;
@@ -47,6 +56,15 @@ namespace L4D
         [Tooltip("생존자 4명 공용 프리팹 (슬롯 번호로 이름/색/목소리를 입힌다)")]
         public GameObject survivor;
         public GameObject tankRock;
+        [Tooltip("슬롯별 생존자 표현 모델 (휴머노이드, SurvivorModel 이 입힘). 비어 있으면 프리미티브 몸")]
+        public GameObject[] survivorModels = new GameObject[4];
+        [Tooltip("생존자 이동 클립 세트 (비면 절차 애니)")]
+        public SurvivorAnimSet survivorAnims;
+        [Tooltip("비교용 이동 클립 세트 후보 (개발 중 F8 / DevTools.AnimSet 로 순환, 기본 세트 포함)")]
+        public SurvivorAnimSet[] survivorAnimCandidates;
+        [Tooltip("동작 클립: 뛰어들기·엎드림·일어서기 / 파쿠르 / 다운·사망·제압 (모든 세트 공용, 묶음이 비면 절차 자세)")]
+        [UnityEngine.Serialization.FormerlySerializedAs("diveClips")]
+        public SurvivorActionClips actionClips = new SurvivorActionClips();
         [Tooltip("떨군 무기 (줍기)")]
         public GameObject droppedWeapon;
         [Tooltip("NetworkManager 에 등록할 네트워크 프리팹 전체")]
@@ -60,7 +78,7 @@ namespace L4D
         public string firstChapterScene = "L4D_Chapter1";
 
         // 네트워크로 무기를 주고받을 때 쓰는 번호 순서 (모든 피어 동일)
-        public WeaponData[] Weapons => new[] { pistol, smg, pumpShotgun, assaultRifle, huntingRifle };
+        public WeaponData[] Weapons => new[] { pistol, smg, pumpShotgun, assaultRifle, huntingRifle, fireAxe, baseballBat, machete };
 
         public int IndexOf(WeaponData data)
         {
@@ -70,12 +88,15 @@ namespace L4D
             if (data == pumpShotgun) return 2;
             if (data == assaultRifle) return 3;
             if (data == huntingRifle) return 4;
+            if (data == fireAxe) return 5;
+            if (data == baseballBat) return 6;
+            if (data == machete) return 7;
             return -1;
         }
 
         public WeaponData WeaponAt(int index) => index switch
         {
-            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, _ => null,
+            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, _ => null,
         };
     }
 }

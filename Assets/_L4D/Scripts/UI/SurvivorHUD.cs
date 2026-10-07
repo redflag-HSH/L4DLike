@@ -294,7 +294,7 @@ namespace L4D
                 if (!s.IsBot) humans++;
             string role = Net.IsHost ? "호스트" : "클라이언트";
             string ping = Net.IsHost ? "" : $" · {Net.Rtt:F0}ms";
-            _netText.text = $"{role} · 플레이어 {humans}/{Net.MaxPlayers}{ping}  [F10 나가기]";
+            _netText.text = $"{role} · 플레이어 {humans}/{Net.MaxPlayers}{ping}  [Esc 메뉴 · {GameInput.KeyName(GameInput.I.Leave)} 나가기]";
         }
 
         void UpdateOverlays()
@@ -328,6 +328,7 @@ namespace L4D
 
             GameFlow flow = GameFlow.I;
             ChapterInfo chapter = ChapterInfo.I;
+            OpenMission mission = OpenMission.I;
             string big = null, sub = null;
             if (flow != null && flow.IsGameOver)
             {
@@ -336,7 +337,7 @@ namespace L4D
                 if (!flow.Victory)
                 {
                     big = "전멸했습니다";
-                    sub = $"{stats}{sec}초 후 챕터 재시작";
+                    sub = $"{stats}{sec}초 후 {(mission != null ? "미션" : "챕터")} 재시작";
                 }
                 else if (flow.CampaignComplete)
                 {
@@ -347,6 +348,11 @@ namespace L4D
                 {
                     big = $"챕터 {chapter.chapter} 클리어";
                     sub = $"{stats}{sec}초 후 챕터 {chapter.chapter + 1}: {chapter.nextTitle}";
+                }
+                else if (mission != null)
+                {
+                    big = "미션 완료! 헬기로 탈출했다";
+                    sub = $"{stats}{sec}초 후 미션 재시작";
                 }
                 else
                 {
@@ -359,6 +365,12 @@ namespace L4D
                 // 챕터 제목 카드
                 big = $"챕터 {chapter.chapter}";
                 sub = chapter.title;
+            }
+            else if (mission != null && Time.timeSinceLevelLoad < 4.5f)
+            {
+                // 오픈 미션 제목 카드
+                big = "오픈 미션";
+                sub = mission.title;
             }
             else if (h != null && h.IsDead)
             {

@@ -80,7 +80,7 @@ namespace L4D.EditorTools
             for (int i = 0; i < c.flow.Length; i++) Empty(flow.transform, $"P{i:00}", c.flow[i]);
 
             L4DSceneBuilder.BakeNavMesh(c.level.gameObject, $"L4D_Chapter{n}_NavMesh");
-            ValidateRoute(n, c.flow);
+            ValidateRoute($"Chapter {n}", c.flow);
             L4DSceneBuilder.BuildActors(db, c.playerStart, c.playerYaw, true);
 
             var info = new GameObject("ChapterInfo").AddComponent<ChapterInfo>();
@@ -116,7 +116,7 @@ namespace L4D.EditorTools
 
         // 흐름 경로의 각 구간이 NavMesh 로 이어지는지 (= 문이 열리고 크레센도가 끝났을 때 길이 이어지는가).
         // 문/게이트의 carving 장애물은 꺼진 채 저장되고 런타임 Awake 에서 켜지므로 여기서는 길을 막지 않는다
-        static void ValidateRoute(int chapter, Vector3[] points)
+        static void ValidateRoute(string label, Vector3[] points)
         {
             var path = new NavMeshPath();
             var errors = new List<string>();
@@ -136,8 +136,8 @@ namespace L4D.EditorTools
                 }
                 for (int k = 1; k < path.corners.Length; k++) length += Vector3.Distance(path.corners[k - 1], path.corners[k]);
             }
-            if (errors.Count == 0) Debug.Log($"[L4D] Chapter {chapter} route: OK ({points.Length} points, {length:F0}m)");
-            else Debug.LogError($"[L4D] Chapter {chapter} route: FAIL {string.Join(" | ", errors)}");
+            if (errors.Count == 0) Debug.Log($"[L4D] {label} route: OK ({points.Length} points, {length:F0}m)");
+            else Debug.LogError($"[L4D] {label} route: FAIL {string.Join(" | ", errors)}");
         }
 
         // ---------------- Lighting ----------------

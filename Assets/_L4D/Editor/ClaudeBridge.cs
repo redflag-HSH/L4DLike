@@ -107,6 +107,12 @@ namespace L4D.EditorTools
                     sb.AppendLine("ok stop");
                     break;
                 case "open":
+                    // 열려 있는 씬에 저장 안 한 수정이 있으면 바꾸지 않는다 (OpenScene 은 묻지 않고 버린다)
+                    if (EditorSceneManager.GetActiveScene().isDirty && !EditorApplication.isPlaying)
+                    {
+                        sb.AppendLine($"refused open {arg}: {EditorSceneManager.GetActiveScene().path} has unsaved changes");
+                        break;
+                    }
                     EditorSceneManager.OpenScene(arg);
                     sb.AppendLine($"ok open {arg}");
                     break;

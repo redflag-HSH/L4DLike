@@ -86,7 +86,7 @@ namespace L4D
             float now = Time.unscaledTime;
             if (!force && now < m._nextStingerOk) return;
             m._nextStingerOk = now + m.stingerGap;
-            m._stinger.PlayOneShot(clip, volume * m.stingerVolume);
+            m._stinger.PlayOneShot(clip, volume * m.stingerVolume * GameSettings.Music);
             m._lastStinger = clip.name;
             m._stingerEnd = now + clip.length;
         }
@@ -160,22 +160,24 @@ namespace L4D
 
             Sfx.SetMuffle(over ? 0f : incap ? 0.6f : dead ? 0.35f : 0f);
 
-            Blend(_ambience, ambience * ambienceVolume, dt, 0.4f);
-            Blend(_calm, calm * musicVolume * 0.8f, dt, 0.25f);
-            Blend(_combat, combat * musicVolume, dt, 0.8f);
-            Blend(_tank, tankLayer * musicVolume, dt, 0.6f);
-            Blend(_incap, incapLayer * musicVolume, dt, 0.5f);
-            Blend(_heartbeat, heartbeat * 0.8f, dt, 0.8f);
+            // 설정 배율은 페이드와 별개로 출력에 바로 곱한다 (슬라이더가 즉시 반영되게): 앰비언스 = 환경음, 나머지(심장박동 포함) = 음악
+            float amb = GameSettings.Ambience, music = GameSettings.Music;
+            Blend(_ambience, ambience * ambienceVolume, dt, 0.4f, amb);
+            Blend(_calm, calm * musicVolume * 0.8f, dt, 0.25f, music);
+            Blend(_combat, combat * musicVolume, dt, 0.8f, music);
+            Blend(_tank, tankLayer * musicVolume, dt, 0.6f, music);
+            Blend(_incap, incapLayer * musicVolume, dt, 0.5f, music);
+            Blend(_heartbeat, heartbeat * 0.8f, dt, 0.8f, music);
         }
 
-        static void Blend(Layer layer, float target, float dt, float speed)
+        static void Blend(Layer layer, float target, float dt, float speed, float bus)
         {
             if (layer.source.clip == null) return;
             // 조용히 있다가 다시 켜지는 레이어는 첫 박부터
             if (layer.restartOnFadeIn && layer.current < 0.005f && target > 0.005f) layer.source.time = 0f;
             layer.target = target;
             layer.current = Mathf.MoveTowards(layer.current, target, dt * speed);
-            layer.source.volume = layer.current;
+            layer.source.volume = layer.current * bus;
         }
 
         // 위협도: 플레이어 주변에서 쫓아오는 좀비 수 + 살아있는 특수 감염자 + 디렉터 긴장도/패닉
@@ -208,7 +210,8 @@ namespace L4D
 
         public string Report() =>
             $"combat={_combatLevel:F2} threat={_threat:F2} amb={_ambience.current:F2} calm={_calm.current:F2} combatL={_combat.current:F2} " +
-            $"tank={_tank.current:F2} incap={_incap.current:F2} heart={_heartbeat.current:F2} stinger={(Time.unscaledTime < _stingerEnd ? _lastStinger : "-")}";
+            $"tank={_tank.current:F2} incap={_incap.current:F2} heart={_heartbeat.current:F2} stinger={(Time.unscaledTime < _stingerEnd ? _lastStinger : "-")} " +
+            $"out[amb={_ambience.source.volume:F2} calm={_calm.source.volume:F2}]";
 
         string _lastStinger = "-";
         float _stingerEnd;

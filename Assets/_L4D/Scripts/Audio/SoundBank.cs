@@ -22,6 +22,8 @@ namespace L4D
         [Header("Combat")]
         public SoundDef shoveSwing;
         public SoundDef shoveHit;
+        public SoundDef meleeFlesh;
+        public SoundDef meleeWall;
         public SoundDef bulletFlesh;
         public SoundDef bulletHeadshot;
         public SoundDef bulletConcrete;
@@ -31,6 +33,8 @@ namespace L4D
         [Header("Survivor")]
         public SoundDef footstep;
         public SoundDef land;
+        public SoundDef vault;   // 파쿠르: 손으로 짚고 넘기/올라서기
+        public SoundDef slide;   // 파쿠르: 슬라이딩 마찰
         public SoundDef earRing;
         public SurvivorVoice voiceLow;
         public SurvivorVoice voiceHigh;
@@ -99,6 +103,7 @@ namespace L4D
         public SoundDef alarmBell;   // 질주 이벤트 경보 (루프)
         public SoundDef boatHorn;
         public SoundDef boatEngine;  // 구조 보트 엔진 (루프)
+        public SoundDef heliRotor;   // 구조 헬기 로터 (루프, 오픈 미션)
 
         [Header("Music / Ambience (2D)")]
         public AudioClip ambience;

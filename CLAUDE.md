@@ -26,27 +26,32 @@ Left 4 Dead 2 스타일 협동 좀비 슈터. **3인칭 + HD2Like 식 무기 드
 
 ## 3. 실행 방법
 
-- 씬: `L4D_Menu.unity` (메인 메뉴, 빌드 순서 0) / `L4D_Chapter1~5.unity` (캠페인, 1~5) / `L4D_Main.unity` (테스트 야드: 사격장·표적·무기 테이블)
-- **멀티플레이**: 메뉴에서 닉네임 → `호스트 시작`(챕터 선택) 또는 `참가`(IP:포트, 기본 7777/UDP). 최대 4명, 빈 슬롯은 봇, 중간 참가 시 봇 슬롯 인계, 나가면 봇으로 복귀. 게임 중 **F10 = 나가기**(호스트가 나가면 모두 메뉴로)
+- 씬: `L4D_Menu.unity` (메인 메뉴, 빌드 순서 0) / `L4D_Chapter1~5.unity` (캠페인, 1~5) / `L4D_Main.unity` (테스트 야드: 사격장·표적·무기 테이블) / `L4D_OpenField.unity` (오픈 미션, 빌드 순서 7)
+- **멀티플레이**: 메뉴에서 닉네임 → `호스트 시작`(챕터 1~5 / 오픈 미션 선택, `GameScenes`) 또는 `참가`(IP:포트, 기본 7777/UDP). 최대 4명, 빈 슬롯은 봇, 중간 참가 시 봇 슬롯 인계, 나가면 봇으로 복귀. 게임 중 **F10 = 나가기**(호스트가 나가면 모두 메뉴로)
 - **에디터에서 챕터를 바로 Play** 하면 `NetBootstrap` 이 자동으로 호스트를 시작한다 (혼자 테스트 = 호스트 + 봇 3). 에디터를 클라이언트로 쓰려면 메뉴 씬에서 Play 후 참가
-- 빌드 명령줄: `-l4dhost [-l4dchapter n]` | `-l4dclient <ip>` | `-l4dport <n>` | `-l4dname <닉네임>` (메뉴를 건너뛰고 바로 시작)
+- 빌드 명령줄: `-l4dhost [-l4dchapter n]`(1~5 챕터, 6 오픈 미션) | `-l4dclient <ip>` | `-l4dport <n>` | `-l4dname <닉네임>` (메뉴를 건너뛰고 바로 시작)
 - 메뉴 `L4DLike/`
   - `Build Campaign (All Chapters)` · `Build Chapter/1~5` · `Build Test Yard` · `Build Menu Scene` — 씬을 **통째로 재생성** (수동 편집 내용은 사라짐). 챕터 빌드는 흐름 경로 전 구간의 NavMesh 연결을 검증해 `[L4D] Chapter N route: OK/FAIL` 로그를, 저장 후 in-scene NetworkObject 해시를 검사해 `[L4D] <씬>: in-scene NetworkObject N개 해시 OK` 를 남긴다 (Build Campaign 은 메뉴 씬까지)
   - `Build Player (Windows Dev)` — `Builds/Windows/L4DLike.exe` 개발 빌드 (DevTools·PlayerBridge 포함, 첫 빌드 ~4분, 이후 ~15초). 멀티 테스트의 두 번째 클라이언트
-  - `Setup Project` — 레이어/충돌 매트릭스/`runInBackground`/오디오 실제 보이스 64
+  - `Setup Project` — 레이어/충돌 매트릭스/`runInBackground`/오디오 실제 보이스 64/**GPU 인스턴싱 렌더링 설정**(아래 6장 "렌더링")
   - `Reset Weapon Stats` — 무기 에셋을 코드 프리셋으로 덮어씀
+  - `Build Open Mission (외곽 농촌 지대)` — 오픈 미션 씬 재생성 (~10초: 지형·거점·NavMesh·검증 `[L4D] OpenField route: OK`·해시)
+  - `Build Common Infected` — 커먼 좀비 프리팹 + 애니메이션 클립(`Generated/Animations/Infected/Z_*.anim`)만 다시 생성. 씬에 배치되지 않고 디렉터가 스폰하므로 씬 재빌드 불필요, 플레이어 빌드는 다시(네트워크 프리팹)
+  - `Build Survivor Animations` — 생존자 클립 데이터: 외부 이동 클립 팩(기본 = Kevin Iglesias 8방향, + Quaternius UAL·KayKit·CMU 비교 후보) 임포트 설정·측정 → `SurvivorAnimSet`, 무기별 팔 클립(없으면 생성) → `WeaponData.arms` 에 손 자세 굽기. **팔 클립을 Animation 창에서 고쳤으면 이 메뉴를 다시** (굽기 반영). `Reset Weapon Arm Clips` = 팔 클립을 코드 기본값으로 다시 생성(손으로 고친 것 사라짐). 바뀌면 플레이어 빌드도 다시
   - `Build Sounds` — 모든 효과음/음악을 다시 합성 (~13초). 씬 빌드는 없는 WAV 만 합성하므로 **레시피를 고쳤으면 이 메뉴**
 
 | 입력 | 동작 |
 |---|---|
 | WASD / Shift / Ctrl / Space | 이동 / 스프린트(전방향) / 앉기 / 점프 |
+| Space (장애물 앞) · 홀드 · Shift+Ctrl | 파쿠르: 낮은 장애물 뛰어넘기·높은 턱 올라서기 / 누르고 달리면 자동으로 넘고 공중에서는 턱을 붙잡음 / 스프린트 중 앉기 = 슬라이딩(Space 로 점프 연결) |
+| Space 빠르게 두 번 | 뛰어들기(Helldivers 2 식): 이동 방향(없으면 정면)으로 몸을 날려 배로 착지 → 엎드림(조준·사격 가능) → 이동/Space/스프린트/앉기로 일어남 |
 | LMB / RMB / R | 사격 / 숄더 조준 / 재장전 |
 | F (또는 휠클릭) | 밀치기 — 좀비 경직, 헌터를 밀쳐 구출, 스모커에 끌려가는 팀원을 밀쳐 구출 |
 | E | 줍기·문·버튼 / 홀드: 소생(5초) — **홀드 중 이동하면 팀원을 끌고 간다**(배틀필드식, 웅크린 채 느리게) |
 | 1 / 2 / 4 / 5 · Q · 휠 | 주무기 / 권총 / 구급상자 / 진통제 · 직전 무기 · 순환 |
 | 아이템 들고 LMB / RMB 홀드 | 자신에게 사용 / 앞의 팀원에게 사용(진통제는 전달) |
 | T | 손전등 켜기/끄기 (봇은 리더를 따라 켬) |
-| Esc / F10 | 커서 잠금 토글 / 세션 나가기 |
+| Esc / F10 | ESC 메뉴(계속하기·설정·메인 메뉴로·종료) / 세션 나가기 |
 
 ## 4. 폴더 구조
 
@@ -57,29 +62,45 @@ Assets/_L4D/
                  NetEvents+NetFx(서버→모두 토스트/소리/이펙트/스팅어), NetTypes(RPC/NV 구조체)
     Core/        GameInput(코드 생성 입력+가상입력), Layers, PhysicsUtil, Survivor(레지스트리+네트워크 신원), SurvivorRoster(슬롯 4명 정보),
                  TeamSpawn(시작 위치), Noise, GameDatabase(Resources), GameFlow(팀 스폰/전멸/승리/씬 전환), GameStats, Campaign(서버 전용 이월),
-                 DevTools(테스트용, #if UNITY_EDITOR||DEBUG), PlayerBridge(개발 빌드 원격 제어)
-    Player/      SurvivorMotor(관성 이동), ThirdPersonCamera, PlayerController, SurvivorVisual(절차 애니)
-    Weapons/     WeaponData(SO)+WeaponInstance, WeaponHandler(드래그/사격/재장전/교체/밀치기), WeaponModel, ArmRig
+                 GameScenes(게임 번호 → 씬: 1~5 챕터, 6 오픈 미션),
+                 GameSettings(볼륨·감도 PlayerPrefs),
+                 DevTools(테스트용, #if UNITY_EDITOR||DEBUG) + DevTrace(프레임 기록·예약 입력), PlayerBridge(개발 빌드 원격 제어)
+    Player/      SurvivorMotor(관성 이동), ThirdPersonCamera(+ OcclusionFader: 가리는 캐릭터 반투명), PlayerController, SurvivorVisual(프리미티브 절차 애니), SurvivorModel(휴머노이드 모델 + 클립/절차 애니/IK),
+                 SurvivorAnimator(클립 재생 PlayableGraph), SurvivorAnimSet(이동 클립 세트 SO), HumanoidIK(2본 IK·손 방향, 빌더와 공용)
+    Weapons/     WeaponData(SO)+WeaponInstance, WeaponArmPose(무기별 팔 클립 + 구운 손 자세), WeaponHandler(드래그/사격/재장전/교체/밀치기), WeaponModel, GunAnimator(총 자체 애니), ArmRig
     Combat/      DamageInfo(+IDamageable/IShoveable/Team), Health, Hitbox, SurvivorHealth, ReviveTarget, TargetDummy
-    Interaction/ Interactable, Interactor, WeaponPickup, AmmoPile
+    Interaction/ Interactable, Interactor, WeaponPickup, AmmoPile, InteractHighlight(포커스/근처 줍는 물건 외곽선, 로컬)
     Items/       SurvivorItems(구급상자/진통제), ItemPickup
     Infected/    CommonInfected, InfectedVisual, SpecialInfected(베이스), Hunter, Boomer, Smoker, Tank, TankRock, SpecialVisual
-    Director/    AIDirector, SpawnFinder, FlowPath, CarAlarm, PanicTrigger
+    Director/    AIDirector, SpawnFinder, FlowPath, CarAlarm, PanicTrigger, ZombieNest(오픈 미션 거점 무리)
     Level/       SaferoomDoor, SurvivorZone(베이스) → SaferoomExit / EndSaferoom / TankEventZone / HintZone / GauntletTrigger / RescueZone,
-                 CrescendoGate, AlarmSwitch, FinaleController, FinaleRadio, ChapterInfo   (+ Core/Campaign: 챕터 간 이월 상태)
-    UI/          HUD(크로스헤어·총구 레티클·탄약·프롬프트·토스트), SurvivorHUD(팀 패널·피격·다운·보스바·결과·접속 상태), MainMenu
-    FX/          FX(파티클 풀·트레이서), ScreenEffects(URP Volume), LightFlicker
+                 CrescendoGate, AlarmSwitch, FinaleController, FinaleRadio, ChapterInfo   (+ Core/Campaign: 챕터 간 이월 상태),
+                 OpenMission(오픈 미션 진행), MissionObjective(목표: 홀드/방어)
+    UI/          HUD(크로스헤어·총구 레티클·탄약·프롬프트·토스트), SurvivorHUD(팀 패널·피격·다운·보스바·결과·접속 상태), MainMenu,
+                 PauseMenu(ESC 메뉴), SettingsPanel(소리·조작·키 설정, 메인 메뉴와 공용), UIKit(코드 uGUI 부품), MissionHUD(오픈 미션 목표 목록·마커)
+    FX/          FX(파티클 풀·트레이서), ScreenEffects(URP Volume), LightFlicker, Spinner(헬기 로터 등 회전 장식)
     Audio/       Sfx(효과음 보이스 풀), SoundDef, SoundBank(+SurvivorVoice), SoundIds(네트워크용 사운드 번호), MusicDirector(적응형 음악),
                  SurvivorAudio, AmbientSound, AudioListenerRig
   Editor/        L4DSceneBuilder(공용+테스트야드), Campaign/CampaignBuilder(+ .Chapter1~5), MenuSceneBuilder(메뉴 씬+플레이어 빌드),
                  NetBuildUtil(네트워크 프리팹·NetworkManager·씬 해시), LevelSnapshot(위에서 본 맵 PNG),
-                 SurvivorFactory(생존자 네트워크 프리팹), WeaponFactory, InfectedFactory, SpecialFactory(+탱크 바위), L4DBuildUtil, ClaudeBridge(에디터 원격 제어)
+                 SurvivorFactory(생존자 네트워크 프리팹), WeaponFactory, InfectedFactory(+ InfectedAnimations 좀비 클립 생성, InfectedPosePreview 포즈 시트), SpecialFactory(+탱크 바위), SurvivorAnimationBuilder(생존자 클립 임포트·측정, 무기 팔 클립 생성·굽기), L4DBuildUtil, ClaudeBridge(에디터 원격 제어),
+                 CharacterModelFactory(외부 아바타/총 → 생존자 모델·총 프리팹), HumanoidProbe(머슬/본/총 상태 진단)
+                 외부 모델 정리: MaterialToURP(Poiyomi/lilToon/빌트인 → URP), MaterialAudit(셰이더·빈 슬롯 진단), MissingScriptCleaner, AssetFixups, ModelSnapshot(모델 촬영)
     Audio/       Synth(DSP), SfxRecipes, MusicRecipes, AudioFactory(WAV 저장 + SoundBank/WeaponData.sounds 채움)
-  Generated/     빌더 산출물 (Materials, Prefabs/{Weapons,Infected,Net}, Data/{Weapons,SoundBank}, NavMesh, Textures, Audio, L4D_PostProfile)
+  Generated/     빌더 산출물 (Materials, Prefabs/{Weapons,Infected,Net}, Data/{Weapons,SoundBank}, Animations/Infected, Terrain(오픈 필드 지형 데이터·레이어·텍스처), NavMesh, Textures, Audio, L4D_PostProfile)
   Resources/L4DDatabase.asset   런타임 공용 레퍼런스 (무기·좀비 프리팹·FX 머티리얼·폰트·NetworkManager/생존자/바위/떨군 무기 프리팹·네트워크 프리팹 목록)
   Fonts/         Freesentation
+  Shaders/       CharacterOcclusionFade.shadergraph (`L4D/CharacterOcclusionFade`), InteractHighlightOutline/Rim.shadergraph (`L4D/InteractHighlightOutline`·`Rim`) — 셰이더 그래프, 손으로 편집하는 에셋 (처음엔 스크래치 파이썬이 JSON 생성)
+  Animations/    Survivor/Actions/ 동작 머슬 클립 16개 — 뛰어들기·엎드림 8방향·일어서기·파쿠르 3·다운·사망·헌터 제압 (절차 자세를 구워 만든 뒤 손으로 편집하는 에셋, 처음엔 Dive/ 였다) · Survivor/{KevinIglesias(기본, 걷기·달리기 8방향 + 대기·스프린트·낙하, HumanM/F_Model 아바타 — 원본 .meta 유지), Quaternius/UAL1_Standard.fbx(앉기·비교), KayKit, CMU}/ 외부 휴머노이드 클립 원본(임포트 설정은 빌더가, 라이선스 파일 동봉) / Weapons/Arms_<무기>_Hold|Reload.anim 무기별 팔·손가락 클립 (처음엔 빌더가 생성, 이후 손으로 편집하는 에셋)
+ThirdParty/Quaternius/   UAL 1·2 무료판 원본 zip + README (CC0, 2026-10-06 OpenGameArt). UAL2(슬라이딩·오르기·좀비 이동 등)는 아직 임포트 안 함
+ThirdParty/KayKit/ · CMU_RancidMilk/ · KevinIglesias/   비교용 이동 클립 팩 원본 + README (2026-10-07 itch.io). 게임에서 쓰는 FBX 만 Assets/_L4D/Animations/Survivor/<팩>/ 에 (CMU 는 TimeMode 고친 사본)
+Assets/ENO3D, ENH_DLC, ENH_universal_textmats   외부 VRChat 아바타/장비 에셋 (원래 Poiyomi). 아직 게임에 미사용
+Assets/Mono9low (Rastachka 메카 아바타·TKB-19 소총·MP45 칼·탄피/이펙트), Assets/ZZZ_GeneratedAssets (그 최적화 산출물, Rastachka_bake 가 씀)   외부 VRChat 에셋 (원래 lilToon). 미사용
+   → 모두 URP 머티리얼로 변환됨(구운 텍스처는 각 폴더의 URP_Baked/), VRChat SDK·FaceEmo 컴포넌트/에셋과 FinalIK 데모·VRC 개발 도구는 정리됨.
+     Rastachka.prefab 에는 FinalIK 컴포넌트(VRIK·FullBodyBipedIK·FABRIK×6·GrounderFBBIK)가 남아 있어 FinalIK 본체(Plugins/RootMotion)는 유지 — 게임 캐릭터로 쓰려면 이 컴포넌트를 끄거나 지울 것
 Tools/Claude/    ub.sh, sync.sh, pb.sh, run_player.sh, verify/(gen.ps1, build.sh) — 에이전트용 테스트 도구 (아래 7장)
 Builds/          플레이어 빌드 출력 (gitignore)
+AssetBackups/    외부 에셋 작업 전 원본 (MaterialToURP_<시각>/ = 변환 전 머티리얼(첫 Poiyomi 변환은 Poiyomi_20261003_131640/), Cleanup_20261003/ = 정리로 뺀 파일들(_moved*.txt 목록), EyeFix/) — 되돌릴 때 같은 경로로 복사
 ```
 
 규칙: **MonoBehaviour 는 파일 하나에 하나, 파일명 = 클래스명** (씬 직렬화 조건). 주석은 한국어, 기존 코드 스타일을 따른다.
@@ -96,7 +117,7 @@ Builds/          플레이어 빌드 출력 (gitignore)
 **판단 규칙**: `Net.IsAuthority`(= 서버 또는 오프라인, NetBehaviour 의 `Auth`)에서만 게임 규칙과 Server 쓰기 NetworkVariable 을 건드린다. `Owner`(= 그 오브젝트 소유자)만 입력 기반 시뮬레이션. 클라이언트에서 씬 오브젝트가 아직 스폰 전인 몇 프레임에도 `Auth=false` 가 되도록 IsSpawned 가 아니라 매니저로 판단한다.
 
 **시스템별 복제**
-- 사격: 소유자가 로컬 히트스캔 → `ShotRpc(SendTo.NotMe)` 에 착탄 결과(점·대상 NetworkObjectId·피해·헤드샷·트레이서)를 실어 보냄 → 서버가 `TakeDamage`(피해량은 무기 최대×4 로 자름) + 소음, 다른 피어는 섬광/총성/트레이서/착탄 재현. 처치 히트마커는 복제된 체력으로 예측. **클라이언트 판정을 신뢰한다(협동 게임, 치트 방지 없음)**
+- 사격: 소유자가 로컬 히트스캔 → `ShotRpc(SendTo.NotMe)` 에 착탄 결과(점·대상 NetworkObjectId·피해·헤드샷·맞은 부위·트레이서)를 실어 보냄 → 서버가 `TakeDamage`(피해량은 무기 최대×4 로 자름) + 소음, 다른 피어는 섬광/총성/트레이서/착탄 재현. 처치 히트마커는 복제된 체력으로 예측. **클라이언트 판정을 신뢰한다(협동 게임, 치트 방지 없음)**
 - 손전등: 켜짐 상태만 소유자 쓰기 NV, 빛/렌즈/빛줄기/소리는 각 피어가 상태 변화로 재현 (중간 참가 시 딸깍 없이 현재 상태로)
 - 무기: 총구 각도(`AimNet`)와 무기 상태(`LoadoutNet`: 주/보조·현재 슬롯·탄약·재장전)를 소유자 쓰기 NV 로. 원격은 모델 교체·재장전 3단 소리를 상태 변화로 재현. 지급/탄약 보충은 서버가 판단해 `GiveRpc/SetAmmoRpc/RefillRpc(SendTo.Owner)`. 원격 플레이어의 교체될 무기(드롭)는 서버가 보이는 상태로 계산해 `DroppedWeapon` 프리팹을 스폰
 - 밀치기: 소유자가 원뿔 판정 → `ShoveRpc` (서버가 경직/구출/피해)
@@ -104,8 +125,8 @@ Builds/          플레이어 빌드 출력 (gitignore)
 - 서버가 정하는 이동: 스모커 혀/끌면서 소생의 강제 속도 = `SurvivorMotor.ForcedVelocity`(서버 쓰기 NV → 소유자 적용), 끄는 쪽 웅크림 = `IsDragging` NV, 넉백 = `ImpulseRpc(Owner)`, 순간이동 = `TeleportRpc(Owner)` + `NetworkTransform.Teleport`. 끌려가는 쪽 회전은 그 소유자가 한다. 원격 플레이어를 끌 때는 왕복 지연 때문에 보정 게인 10 → 4
 - 상호작용: 소유자가 포커스 계산 + E → `BeginRpc/CancelRpc` → 서버가 즉시 사용/홀드 진행(서버 거리 검사는 콜라이더 기준 포커스와 지연을 감안해 range+1.5m). 홀드 대상·시작 시각 복제 → 진행 바·팔 자세·총 집어넣기(`WeaponHandler.Holstered` 는 아이템/홀드 대상에서 계산되는 읽기 전용 값)
 - 아이템: `SurvivorItems` 는 서버 권한 (소지/꺼낸 아이템/사용 대상·시작 시각). 소유자는 꺼내기/집어넣기/LMB·RMB 홀드 변화만 RPC
-- 감염자: 서버 AI(클라이언트는 NavMeshAgent 끔) + `NetworkTransform`(서버, 회전 xyz). 커먼은 상태·시작/끝 시각·진입 목소리를 한 NV 로, 사망은 `DeathRpc`(피/머리 날아감/소리), 쓰러지는 몸은 서버 물리 → NT. 체격/셔츠는 NetworkObjectId 시드. 특수는 행동 단계(`NetPhase`)·경직 끝 시각·제압 대상 복제 → `Pose*`, 혀 선·구토·탱크 발소리는 각 피어. 탱크 바위는 네트워크 프리팹
-- 레벨: 문 열림/잠김, 셔터 시작 시각(진행도는 서버 시각으로 계산), 버튼/무전기 사용, 줍기 남은 수(0 이면 in-scene 은 `Despawn(false)`+비활성), 차량 경보 작동 시각, 질주 상태, 피날레 단계/마감/보트 출발 시각. 영역 판정(`SurvivorZone`)은 서버, `HintZone` 만 각자 자기 생존자 기준
+- 감염자: 서버 AI(클라이언트는 NavMeshAgent 끔) + `NetworkTransform`(서버, 회전 xyz). 커먼은 상태·시작/끝 시각·진입 목소리를 한 NV 로, 사망은 `DeathRpc`(피/머리 날아감/소리), 쓰러지는 몸은 서버 물리 → NT. 체격/셔츠/움직임 버릇은 NetworkObjectId 시드. 잘린 부위 = 서버 쓰기 비트마스크 NV(`_limbNet`) → 각 피어가 폴링해 숨기고 조각/피(중간 참가는 연출 없이), 부위별 피격 반동은 착탄을 재현하는 모든 피어에서(`InfectedVisual.React`). 애니메이션은 각 피어가 복제된 상태로 같은 클립을 재생하고 판정은 각자 보이는 팔다리 기준. 특수는 행동 단계(`NetPhase`)·경직 끝 시각·제압 대상 복제 → `Pose*`, 혀 선·구토·탱크 발소리는 각 피어. 탱크 바위는 네트워크 프리팹
+- 레벨: 문 열림/잠김, 셔터 시작 시각(진행도는 서버 시각으로 계산), 버튼/무전기 사용, 줍기 남은 수(0 이면 in-scene 은 `Despawn(false)`+비활성), 차량 경보 작동 시각, 질주 상태, 피날레 단계/마감/보트 출발 시각, 오픈 미션 목표 상태·방어 진행도·멈춤(0.2초마다). 영역 판정(`SurvivorZone`)은 서버, `HintZone` 만 각자 자기 생존자 기준
 - 1회성 이벤트(토스트·스팅어·호드 함성·피 튀김 등): 서버 코드는 `NetFx.Toast/Sound/SoundAttached/Stinger/BloodBurst…` → 자기 화면 + `NetEvents` RPC. 사운드는 `SoundIds`(SoundDef id 정렬 번호)로 보낸다
 - 디렉터 템포/패닉은 NV, 생존자별 긴장도는 `Survivor.Intensity` NV (클라이언트 음악 강도)
 
@@ -137,6 +158,12 @@ Builds/          플레이어 빌드 출력 (gitignore)
 ### 스크립트 실행 순서 (각 피어 로컬)
 `PlayerController/Bot.Update`(입력 채움) → `ThirdPersonCamera.LateUpdate`(50) → `AudioListenerRig`(60) → `WeaponHandler`(100, 조준·사격) → `ArmRig`(110) → `HUD`(200) → `SurvivorHUD`(210)
 
+### 렌더링 / GPU 인스턴싱 (2026-10-07, `L4DSceneBuilder.SetupRendering`, `Setup Project` 가 적용)
+- URP **GPU Resident Drawer = Instanced Drawing**(같은 메시 + 같은 머티리얼을 BatchRendererGroup 로 자동 인스턴싱. Forward+ 필요 — 이미 Forward+) + **GPU 오클루전 컬링** + **작은 메시 컬링(화면 0.5%)** + BatchRendererGroup 셰이더 변형 Keep All(GraphicsSettings `m_BrgStripping`) + **정적 배칭 끔**(합친 메시는 인스턴싱 불가). 레벨·나무·바위·소품이 거의 전부 공유 프리미티브(큐브/구/원기둥)라 대상이 많다
+- 측정(`DevTools.RenderStats`, 개발 빌드 1280×720, 오픈 미션 4시점 / 챕터 1 3시점): 정적 배칭 6.32·4.70·4.64·4.55ms → **GRD 만 켜면 8.0·6.6·6.5·7.6ms 로 오히려 느려짐**(정적 배칭 + SRP Batcher 가 이미 CPU 를 덜 쓰고, GRD 는 인스턴스 관리 비용 + SetPass 2배) → GRD + 오클루전 4.72·5.07·4.77·4.64ms (가장 무거운 들판 전경 −25%, 삼각형 289만→129만, 나머지 ±0.4ms). 챕터 1: 5.27·4.61·4.40 → 5.14·4.65·4.21. 에디터에선 드로우콜 −55~60%(4,223→1,698 등)
+- 화면 비교로 사라지는 물체 없음 확인, 가림 반투명(MaterialPropertyBlock)·상호작용 하이라이트(`Graphics.RenderMesh`) 정상. 비교: `invoke L4D.EditorTools.L4DSceneBuilder.SetupRenderingNow occ|on|off`(기본 occ, on = GRD 만, off = 정적 배칭) → 플레이 다시 시작/플레이어 빌드 다시
+- ⚠ BatchRendererGroup 변형 때문에 셰이더가 많아 **첫 플레이어 빌드 ~24분**(이후 증분 15~20초). 에디터는 플레이 시작 직후 몇 초 셰이더 컴파일로 끊긴다(측정은 예열 후)
+
 ### 레이어 / 물리 (`Layers.cs`, `L4DBuildUtil.SetupLayers`)
 - 8 Survivor · 9 Infected · 10 Debris(시체) · 11 Interactable(트리거) · 2 Ignore Raycast(이벤트 영역)
 - **Survivor↔Infected 물리 충돌은 의도적으로 끔.** 좀비 무리가 CharacterController 를 밀거나 발판이 되던 문제 때문. 대신 `SurvivorMotor.ApplyBodyBlock` 이 좀비 쪽으로 향하는 속도를 깎고(바디블록), `CommonInfected.KeepOffSurvivors` 가 0.7m 거리 유지.
@@ -144,15 +171,79 @@ Builds/          플레이어 빌드 출력 (gitignore)
 
 ### 이동 / 카메라
 - `SurvivorMotor`: 목표속도로 `MoveTowards` 가감속(지상 16/13 m/s², 공중 4), 달리기 5.2 / 스프린트 7.6 / 앉기 2.2, 스프린트 방향전환 드래그, 넉백 `AddImpulse`, 끌려감 `ForcedVelocity`, 누운 자세 `Prone`(캡슐 0.7m).
+  - **바닥 붙이기**(2026-10-05, `groundSnapDistance` 0.5m): 직전 프레임에 서 있었고 올라가는 중(점프/넉백)이 아니면 캡슐 아래 구를 SphereCast 해 걸을 수 있는 경사면 그만큼 내린다. CharacterController 는 내리막에서 떠서 공중 판정(스프린트 해제·탄퍼짐 ×2·공중 자세)이 나던 문제. 오픈 필드 언덕을 스프린트로 내려가도(하강 4 m/s) grounded 유지 검증
+  - **step offset 천장 제한**(2026-10-06, `LimitStepOffset`): CharacterController 는 옆으로 가기 전에 stepOffset(0.4) 만큼 올려 보는데, 낮은 틈에서는 올라간 캡슐 머리가 천장 모서리에 걸려 막혔다(슬라이딩/앉아서 지나가기) → 매 프레임 머리 위와 가는 쪽 바로 앞의 빈 공간만큼만 올린다
+- **파쿠르**(2026-10-06, `SurvivorMotor` 소유자 시뮬레이션 + `ParkourNet` 복제):
+  - 감지(`TryParkour`): 무릎/허리 높이 레이(공중이면 허리/가슴) → 벽면(수직, 진행 방향과 60° 이내) → 그 위에서 아래로 윗면 높이 → 윗면이 끝나는 깊이. 0.45~1.35m 이고 1.9m 안에서 끝나며 너머에 착지할 곳이 있으면 **뛰어넘기**, 아니면 2.25m(공중 2.65m)까지 **올라서기**(천장이 낮으면 웅크린 채). 실패 이유는 `ParkourFail`(Report `pkFail`)
+  - 입력: 장애물 앞에서 Space(없으면 그냥 점프), Space 를 누르고 이동하면 닿는 장애물을 알아서 넘고, 공중에서 누르고 있으면 턱을 붙잡는다(0.05초마다 검사). 끝나면 0.25초 쿨다운
+  - 이동: 뛰어넘기/올라서기 동안 **CharacterController 를 끄고** 경로를 따라간다 — 뛰어넘기 = 3차 베지어(시작 → 벽 앞 위 → 먼 모서리 위 → 착지, 시간 = 경로 길이 / 들어온 속도×0.9, 0.4~0.77초, 끝나면 들어온 속도 유지), 올라서기 = 벽 앞으로 붙어 턱 높이까지(60%) → 윗면으로(40%), 0.45+0.22×높이 초. 다운/제압/스모커 혀/순간이동이면 그 자리에서 취소
+  - 슬라이딩: 스프린트(≥5.6 m/s) 중 앉기를 누르면 속도 ×1.12 → 0.85초 동안 앉기 속도로 감속, 방향은 초당 50°만 틀고 캡슐 0.85m(1.15m 틈 통과, 앉은 키 1.2 는 못 지남). 낮은 틈 밑에서는 앉은 키가 들어갈 때까지 계속 미끄러진다. Space 면 일어서며 그 속도로 점프, 막히거나 떨어지면 끝
+  - 동작 중엔 총을 내리고 사격/조준 불가(`PlayerController`), 올라서기 중엔 두 손이 턱을 잡으므로 총을 숨긴다(`WeaponHandler.Holstered`), 몸 방향은 모터가 정한다. 봇은 파쿠르를 쓰지 않는다
+  - 복제: 소유자 쓰기 NV 하나(종류·시작 서버 시각·길이·손 짚는 점·방향·윗면 높이), 위치는 기존 NetworkTransform. 다른 피어의 진행도 = (Net.Now − 시작 − 0.1초 보간 지연) / 길이. 동작 중 `MotorNet.grounded=false`
+  - 자세(`SurvivorModel.UpdateParkour/ParkourLeg`, 진행도 창 함수 가중치. 2026-10-07 부터 이 자세를 구운 `Parkour_*` 동작 클립으로 재생 — 아래 뛰어들기의 "동작 클립"): 뛰어넘기 = 골반 −0.42m·왼쪽으로 기울어 왼손으로 윗면을 짚고 두 다리를 오른쪽으로 접어 넘김 / 올라서기 = 두 손으로 턱을 잡고 오른발은 벽, 왼 무릎을 턱 위로 / 슬라이딩 = 골반 0.4m 높이·뒤로 32° 젖힘, 오른 다리를 앞으로 뻗고 왼 다리는 접고 왼손으로 바닥을 짚음(목/가슴은 앞으로 보정)
+  - 소리(`SurvivorAudio.UpdateParkour`, 각 피어): 뛰어넘기/올라서기 시작 = `vault`(손바닥 퍽 + 휙 + 장비), 올라서기 끝 = 발소리, 슬라이딩 = `slide`(바닥 마찰 루프 같은 1회성, 끊기면 페이드)
+  - 테스트 야드 코스(사격장 동쪽, +x 로 달림): z=4 줄 난간 0.9 → 벽 1.25 → 넓은 탁자 1.0×1.6 → 블록 1.9(올라서기) → 턱 2.5(점프 후 공중에서 붙잡기), z=10 줄 1.15m 틈(슬라이딩)
+  - 좀비는 수직 2.1m 차이까지 공격한다(턱/차 위에 올라선 생존자, 이전 1.6m)
+- **뛰어들기**(2026-10-07, Helldivers 2 식, `ParkourKind.Dive → Prone → GetUp` — 파쿠르와 같은 소유자 시뮬레이션 + `ParkourNet` 복제):
+  - 입력(`PlayerController`): Space 첫 번째는 그대로 점프(장애물 앞이면 파쿠르), 0.3초 안에 두 번째면 `Motor.Dive(이동 방향)` — 이동 입력이 없으면 몸이 보는 쪽. 땅이거나 점프한 지 0.6초 안이면 공중에서도(첫 Space 의 점프 곡선에서 이어서), 슬라이딩에서도 된다. 뛰어넘기/올라서기·다운·제압·끌기 중엔 안 됨
+  - 이동(`SurvivorMotor.StartDive/Land/UpdateProne`, CharacterController 켠 채): 수평 7.2 m/s(그 방향 속도가 더 빠르면 그대로) + 위로 4.2 m/s, 공중에선 방향 조종 없음, 캡슐 0.9m → 착지하면 엎드림(캡슐 0.7m), 배로 미끄러지며 10 m/s² 로 감속. 달리다 뛰면 약 3.4m 날아 2.5m 미끄러진다. 엎드린 지 0.35초 뒤 이동·Space·스프린트·앉기 입력이면 일어서기 0.45초(앉기로 일어서면 앉은 채, 머리 위가 막혔으면 계속 엎드림). 끝나면 0.5초 쿨다운
+  - 엎드림 중 조준·사격 가능(`WeaponHandler.Crouching` 취급 = 탄퍼짐 ×0.75). **다리(몸 방향)는 엎드린 방향에 고정**(돌아눕지 않음)이고, 화면을 돌리면 상체가 몸 긴 축으로 굴러 따라간다(사용자 요청, 배틀필드식 — `SurvivorModel.UpdateProneRoll/ProneUpperBody/LookHead`): 총구가 다리 방향에서 35° 까지는 배를 깐 채 허리·가슴을 월드 위축으로 비틀기 → 100° 에 모로 누워(구르기 90°, 가슴이 조준 쪽) → 170° 에 등을 대고(180°) 상체를 55° 일으켜 벌린 다리 사이로 겨눈다. 골반은 구르기의 60% 만 따라가다 등을 대면 다 따라가(±180 을 넘어도 같은 자세라 안 튐), 무릎·발끝은 구른 몸 앞쪽으로, 머리는 바인드 자세의 얼굴 방향을 총구 쪽으로 돌린다. 구르기는 초당 9 로 평활
+  - 자세(`SurvivorModel`, 진행도 가중치 `_dive/_proneW/_kneel`): 공중 = 골반을 72° 앞으로 눕혀 다리를 뒤로 늘어뜨림(슈퍼맨), 엎드림 = 88° 눕혀 골반을 바닥 0.2m·0.2m 뒤로, 다리는 뒤로 뻗고 발끝이 바닥, 고개를 들고 조준 좌우는 월드 위축으로 가슴·머리. 일어서기 = 팔로 밀며 눕힘이 풀리고 오른발을 앞에 딛고 왼 무릎을 꿇었다가 선다. 총·손은 기존 무기 팔 IK 그대로(조준 피벗이 어깨를 따라 바닥 높이로)
+  - 소리(`SurvivorAudio`): 뛰어들 때 `vault`(휙+장비), 배로 착지 = `land` + `slide`(쓸림), 일어설 때 발소리
+  - **동작 클립**(2026-10-07, `Animations/Survivor/Actions/*.anim`, `GameDatabase.actionClips` = `SurvivorActionClips`): 뛰어들기·파쿠르·다운 계열의 절차 자세를 휴머노이드 머슬 클립으로 구워 두고 그 클립을 재생한다. **이후엔 Animation 창에서 손으로 다듬는 에셋**(다시 구우면 덮어씀)
+    - 클립 16개, 세 묶음(묶음마다 다 있어야 켜짐 — `HasDive/HasParkour/HasDown`): 뛰어들기 = `Dive_Air`(슈퍼맨) / `Prone_Aim_000~315`(엎드림 조준 8방향: 다리 반대쪽 0° 부터 시계 방향 45°씩, 배·모로·등) / `Prone_GetUp`(0.45초 16키) · 파쿠르 = `Parkour_Vault`(뛰어넘기 길이 16키) / `Parkour_Mantle`(올라서기 1.5m 기준 길이 16키) / `Parkour_Slide`(한 자세) · 다운 = `Down_Idle`(주저앉아 뒤로) / `Dead`(옆으로) / `Pinned_Hunter`(등을 대고 얼굴 막기) — 한 자세 클립은 같은 키 2개
+    - 재생(`SurvivorAnimator`): 이동 믹서에 같이 넣고 동작 가중치 합만큼 이동 가중치를 줄인다(합이 1 을 넘으면 정규화). 엎드림은 평활한 조준 각도의 이웃한 두 클립을 섞고, 일어서기·뛰어넘기·올라서기는 진행도로 시각. `SurvivorModel` 은 상태 가중치(`_diveS/_proneS/_getUpS`, `_vaultS/_mantleS/_slideS`, `_downS/_deadS/_pinnedS`)를 계산해 그 묶음 클립이 있으면 클립으로, 없으면 절차 자세 가중치(`_dive`, `_vault`, `_down` …)로 보낸다(클립을 지우면 절차로 돌아간다). 조준 여부·총 자세·손 IK 같은 판단은 항상 상태 가중치로 → **세상에 따라 달라지는 손은 클립 위에 그대로**: 올라서기 = 턱 잡는 두 손, 뛰어넘기 = 윗면 짚는 왼손, 슬라이딩 = 바닥 짚는 왼손, 사망/제압 = 팔 자세. 동작 클립 중(`_actionW`)엔 발 고정·다리 비틀기·선 자세 조준 비틀기·관성 기울기·**발 지면 보정**을 끈다(다운 땐 몸이 바닥보다 5cm 떠 있어 보정이 몸 전체를 내려 허벅지가 바닥에 묻혔다)
+    - 확인: 엎드림 0°·60°(45/90 블렌드)·90°·135°·180°·−90° 촬영 + 0/90/180° 뼈 위치 1cm 안, 뛰어넘기 0.37/0.60·올라서기 0.31/0.55/0.81·슬라이딩 진행도 촬영, 다운·헌터 제압·사망 촬영 + 다운 뼈 위치(머리·골반·무릎·발) 절차와 0.00 차이
+    - 굽기: 플레이 중(테스트 야드, 봇·디렉터 끔) `invoke L4D.DevTools.BakeActionClips` → `BakeActionStatus` 가 `done 16 clips` → `invoke L4D.EditorTools.SurvivorAnimationBuilder.WriteActionClips`(저장 + DB, 플레이 중이면 그래프 다시 만듦). 내 생존자를 그 자리에 엎드린 상태(`DevForceProne`)로 두고 `SurvivorModel.Bake`(자세 가중치·조준 각·진행도 고정, 평활 없음, 파쿠르 손 짚는 점은 몸 기준 그럴듯한 자리)로 절차 자세를 세운 뒤 `DevTrace.LateUpdate`(실행 순서 500, SurvivorModel 뒤)에서 `CaptureHumanPose`. 대기는 프레임 수로 — `WaitForEndOfFrame` 은 Game 창이 그려지지 않으면(다른 Unity 탭을 보는 중) 오지 않아 굽기가 멈췄다. `Build Survivor Animations` 는 폴더에 있는 클립을 DB 에 넣기만 한다
+    - ⚠ 이때 찾은 버그: **무기 팔 클립(`_hold/_reload`)의 발 IK 가 켜져 있었다** — 팔만 마스크해도 팔 클립(서 있는 다리 자세)의 발 목표가 발을 끌어당겨, 엎드림 클립에서 다리가 몸 쪽으로 접혔다(Playable 평가 직후 허벅지 머슬 1.01 vs 클립 0.07). `SetApplyFootIK(false)` 로 고친 뒤 앉아 걷기 디딘 발이 완전히 고정(미끄러짐 0)되고, 걷기는 0.27→0.4 m/s 안팎, 달리기·옆걸음은 그대로(0.2~0.4, 측정 잡음 있음)
+  - 복제: 원격 피어는 단계·진행도로 같은 자세, 공중 단계는 `MotorNet.grounded=false`, 엎드림/일어서기는 땅. 에디터 호스트 + 빌드 클라이언트로 원격 뛰어들기·엎드림·일어서기 확인
+  - 확인: `Report`/`TeamInfo` 의 `pk=Dive|Prone|GetUp:진행도 ccH`. 재현: `Move 0,1` → `Trace 3,frames` + `Press Jump` + `After 0.15,Press,Jump` (+ `After 0.3,Move,0;0` 로 엎드린 채 멈춤)
 - 몸 회전: 평소 이동 방향, 조준 중이거나 사격 후 1.2초는 카메라 방향 (HD2Like 규칙).
   - **총-몸 각도 제한**(2026-09-30): 총(팔)은 항상 크로스헤어를 따라가므로, 몸 방향이 총구 수평 방향에서 `maxAimTwistRight` 60°(총이 몸 오른쪽) / `maxAimTwistLeft` 45°(총이 가슴 앞, 오른쪽 어깨 피벗이라 좁음)를 넘으면 몸이 따라 돈다. 정지 중엔 필요한 만큼만 돌고, 이동 방향이 한계를 넘으면 뒤쪽일수록 조준 방향으로 모아 정후진 = 조준 방향을 본 채 뒷걸음(×0.8), 옆걸음 = 오른쪽 +30°/왼쪽 −45°. 빠르게 돌려도 한계+20°(`aimTwistHardMargin`)는 강제. 스프린트/무기 꺼내는 중(총이 몸 방향으로 내려감)엔 적용하지 않는다. 치료·소생 중에도 제자리 회전.
-- `ThirdPersonCamera`: 기본(거리 3.4, 어깨 0.75, FOV 65) ↔ 조준(2.1, 0.85, FOV 50) 블렌드, SphereCast 벽 충돌. 카메라와 플레이어 사이에 낀 캐릭터는 `forceRenderingOff`로 숨긴다. `GetAimPoint`는 크로스헤어가 가리키는 월드 지점을 준다.
+    - **봇도 같은 규칙**(2026-10-06, `SurvivorBot.UpdateFacing`): 봇의 총은 목표 또는 리더가 보는 방향을 따라가는데 몸은 이동/목표 방향만 봐서 팔만 비틀리던 문제. 목표 방향 → 한계(같은 프리팹의 `PlayerController` 값) 적용 → 하드 클램프를 공용 정적 함수(`PlayerController.GunYaw/LimitTwist/ClampTwist`)로 같이 쓴다. 따라갈 때 리더 시선과 이동 방향이 크게 다르면 조준 방향을 본 채 옆걸음/뒷걸음. 스프린트·꺼내는 중·총을 집어넣은 동안(소생/치료)은 제외. `DevTools.Bots` 에 body/gun/twist 표시
+- `ThirdPersonCamera`: 기본(거리 3.4, 어깨 0.75, FOV 65) ↔ 조준(2.1, 0.85, FOV 50) 블렌드, SphereCast 벽 충돌. 카메라를 가리는 캐릭터는 **디더 반투명**(아래).
+  - **가리는 캐릭터 반투명** (2026-10-06, `OcclusionFader` + 셰이더 그래프 `L4D/CharacterOcclusionFade`): 카메라 → 플레이어의 머리/가슴/발 세 줄(캡슐 r0.35)과 카메라 앞 1.1m 구에 걸린 캐릭터(체력 컴포넌트 루트)를 거리에 따라 불투명도 0.18(붙음)~0.5(2.2m) 로, 초당 5 속도로 서서히. 이전엔 `forceRenderingOff` 로 갑자기 사라졌다(콜라이더가 모델보다 작아 머리 한 줄만 보면 다리를 가리는 팀원도 놓쳤음)
+    - 그래프: URP Lit(메탈릭, 양면, 알파 클립) + URP Lit 과 같은 이름의 속성(`_BaseMap/_BaseColor/_BumpMap/_BumpScale/_MetallicGlossMap/_Metallic/_Smoothness/_OcclusionMap/_OcclusionStrength/_EmissionMap/_EmissionColor/_Cutoff`) + `_BaseTiling/_BaseOffset`, `_UseMetallicMap`, `_UseCutoff`, `_UseAlpha`(원본 표면 모드), `_Fade` → 알파 = 원본 알파 × `_Fade` → **Dither** 노드 → 클립 0 (화면 도어 투명: 정렬 문제 없음, 깊이 유지)
+    - 런타임: 평소엔 원래 머티리얼 그대로. 가릴 때만 원본(URP Lit/Simple Lit/Complex Lit)마다 페이드 머티리얼을 하나 만들어(`CopyPropertiesFromMaterial` + 타일링/모드/금속맵/발광 키워드 보정) 바꿔 끼우고, 투명도는 렌더러별 `MaterialPropertyBlock._Fade`(같은 모델을 쓰는 다른 캐릭터에 번지지 않음). 다 돌아오면 원래 머티리얼로 되돌리고 원래 블록이 없던 렌더러는 블록을 지운다(SRP 배처). 지원 안 하는 셰이더(파티클·언릿·손전등 빛줄기)는 0.5 아래에서 렌더링만 끈다. 0.5초마다 렌더러를 다시 모아 무기 교체를 따라간다
+    - 셰이더는 `GameDatabase.occlusionFadeShader` 로 참조(빌드 포함, `L4DSceneBuilder.AssignShaders` 가 씬 빌드 때 / `invoke L4D.EditorTools.L4DSceneBuilder.AssignShadersNow` 로 DB 에만). 확인: `DevTools.Occlusion`(반투명 중인 캐릭터·fade·지원 안 되는 렌더러 수 + 지금 걸리는 콜라이더) `GetAimPoint`는 크로스헤어가 가리키는 월드 지점을 준다.
+
+### 캐릭터 모델 (2026-10-03, `SurvivorModel` · `CharacterModelFactory`)
+- 생존자 표현 = 외부 VRChat 아바타. 슬롯별 `GameDatabase.survivorModels`: **0 하진 = ENO 검정, 1 도윤 = Rastachka, 2 미아 = ENO 멀티캠(야간투시 헬멧), 3 카터 = Rastachka**. `Survivor.ApplySlot` 이 모든 피어에서 같은 모델을 입힌다. 프리미티브 몸은 렌더러만 끈다(`renderer.enabled`, 카메라 가림 처리의 `forceRenderingOff` 와 충돌하지 않게). 콜라이더(CharacterController)·조준 피벗·아이템·손전등은 그대로 → 게임 규칙 불변. DB 가 비면 프리미티브로 돌아간다
+- 모델 프리팹(Generated/Prefabs/Characters): `CharacterModelFactory` 가 ENO 는 `_ENO3D.unity`/ALTGEAR 씬에 배치된 ENOA 인스턴스를 복제(씬의 머티리얼/옷 설정 유지), Rastachka 는 프리팹에서 만든다. 손에 들 총·권총·슬링·칼, FinalIK·VRChat·오디오·카메라·콜라이더·파티클은 떼고 루트 Animator(꺼진 상태, 휴머노이드 아바타용) 만 남김. 원본 안을 가리키는 Unity 컨스트레인트(장비 피스톤 등)는 유지
+- **클립 애니메이션** (2026-10-06, `SurvivorAnimator` + `SurvivorModel`): DB 에 `survivorAnims`(SurvivorAnimSet)가 있으면 아래 절차 애니 대신 클립으로 움직이고, 그 위에 절차 보정을 덮는다. 없으면(또는 `DevTools.AnimMode procedural`) 아래 절차 애니 그대로
+  - 원본: **Kevin Iglesias Human Basic Motions FREE 2.4 남성판**(2026-10-07 사용자가 비교 후 선택, Asset Store 표준 EULA — 상업 가능·재판매 금지·공개 저장소 금지) — 대기·**걷기/달리기 8방향**·스프린트(앞)·낙하(공중 루프). 앉아 대기/걷기는 Kevin 무료판에 없어 Quaternius UAL(CC0) 클립. 이전 기본이던 Quaternius 는 앞쪽 이동뿐이었다. Mixamo 는 로그인이 필요해 쓰지 않음
+  - **8방향**(`SurvivorAnimSet.walkDirs/jogDirs`, 앞부터 시계 방향 45°씩): 몸 기준 이동 방향(`SurvivorModel._moveAngle`, 0.1초 평활)의 이웃한 두 방향 클립을 각도 비율로 섞는다. 클립마다 그 방향으로 디딘 발이 밀리는 속도를 모델에 입혀 다시 재고(하진: 걷기 2.2 / 달리기 4.2~4.4 m/s), 위상 기준 = 왼발이 그 방향으로 가장 나간 시점. 8방향 세트에선 다리 비틀기·거꾸로 재생을 하지 않고, **스프린트 클립은 스프린트 상태로만** 고른다(속도로 섞으면 달리기 클립(4.2)보다 빠른 5.2 m/s 옆걸음에 앞으로 뛰는 다리가 55% 섞여 미끄러졌다 → 달리기 클립을 1.2배속). 빌더는 방향마다 그 방향을 앞으로 돌려 놓고 재며 이동 방향 오차(travel)를 로그에 남긴다(전부 0°)
+  - `SurvivorAnimator`(모델당 PlayableGraph, 수동 평가, 각 피어 로컬): 레이어 0 = 이동 믹서(속도 구간 대기→걷기→조깅→스프린트, 앉기 비율로 앉은 클립, 공중 비율로 점프 루프), 레이어 1 = **무기 팔 클립**(AvatarMask 팔·손가락, 유지 ↔ 재장전 진행도). 걸음 클립은 **위상 하나를 공유**(빌더가 잰 "왼발이 가장 앞" 위상으로 정렬)하고 `실제 속도 / (클립 속도 × 길이)` 로 진행. 클립 속도는 시작할 때 **그 모델에 클립을 적용해 다시 잰다**(디딘 발 = 두 발 중 낮은 쪽이 뒤로 밀리는 속도의 70 백분위, 아바타별 캐시: 하진 걷기 1.14/조깅 5.92/스프린트 7.44/앉아 0.79 m/s — 휴머노이드 리타겟은 모델 비율마다 보폭이 달라 마네킹 값으로는 미끄러졌다). 위상이 0/0.5 를 지날 때 발소리(`SurvivorAudio`)
+  - `SurvivorModel` 프레임 순서: 그래프 평가 → **다리 방향 비틀기**(옆/비스듬히 = 골반을 이동 방향으로 최대 90°, 척추로 되돌려 상체는 조준 유지 / 뒤로 = 클립 거꾸로 + 다리는 이동 반대 방향, 115°/95° 히스테리시스) → (동작 클립이 없을 때) 다운·사망·제압·파쿠르는 그 비율만큼 **바인드 자세로 섞어** 기존 절차 자세 → 발 지면 보정(동작 클립 중엔 끔)(발 밑 레이 → 계단/경사만큼 발 올리고 낮은 쪽만큼 골반 내림) → 골반·척추 조준 비틀기(클립 중엔 걸음 바운스·앉기 낮춤 없음, 관성 기울기 절반) → 다리 IK(클립 발 + 지면 + **발 고정**) → 조준 피벗 → 팔 IK
+  - **차분한 걸음 값은 세트별**(`SurvivorAnimSet.overrideGait` + `gait`, 없으면 `SurvivorModel` Clip Gait 컴포넌트 값 = 아래 Quaternius 용). **Kevin**: grounded 0(걷기 안 섞음)·hipBobKeep 0.5·hipDipKeep 0.7·movingCrouch 0.03·footLiftKeep 1·upperBodyCalm 0.6·gunSteady 0.7 — 원본이 이미 낮게 움직여 Quaternius 값을 그대로 걸면 오히려 미끄러졌다(달리기 0.27→1.15 m/s). 측정(실시간, `FootSlip`): 디딘 발 미끄러짐 달리기 0.23 / 스프린트 0.25 / 옆걸음 0.22 / 비스듬히 0.20 / 뒷걸음 0.53 / 걷기 0.27 / 앉기 0.20 m/s, 골반 흔들림 달리기 1.1cm, 두 발 뜸 달리기 21%·옆걸음 24%·스프린트 46%. (같은 조건 Quaternius+보정: 달리기 0.86, 스프린트 ~1.6) `DevTools.Gait 값들` 로 실행 중 조정(컴포넌트 값 사용), `Gait set` 으로 세트 값 복귀
+  - **차분한 걸음 (Quaternius 용 컴포넌트 값)**(2026-10-06 — "경박하다/통통 튄다"는 피드백으로 두 번 강화): ① 걷기↔조깅 기준 속도를 조깅×1.7 로 올려 달리기(5.2 m/s)를 걷기 55% + 조깅 45% 로 섞고, 스프린트 클립은 속도가 아니라 **스프린트 상태**로 고른다(조깅·스프린트를 속도로 섞으면 체공이 늘었다) ② 골반 높이를 0.45초 평균 쪽으로: 위로 튀는 건 20%, 디딜 때 꺼지는 건 50% 만 남김 ③ 이동 중 골반 8cm 낮춤(발은 클립 위치로 IK → 무릎이 굽은 낮은 자세. ②에서 꺼짐을 누른 만큼 다리가 펴지므로 이 여유가 없으면 디딘 발이 끌린다) ④ 스윙 발이 4cm 위로 드는 부분만 35% 로(원래 낮은 걷기 스윙까지 줄이면 발을 끈다) ⑤ 척추·목·머리 회전을 0.35초 평균 쪽으로 80% 거름(평균 기울기는 유지) ⑥ **총(조준 피벗) 높이**를 0.15초 평균 쪽으로 75% 거름(손은 총을 따라감). 대기→걷기 구간은 대기 비율만큼 보폭이 줄어든 것으로 위상을 계산(안 그러면 고정된 발과 클립 발이 벌어져 풀 때 휙 끌림)
+    - 측정(원본 클립 → 차분한 걸음): 골반 흔들림 달리기 8.1→1.8cm, 스프린트 5.7→2.3, 걷기 2.6→0.8 / 총 높이 흔들림 달리기 8.2→0.9cm / 두 발이 다 뜬 시간 걷기 38→6%, 달리기 61→32%, 스프린트 52→29%. 디딘 발은 고정(프레임 로그 v=0)이고 `plantedSlip` 증가분은 낮게 내려오는 착지 직전 발. `DevTools.AnimMode raw` 로 원본 비교, `DevTools.Gait g,bob,crouch,lift,calm[,dip,gun]` 으로 실행 중 조정
+  - **발 고정**: 걸음 위상의 디딤 구간(왼발 0.92~0.5, 오른발 +0.5)에서 클립 발이 낮으면(바닥 발목 높이 +12cm) 그 자리에 묶고, 구간 끝·들림(+16cm)·늘어남(35cm)이면 0.1초에 걸쳐 클립 발로 돌아간다. 달리기 클립은 착지 순간 발이 아직 앞으로 미끄러지는데 닿는 즉시 묶는다. 디딘 발 미끄러짐(`DevTools.FootSlip`, m/s, 절차→클립): 걷기 1.15→0.28, 조깅 2.10→0.51, 스프린트 3.20→1.62, 앉기 1.44→0.41, 옆걸음 2.30→0.94, 뒷걸음 1.99→0.29
+  - **무기 팔 클립**(`WeaponData.arms` = `WeaponArmPose`): 무기마다 `Arms_<무기>_Hold`(근접 포함 8개) + 총은 `Arms_<무기>_Reload`(재장전 길이, 샷건은 한 발 주기). 손가락 모양·손 위치·팔꿈치 꺾임·손바닥 방향을 클립이 정한다. 빌더가 기준 모델(하진/ENO)에 클립을 적용해 손바닥 중심·손가락 방향·손바닥 법선·팔꿈치를 **총 모델 로컬**과 **몸(가슴 위치 + 가슴이 바인드에서 돈 만큼 돌린 몸 방향) 좌표** 두 가지로 구워 둔다(재장전은 25 표본 + 표본별 "총 기준 비율" — 탄창 주머니 구간은 몸 기준). 런타임은 손가락 = 팔 레이어 클립 그대로, 손 = 구운 목표로 IK → 총이 조준 관성·반동·밀치기·근접 휘두르기·재장전 기울기로 움직여도 손이 붙어 따라간다
+    - 처음 생성 규칙(빌더 코드): 오른손 = 손잡이 감싸고 검지는 방아쇠 / 왼손 = 소총·SMG 총열 덮개 받침, 샷건 펌프 감싸기, 권총 쥔 손 감싸기, 근접 양손 자루, 마체테 빈손은 가슴 앞. 재장전(탄창 무기): 덮개 → 탄창 → 빼서 내림 → 왼쪽 허리 주머니 → 새 탄창 → 60% 삽입(총의 탄창 끼움과 같은 시점) → 툭 → 덮개 / 권총: + 슬라이드 당김 / 샷건: 구멍 → 주머니 → 구멍 아래 → 밀어 넣음. 탄창 삽입구는 손잡이 사이를 보간한 추정 위치
+    - 재장전 중 총은 오른쪽으로 24° 굴리고 총구를 10° 내린다(`WeaponHandler`, 샷건 0.8·권총 0.5 배). 원격 피어도 재장전 시작/탄 넣음 시각으로 진행도를 잰다
+  - 확인: `DevTools.Anim [이름]`(가중치·위상·클립 속도·다리 비틀기·절차 비율·팔 레이어·발 고정·재장전 왼손) · `View`(자세 확인 카메라) · `FootSlip`/`FootSlipResult`/`FootLog` · `AnimMode clip|procedural`
+  - **이동 클립 세트 후보 비교** (2026-10-07, `SurvivorAnimationCandidates.cs` — 사용자가 비교 페이지를 보고 **Kevin 남성**을 골랐다, `DefaultCandidate`): `Build Survivor Animations` 가 기본 세트 다음에 후보 세트를 만들어 `GameDatabase.survivorAnimCandidates`(기본 포함 7개) 에 넣는다 → `Generated/Data/AnimSets/<id>.asset`. 개발 중 **F8 / Shift+F8** = 내 화면 모든 생존자의 세트 순환(토스트), `DevTools.AnimSet [번호|이름|next|default]`. 각 피어 로컬(복제 안 함), 기본값은 `survivorAnims`
+    - 후보: Kevin Iglesias 남/여(Human Basic Motions FREE, 수작업, 원본 걷기 2 / 달리기 4 / 스프린트 6 m/s, 앉기 없음) · KayKit 기본/소총(CC0, 캐주얼 과장 동작, 앉기 없음 — Sneaking 은 발끝 걸음, Crouching 은 숙인 달리기) · CMU 모션캡처 35번/16번(RancidMilk FBX, 실제 사람, 달리기가 2.7~3.7 m/s 조깅이라 게임 속도에서 아직 미끄러짐). 빠진 동작(앉기·대기·점프)은 Quaternius 클립
+    - 팩 정의(`Pack`): 뼈 이름 매핑으로 휴머노이드 아바타를 직접 만든다. **아바타 기준 자세가 틀리면 다른 모델에 입혔을 때 다리 앞뒤가 뒤집힌다**(뒷걸음질) — `MeasureOn 클립FBX,클립` 으로 하진에 입혀 이동 방향(travel 0° 정상, 180° 뒤집힘)을 확인. Kevin = 애니 FBX 바인드 자세가 T 자세가 아니라 원본처럼 `HumanM/F_Model` 아바타 복사(원본 .meta 유지, `keepAvatar`) / KayKit = -Z 를 보는 리그(뼈 회전이 전부 0)라 그대로면 다리 앞뒤만 거울처럼 뒤집힌다 → `T-Pose` 테이크 첫 프레임을 기준 자세로, 아마추어(Rig_Medium)를 기준 자세에서 Y 180° 돌리고 클립 `rotationOffset` 180° 로 되돌림. 편집 모드 샘플링(`MeasureOn`)은 rotationOffset 을 적용하지 않아 여전히 180° 로 나오지만 게임(Playable)에선 정상(원본 그대로 디딘 발 미끄러짐 0.2~0.7 m/s)
+    - 모션캡처(`rootMotion`): CMU FBX 는 TimeMode 가 30fps drop-frame(7)이라 Unity 가 1fps 로 읽었다 → 풀어 둔 FBX 만 6(30fps)으로 고침(`scratchpad fbxinfo.py --fix`, 원본 zip 그대로). 루트 이동·회전은 추출해 버리고 높이는 발 기준(원본 높이면 발이 뜸), 한 테이크에서 자세·속도가 가장 잘 이어지는 구간을 자동으로 잘라 루프(`FindLoop`, 앞 15%·뒤 10% 제외, 0.55~2.8초). `AnalyzePack cmu [파일]` 로 테이크별 루프 구간·속도·이동 방향을 보고 골랐다(139번 피험자는 몸이 진행 방향에서 돌아가 있고 대기는 다리가 꼬여 제외)
+    - `SurvivorAnimSet.Loco.cycles` = 클립 한 바퀴의 걸음 주기 수(왼발 앞뒤 움직임의 DFT 기본 주파수 1~4). 위상은 주기 단위라 여러 주기 루프도 같은 위상으로 섞인다. 측정은 다리 0.5~1.5m 밖이면 다리 0.85m 기준으로 환산(센티미터 뼈대·치비 마네킹)
+    - 비교 영상: `DevTools.AnimDemo 폴더,프레임,x,y,z,yaw[,세트들(1;3)][,동작들(idle;walk;run;sprint;crouch)][,카메라 x;y;z]` — `Time.captureFramerate` 30 으로 게임 시각을 고정하고 HUD 를 끈 채 세트 × 동작마다 같은 직선을 걸어 화면 가운데를 JPG 로(+ `stats.txt` 발 미끄러짐/골반 흔들림), 진행은 `AnimDemoStatus`. 테스트 야드 레인 `-6,0.05,-26` yaw 0. 원본 그대로 비교하려면 먼저 `AnimMode raw`
+    - 원본 보관: `ThirdParty/KayKit/`(zip), `ThirdParty/CMU_RancidMilk/`(463MB zip, gitignore), `ThirdParty/KevinIglesias/`(.unitypackage — Asset Store EULA 라 공개 저장소 금지). 비교 페이지: https://claude.ai/artifact/MdBwfMdLihomv3TLiMk4J5
+- 절차 애니(`SurvivorModel`, 실행 순서 120, 클립이 없을 때와 다운·사망·제압·파쿠르): 매 프레임 **바인드 자세 복원**(휴머노이드 뼈 + 골반 조상 — HumanPoseHandler 가 `Armature/root` 같은 비휴머노이드 뼈를 건드리기 때문) → 골반 높이/기울기(앉기 0.36m, 걸음 바운스, 가속도 기울기, 다운 = 주저앉아 뒤로, 사망 = 옆으로, 헌터 제압 = 등을 대고) → 척추·목·머리 **월드 축 FK**(총구 좌우 각도의 70% 를 상체가, 위아래는 상체+머리) → **다리 2본 IK**(발 목표 = 엉덩이 밑 바닥 + 이동 방향 보폭 −cos, 들어올림 sin, 주기 0.9+0.12×속도 Hz) → 조준 피벗을 모델 오른쪽 어깨(+`shoulderToPivot`)로 옮김 → **팔 2본 IK**(총 GripR/GripL, 아이템 = 조준 피벗 앞, 소생 = 팀원 양 어깨, 제압 = 얼굴 막기, 없으면 내림) + 손 방향(손가락/손바닥 법선) 맞춤. 손가락 쥔/편 자세는 초기화 때 머슬(`HumanPoseHandler`)로 한 번 계산
+  - 머슬로 몸을 움직이지 않는 이유: 척추 머슬을 바꾸면 무게중심 보정 때문에 발이 20cm 미끄러지고, 머슬 부호가 리그마다 직관과 반대(다리 Front-Back 은 감소 = 앞). 월드 축 FK + IK 는 리그의 본 축과 무관
+- 총: 돌격소총 = **GSR**(ENO 의 소총), SMG = **TKB-19**(Rastachka 의 불펍). 무기 규약대로 +Z 총구 / 원점 = 개머리 끝 / y = 총열 (`holdOffset` 은 외부 총일 때 WeaponFactory 가 매번 덮어씀). GSR 은 원본 VRChat 클립 경로(`VFX_RIFLEVerKa_root/VFX_RIFLE/...`)를 살린 계층 + 생성한 `GSR_Gun.controller`: 사격 = `gac_boltfired`(볼트 후퇴), 재장전 시작 = `gac_mag_ejectmag`(탄창 숨김, MagIn 까지 유지) → 60% = `gac_mag_inserted` → 끝 = 장전 손잡이 당김/놓음(×6/×4 배속). 탄피·떨어지는 탄창 파티클은 방출량 0 + `GunAnimator` 가 이벤트마다 `Emit(1)`. `WeaponModel.PlayFlash/Reload*` 에서 부르므로 원격 피어도 총성/재장전 소리와 같은 시점에 재생. TKB-19 는 VRChat 컨스트레인트를 떼어 저장 자세로 굳힌 정적 모델
+- 갱신: 메뉴 `L4DLike/Build Character Models`(모델·총 프리팹 + WeaponData + DB + 생존자 네트워크 프리팹). 씬 빌드는 이미 있는 프리팹을 그대로 쓴다. 모델·총을 바꾸면 `Build Survivor Animations` 도 다시(무기 팔 클립을 기준 모델·총에 다시 굽는다). 무기 픽업은 씬 빌드 때 모델이 구워지므로 총 모델을 바꾸면 씬도 다시 빌드. 생존자 프리팹이 바뀌면 플레이어 빌드도 다시(네트워크 프리팹 해시)
+- 처음 플레이 시 새 셰이더 변형이 비동기 컴파일되는 몇 초 동안 모델이 청록색으로 보일 수 있다(에디터 한정)
 
 ### 무기 · 드래그 관성 (`WeaponHandler`)
 - 총구 피벗(오른쪽 어깨)이 조준점을 `Mathf.SmoothDampAngle(yaw/pitch, aimSmoothTime, maxAimSpeed)`로 추종한다. 조준 중 ×0.7, 달리기 +60%, 앉기 ×0.85, 공중 ×1.4.
 - **반동은 총구 각도에 직접** 더해지고 같은 드래그로 복귀한다(카메라 킥은 작게 별도).
 - 탄은 **총구 방향** 히트스캔이다. 관통(감염자만), 거리 감쇠, 펠릿, 중립 대상(차량)에서는 멈춘다. 총성은 `Noise.Emit` 35m.
-- HUD 중앙 점 = 카메라 조준, 원형 레티클 = 실제 총구 조준점(크기 = 탄퍼짐).
+- HUD 원형 레티클 = 실제 총구 조준점(크기 = 탄퍼짐). **화면 중앙 고정 크로스헤어는 없다**(2026-10-06 제거): 카메라가 보는 곳이 아니라 총구가 향하는 곳만 표시
+- **상호작용 하이라이트** (2026-10-06, `InteractHighlight`, 각 피어 로컬 — 내 생존자의 `Interactor` 가 켬): 바라보는 대상(E 프롬프트) = 금색 외곽선 + 맥박 림 글로우, 근처(2.5m, 바깥 40% 에서 옅어짐)의 줍는 물건(무기·아이템·탄약, `CanInteract` 이고 카메라에서 가려지지 않은 것) = 은은한 하늘색 외곽선. 소진·잠김·소생 대상(팀원)은 없음
+  - 그리기: 대상의 메시를 `Graphics.RenderMesh` 로 한 번 더 (씬 오브젝트·원래 머티리얼 변경 없음) — 외곽선 = 뒷면을 법선 방향으로 2.5cm 부풀린 반투명 실루엣, 림 = 가산 프레넬. 읽을 수 있는 메시는 위치별로 법선을 합친 사본(상자 모서리에서도 외곽선이 안 끊김), 읽기 불가는 원본 서브메시, **정적 배칭된 렌더러는 합친 레벨 메시에서 그 렌더러 몫의 서브메시만**(월드 좌표, `MeshRenderer.subMeshStartIndex`) — 그대로 그리면 레벨 전체가 칠해진다. 스킨드 메시는 한 번 구워서
+  - 셰이더는 `GameDatabase.highlightOutlineShader/highlightRimShader`(`AssignShaders`). 확인: `DevTools.Highlight`
 - 스프레드 = hip/aim 보간 + 연사 블룸(앉기 ×0.75, 공중 ×2). **이동으로는 퍼지지 않는다.**
 - **이동 보빙**(2026-09-29 변경): 이동하면 탄퍼짐 대신 총구가 8자로 흔들린다(좌우 sinφ, 상하 sin2φ). `bobPitch` 1.4° / `bobYaw` 1.0° / `bobFrequency` 1.1Hz, 조준 ×0.5, 앉기 ×0.6, 공중 정지. 무기별 `WeaponData.moveBobScale`을 곱한다.
 
@@ -163,9 +254,17 @@ Builds/          플레이어 빌드 출력 (gitignore)
 | 펌프 샷건 | 주 | 22×10 | 70 | 8/56 | 0.16 | 1발씩 장전, 경직 |
 | 돌격소총 | 주 | 33 | 700 | 50/360 | 0.14 | 관통 2 |
 | 헌팅 라이플 | 주 | 90 | 240 | 15/150 | 0.22 | 관통 5 |
+| 소방 도끼 | 보조(근접) | 130 | 휘두르기 1.0초 | - | 0.13 | 2.25m·110°·최대 4명, 두 손 |
+| 야구방망이 | 보조(근접) | 100 | 0.8초 | - | 0.11 | 2.1m·125°·최대 6명, 두 손 |
+| 마체테 | 보조(근접) | 80 | 0.6초 | - | 0.08 | 1.9m·95°·최대 3명, 한 손 |
 
 - `WeaponData` 에셋은 **처음 생성할 때만** 프리셋을 넣는다(인스펙터 튜닝 보존). 코드 프리셋을 바꿨으면 `Reset Weapon Stats`.
 - 밀치기: 2m·70° 원뿔, 쿨다운 0.6초, 4연속부터 피로 1.2초.
+- **근접무기** (2026-10-04, L4D2 방식): `WeaponData.melee` + `meleeRange/meleeArc/meleeHitDelay/meleeMaxTargets`, 보조 슬롯(권총과 맞바꿈, 바뀐 무기는 바닥에 떨어져 다시 주울 수 있음), 탄약 없음(`magazineSize 0`·무한), `roundsPerMinute` = 휘두르는 주기, 누르고 있으면 연속. 휘두르면 `meleeHitDelay` 뒤 **소유자가 판정**: 가슴 높이에서 조준 방향 부채꼴(수평 각도·위아래 70° 이내, 벽 너머 제외) 안의 적을 가까운 순으로 최대 N명, 머리 콜라이더면 ×1.25, `DamageType.Melee`, 경직 1 → 커먼(50HP)은 모두 한 방. 아군·중립(경보차) 제외. 아무도 없으면 앞의 벽을 친다. `MeleeRpc(NotMe)` 로 원격은 모션(판정 시점에 맞춰 `_swingStart` 역산)·소리·타격 재현, 서버는 피해 적용(무기 피해×1.5 상한, 거리 range+2.5m 검사). 소음 6m(총성 35m 대신)
+  - 모션: 조준 피벗 아래 모델의 로컬 자세(`MeleePose`): 평소 어깨에 세워 듦 → 바깥 위에서 반대쪽 아래로 쓸어 넘김, 좌우 번갈아. 휴머노이드 손은 모델의 GripR/GripL(없으면 한 손 무기 = 왼손은 가슴 앞)을 IK 로 쥔다
+  - 다운되면 근접무기 대신 권총을 쥐고(`UpdateDownedSidearm`, 슬롯을 바꿔 LoadoutNet 으로 복제), 일어서면 되돌린다. 캠페인 이월은 `WeaponHandler.CarriedSecondary`(근접무기면 다음 챕터로)
+  - 모델(`WeaponFactory`, +Z = 무기 끝, 원점 = 자루 끝): 프리미티브 도끼/방망이/마체테. 소리: 휘두르기 3종(`Melee_Swing*`) + 타격 `SoundBank.meleeFlesh/meleeWall`
+  - 배치: 테스트 야드 근접무기 테이블(무기 테이블 왼쪽), 캠페인 각 챕터 시작 세이프룸 무기 테이블에 하나씩(1 도끼, 2 방망이, 3 마체테, 4 방망이, 5 도끼). 봇은 근접무기를 줍지 않고, 넘겨받으면 주무기로 바꾸거나 붙었을 때만 휘두른다
 - **손전등** (2026-10-03, `Flashlight`): 조준 피벗 앞의 스포트라이트(30m, 52°, 따뜻한 흰색에 슬롯 색 18% 섞음)라 드래그된 총구 방향을 비춘다. 팀원 구별용으로 다른 사람 화면에는 슬롯 색 렌즈(발광)와 가산 블렌드 빛줄기 원뿔(9m, 정점 알파로 끝이 흐려짐)이 보이고, 내 화면에선 내 빛줄기를 숨긴다. 카메라가 남의 빛줄기 원뿔 안이나 축 근처(반지름+3.5m)에 들어오면 그 빛줄기를 흐려 화면이 뿌옇게 덮이지 않게 한다. 그림자는 내 손전등만(비용). 켜짐 = 소유자 쓰기 NV, 봇(서버)은 `Survivor.Leader` 의 상태를 따른다. 켜고 끌 때 딸깍(`flashlightClick`), 사망하면 꺼짐. 원뿔 메시는 런타임 생성, 빛줄기 머티리얼 `Flashlight_Beam`(URP Particles/Unlit 가산)·렌즈 `Flashlight_Lens` 는 `SurvivorFactory` 가 만든다
 
 ### 생존자 체력 (`SurvivorHealth`, L4D 규칙)
@@ -178,8 +277,16 @@ Builds/          플레이어 빌드 출력 (gitignore)
 - 사망/다운/제압 중엔 `Interactor.CanAct`가 false → 소생·줍기·문·버튼 모두 불가 (포커스/진행 중인 홀드도 해제). 이전엔 사망 후 관전 중에도 시체 위치에서 팀원 소생이 가능했다.
 
 ### 커먼 좀비 (`CommonInfected`)
-- HP 50, 머리 ×4. 배회 → (시야 18m·110°, 근접 5m, 피격, 소음) → 추적 5.8 m/s → 공격 3뎀(예비동작 0.3초, 쿨 1.1초).
+- HP 65(2026-10-05, 50→65), 머리 ×4. 배회 → (경계도·움직임 소리·피격·소음) → 추적 5.8 m/s(개체별 ×0.92~1.12) → 공격 3뎀(예비동작 0.3초, 쿨 1.1초). 3.5m 밖에서는 좌우로 흔들며(지그재그 `weaveSpeed`) 달려온다.
 - 밀치기와 샷건으로 경직 0.9초, 사망 시 물리 쓰러짐, 고데미지 헤드샷이면 머리가 날아간다. 시체 최대 40구, 12초 후 제거. 담즙 맞은 생존자를 우선 추적.
+- **부위 타격/파괴** (2026-10-05): 판정 콜라이더는 전부 움직이는 부위에 있다(몸통 캡슐 ×1, 머리 구 ×4, 위팔·아래팔·허벅지·정강이 박스 = `Hitbox.part`, 본체 피해 ×0.4 `LimbDamageScale`). 루트엔 콜라이더가 없고 키네마틱 리지드바디가 자식들을 묶는다(사망 시 그대로 물리 몸). 맞은 부위는 `DamageInfo.part`/`ShotImpact.part` 로 서버까지 간다
+  - 서버가 부위별 **원래 피해**(총알은 ×0.4 를 되돌림, 근접은 그대로)를 쌓아 팔 40 / 다리 50 을 넘으면 절단: 권총·소총 2발, SMG 2~3발, 헌팅 1발, 샷건 펠릿 2~3개. 팔다리 사격은 잘 안 죽는 대신(권총으로 다리 둘 = 4발에 57.6 피해 < 65) 무력화한다. 근접무기는 어느 부위든 한 방(맞은 팔다리도 떨어짐)
+  - 다리 하나 = 깽깽이 절뚝(속도 ×0.5) / 다리 둘 = 기어오기(1.3 m/s, 사거리 1.0, 피해 ×0.67, 발목 할퀴기·물기) / 팔 하나 = 예비동작 ×1.35·쿨다운 ×1.7(남은 팔로 공격, 더 크게 휘두름) / 팔 둘 = 박치기(예비동작 0.5초 고개 젖힘, 사거리 1.05, 쿨 ×1.4). 다리가 떨어지면 휘청(경직 0.7), 팔은 0.4초 움찔. 공격 길이는 시작할 때의 부위 상태로 고정, 복제는 상태 NV 의 시작/끝 시각
+  - 연출(`InfectedVisual.Sever`): 팔다리 렌더러/콜라이더 끄기 + 피 묻은 단면(`stumps`) + 메시를 복사한 물리 조각(Debris 레이어, 9초, 최대 48) + 피 + `gib` 소리
+- **애니메이션** (`InfectedAnimations` → `InfectedVisual`): 관절 리그(엉덩이→몸통→목/어깨→팔꿈치, 엉덩이→무릎)용 클립 14개를 에디터가 위상 함수로 정의해 굽는다 — 제자리·배회·질주·질주(팔 치켜든 변형)·절뚝 L/R·기어오기·공격 L/R·박치기·기어 할퀴기 L/R·기어 물기·경직. 엉덩이 높이는 디딘 발(발끝/뒤꿈치 포함)이 바닥에 닿게 자동 계산
+  - 런타임은 `PlayableGraph`(수동 평가) 믹서: 보행 클립은 실제 속도/보폭으로 위상을 진행(미끄러짐 없음), 동작 클립은 복제된 진행도(`AttackPhase`/`StaggerAmount`)로 같은 시점. 그 위에 **보정**: 개체별 박자(×0.9~1.18)·두 질주 클립 비율·팔 휘두름 세기(×0.75~1.45), 펄린 노이즈 팔 휘두름(달릴수록 크고 몸 바깥으로 → 팔을 맞히기 쉽게), 머리/몸통 휘청, 선회 시 안쪽·가속 시 앞으로 기울기, 부위별 피격 반동 스프링(맞은 팔다리가 튕김)
+  - 좀비 한 마리 콜라이더 ~10개 → 겹침 버퍼 확대(근접/밀치기 128, 카메라 가림 96, 바디블록 64 + 리지드바디 단위 중복 제거), 밀치기 각도는 대상 루트 기준, 봇은 `CommonInfected.AimPoint`(실제 머리/몸통 위치, 기어오는 좀비도 맞힘)
+  - 확인: `invoke L4D.EditorTools.InfectedPosePreview.Sheet A:/.../poses.png`(에디트 모드) → `poses_side.png`/`poses_front.png` 에 클립별 주요 시점 콘택트 시트
 
 ### 특수 감염자 (`SpecialInfected` 베이스: 제압/경직/사망, `PoseCrouch/ArmsForward/ArmsUp` → `SpecialVisual`)
 | 종류 | HP | 요점 |
@@ -191,6 +298,12 @@ Builds/          플레이어 빌드 출력 (gitignore)
 머리 배율은 특수 감염자 ×2, 탱크 ×1.
 
 ### AI 디렉터 (`AIDirector`)
+- **미리 깔린 감염자 / 은신** (2026-10-06 — "다가가야만 스폰" → 맵에 미리 깔려 있어 조심스럽게 접근하거나 루트를 짤 수 있게):
+  - `AIDirector.PrePopulate`(서버, 디렉터 활성화 전에도 시작 1초 뒤): 배회 좀비 무리(2~5)를 미리 깐다 — 캠페인 = 흐름 경로 앞쪽을 따라(`prePopulation` -1 자동: 24 + 챕터×3), 흐름 경로가 없으면 NavMesh 전체에 넓이 비례로 고르게(오픈 미션 44, 그 밖 0). 세이프룸 +4m·시작 위치 30m 안 제외, 무리 간격 9m(흐름)/16m(맵). 오픈 미션 거점 둥지(`ZombieNest.prespawn`)의 커먼도 시작 때(특수 감염자만 접근 시) → 오픈 미션 약 98마리, 챕터 1 27마리
+  - 미리 깐 좀비(`CommonInfected.Placed`)는 디렉터 상한(`maxCommons`)·거리 회수에서 빠지고 홈 주변 5m 만 서성인다(추적이 끝나면 돌아감). 캠페인에서 선두보다 흐름 경로로 70m 뒤에 남겨진 것만 안 보일 때 정리. 맵이 채워져 있으면 생존자 근처에 새로 띄우는 배회 좀비는 절반
+  - **경계도**(`CommonInfected.Perceive`): 시야(110°, 가림 없음)에 든 생존자마다 거리에 따라 0.35~3.2/초로 차고(안 보이면 0.3/초로 빠짐) 1 이 되면 발견 비명 + 반경 10m 의 배회 좀비를 0.15~0.7초 뒤 깨운다(한 번만 퍼짐). 0.4 를 넘으면 멈춰서 그쪽을 돌아본다. 시야 거리 18m × 앉기 0.55 × 정지 0.75 × 스프린트 1.3 × 손전등 1.35. 움직임 소리는 시야와 무관하게 즉시: 정지 1.2 / 앉아 이동 2.2 / 걷기·달리기 4.5 / 스프린트 8m. 총성(35m)·근접무기(6m) 소음·피격은 그대로 즉시. 측정: 앉아서 정면으로 다가가면 약 9m 에서 차기 시작해 1초 남짓에 발견
+  - 봇: 리더(플레이어)가 앉으면 따라 앉고(스프린트 안 함), 그동안 평온한 좀비는 2m 안일 때만 쏜다(평소 6m)
+  - 성능: 평온한 좀비의 애니메이션 평가는 화면 밖이면 0.25초, 카메라 35m 밖이면 1/12초마다(`InfectedVisual.Throttled`)
 - 생존자별 긴장도: 받은 피해 ×0.015, 다운 +0.6, 제압 +0.35, 6m 내 처치 +0.02. 4초 뒤부터 초당 0.06씩 감소.
 - 템포: `Inactive → BuildUp → (≥0.8) SustainPeak 4초 → PeakFade (<0.3) → Relax 30초 → BuildUp`
 - 호드 50~80초마다 10~20마리(시야 밖 1~2곳에서 4초에 걸쳐), 배회 좀비 12마리(25~55m) 유지, 80m 이상 멀어진 좀비 회수, 동시 최대 30(+호드 10).
@@ -202,6 +315,15 @@ Builds/          플레이어 빌드 출력 (gitignore)
 우선순위: 제압됨(대기) > 다운(권총 사격) > **팀원 구출**(10m 안이면 달려가 밀치기) > 소생 > 회복(HP<40 구급상자 / <50 진통제 / 빈사 팀원 치료) > 전투+추종(대형 슬롯, 15m 이상이면 스프린트, 60m 또는 끼임 시 시야 밖 텔레포트) > 아이템 줍기(리더 12m 이내일 때만).
 조준 오차 0.7m가 점점 줄고, 머리를 노릴 확률 30%, 총구 오차 3° 이내일 때만 발사한다. 사선에 서 있는 팀원이 있으면 쏘지 않는다(누운 팀원은 무시). 경로는 `NavMesh.CalculatePath` 코너 추종이다(`NavMeshPath`는 Awake에서 생성해야 함).
 이름(슬롯 0~3, `SurvivorRoster`): **하진·도윤·미아·카터** — 호스트는 하진, 참가 순서대로 도윤·미아·카터를 인계. 캠페인은 전원 권총으로 시작한다(테스트 야드는 슬롯별 주무기 `TeamSpawn.startPrimary`). 팀 패널에 `이름 · 닉네임` 또는 `이름 (봇)`.
+
+### 오픈 미션 "외곽 농촌 지대" (2026-10-05, MW3 오픈 전투 미션식, `Editor/Campaign/CampaignBuilder.OpenField.cs`)
+- **필드**: 320m Unity Terrain (플레이 영역 ±140m, 보이지 않는 벽 ±141, 밖은 나무 숲 + 높아지는 둑). 높이 = 완만한 fbm 언덕 + 급수탑/통신 기지 언덕 + 가장자리 둑, 도로(아스팔트/흙길 칠)와 거점 자리는 평평하게 다듬는다. 흙/풀/마른 풀/아스팔트 4레이어(이음새 없는 잡음 텍스처를 코드로 생성, 매끈함은 `ConstantOnly` — 기본값(텍스처 알파)이면 거울처럼 하얗게 보인다). 흐린 해 질 녘 + 안개(100m 너머가 지워져 거점 둥지가 생기는 게 안 보임). NavMesh 는 복셀 0.25 로 구워 ~10초
+- **거점**: 출발 지점(S, 군용 트럭 검문소·보급·`SaferoomExit` 로 나가면 디렉터 활성) · 급수탑 언덕(SW) · 농장(E: 헛간·사일로·농가·밭·트랙터) · 주유소(교차로 NE: 캐노피·매점·경보차) · 마을 6채 + 교회(W) · 통신 기지(N 언덕: 울타리·철탑·관리동 = 좋은 보급, 선택) · 추락 헬기(S) · 헬기 착륙장(NW). 집은 `House`(문 = 로컬 +z, 기초를 땅속 1m, 박공 지붕은 기울인 부모로 마름모를 눌러 삼각형)
+- **목표**(`MissionObjective`, 순서 자유, 상태·진행도 복제): A 농장 발전기 = 홀드 4초 → 3웨이브 패닉 + 투광등/발전기 소리 · B 교회 중계기 = 홀드 3초로 시작 → 16m 안에 서 있는 생존자가 있는 동안 45초 업로드(무한 패닉, 아무도 없으면 멈춤 + 경고) · C 급수탑 안테나 = 홀드 8초(무방비). 완료 표시(`activeVisual`)는 꺼진 채 저장되고 상태로 켠다. 포커스 점은 장치 높이(+0.9m)
+- **둥지**(`ZombieNest`): 생존자가 처음 80m 안에 오면 커먼 6~14 + 특수 하나(농장 부머·마을 헌터·급수탑 스모커)를 한 번 깐다. 디렉터 `despawnDistance` 를 110m 로 늘려 바로 회수되지 않게. 디렉터는 FlowPath 없음(앞쪽 편향 0), 배회 14·상한 40·호드 70~110초·특수 30~50초
+- **탈출**: 목표 3개 완료 → 착륙장 신호 상자(`FinaleRadio`, 목표를 다 끝내야 쓸 수 있음, 홀드 2초) → `FinaleController`(`helicopter`, `secondTank=false`): 호드 50초 → 탱크 → 헬기 접근 16초(로터 루프 `heliRotor` 합성, `Spinner` 로터) → 착륙 지점 탑승 구역(`RescueZone` 20×20)에 서 있는 전원 → `GameFlow.End(true)` → "미션 완료" → 미션 재시작. `OpenMission.Awake` 가 캠페인 이월 상태를 지운다
+- **HUD**(`MissionHUD`, HUD 캔버스 아래): 왼쪽 위 목표 목록(□ 대기 / ▶ 진행 % (멈춤) / ■ 완료, 마지막 줄 = 탈출 단계와 남은 시간), 목표/착륙장 마커(방향·거리, 화면 밖·뒤쪽이면 가장자리, 겹치면 옆으로). 제목 카드 "오픈 미션 / 외곽 농촌 지대", 결과 "미션 완료! 헬기로 탈출했다"
+- 시작 장비: 권총 + 슬롯별 주무기(SMG/샷건/소총/SMG), 출발 지점에 탄약·진통제 2·구급상자 2·헌팅 라이플·도끼·방망이
 
 ### 캠페인 "도시 탈출" 5챕터 (2026-09-30 확장, `Editor/Campaign/CampaignBuilder*.cs`, +z = 진행 방향)
 공용 도구(방/경사로/게이트/버튼/조명/흐름 경로/검증)는 `CampaignBuilder.cs`, 레벨은 `CampaignBuilder.ChapterN.cs`(partial). 좌표·구역은 각 파일 머리 주석 참고.
@@ -231,8 +353,16 @@ Builds/          플레이어 빌드 출력 (gitignore)
   - `local`(플레이어 자신의 소리) = 공간감 ×0.3, 차폐 없음. 들리지 않을 거리의 1회성 소리는 보이스를 쓰지 않는다.
 - **리스너**: `AudioListenerRig`가 카메라→캐릭터 머리 75% 지점, 방향은 카메라 (카메라에는 AudioListener 없음).
 - **`MusicDirector`**(2D): 앰비언스(바람·도시 웅웅·먼 비명) + 잔잔 패드 ↔ 전투(100BPM, 위협도 = 28m 내 추적 좀비/9 + 특수×0.4, 디렉터 긴장도, 패닉 시 ≥0.85, 올라갈 때 빠르고 내려갈 때 ~8초) / 탱크 테마(150BPM) / 다운 테마 + 심장박동(흑백·다운). 스팅어: 호드·패닉·헌터/부머/스모커/탱크 등장(`SpecialInfected.Start`)·승리·전멸, 최소 간격 2.5초.
-- **연동 지점**: `WeaponHandler`(총성, 착탄 살/헤드샷/콘크리트/금속, 재장전 시작→60%→완료, 샷건 탄 넣기+펌프, 발사 후 펌프 `cycle`, 빈 탄창, 꺼내기, 밀치기 휙/퍽) · `SurvivorAudio`(발소리 1.4~3.2걸음/초, 착지, 신음/큰 피해/다운/사망/제압 도움 요청 반복/담즙 구역질/소생, 치료·소생 부스럭 루프. 목소리는 Low/High 두 벌 × 캐릭터별 피치: 하진 Low 1.04, 도윤 Low 0.88, 미아 High, 카터 Low 0.95) · `CommonInfected`(배회 신음 4~10초, 추적 으르렁 1.3~3초, 발견 비명, 공격, 경직, 사망+시체 쿵, 머리 날아감) · 특수 감염자(주기적 경고음, 헌터 도약 비명/덮침/할퀴기, 부머 구토/폭발, 스모커 기침/혀/끌기 루프, 탱크 포효/발소리/펀치/바위) · `AIDirector.SpawnMob`(호드가 오는 방향에서 함성) · 차량 경보 사이렌 · 세이프룸 문 삐걱/쾅 · 셔터 모터/정지 · 버튼 · 줍기 · HUD 헤드샷 틱.
+- **연동 지점**: `WeaponHandler`(총성, 착탄 살/헤드샷/콘크리트/금속, 재장전 시작→60%→완료, 샷건 탄 넣기+펌프, 발사 후 펌프 `cycle`, 빈 탄창, 꺼내기, 밀치기 휙/퍽) · `SurvivorAudio`(발소리 1.4~3.2걸음/초, 착지, 파쿠르 짚기/슬라이딩, 신음/큰 피해/다운/사망/제압 도움 요청 반복/담즙 구역질/소생, 치료·소생 부스럭 루프. 목소리는 Low/High 두 벌 × 캐릭터별 피치: 하진 Low 1.04, 도윤 Low 0.88, 미아 High, 카터 Low 0.95) · `CommonInfected`(배회 신음 4~10초, 추적 으르렁 1.3~3초, 발견 비명, 공격, 경직, 사망+시체 쿵, 머리 날아감) · 특수 감염자(주기적 경고음, 헌터 도약 비명/덮침/할퀴기, 부머 구토/폭발, 스모커 기침/혀/끌기 루프, 탱크 포효/발소리/펀치/바위) · `AIDirector.SpawnMob`(호드가 오는 방향에서 함성) · 차량 경보 사이렌 · 세이프룸 문 삐걱/쾅 · 셔터 모터/정지 · 버튼 · 줍기 · HUD 헤드샷 틱.
 - `WeaponData.sounds`(`WeaponSounds`)는 스탯과 달리 **매 빌드 덮어쓴다**.
+- **볼륨 설정** (2026-10-03, `GameSettings`, PlayerPrefs `l4d.vol.*`): 전체 = `AudioListener.volume` / 효과음 = `Sfx` 보이스(`Voice.bus = Sfx`, `Apply` 에서 곱함) / 환경음 = `MusicDirector` 앰비언스 레이어 + `AmbientSound`(`Sfx.Loop(..., Bus.Ambience)`) / 음악 = 음악 레이어·심장박동·스팅어. 배율은 페이드와 별개로 출력에 바로 곱해 슬라이더가 즉시 반영된다
+
+### ESC 메뉴 / 설정 (2026-10-03)
+- `PauseMenu`(HUD 오브젝트, 빌더가 붙임): Esc 로 열고 닫는다. 열려 있거나 막 닫힌 프레임엔 `PauseMenu.BlocksInput` 으로 조작 입력 차단(PlayerController/Interactor), HUD 캔버스 숨김, 커서 해제. **혼자 호스트 중(또는 오프라인)일 때만 `Time.timeScale = 0`**, 다른 플레이어가 있거나 클라이언트면 게임은 계속 진행("온라인 게임은 멈추지 않습니다"). 메인 메뉴로 = `NetSession.Leave`
+- `SettingsPanel`(ESC 메뉴·메인 메뉴 공용): 소리 탭(전체/효과음/환경음/음악, 기본값) / 조작 탭(마우스 감도 0.2~3x, Y축 반전, 키 설정 19개 + 기본값). 감도·반전은 가상 입력(SimActive) 중엔 무시(테스트 재현성)
+- 키 설정: 버튼 클릭 → Input System `PerformInteractiveRebinding`(맵 비활성 중), Esc = 취소, 다른 동작과 겹치면 그 동작에 이전 키를 줘서 맞바꿈. 저장은 `"액션:바인딩번호=경로;"` 문자열(PlayerPrefs `l4d.bindings`) — 액션을 코드로 매번 만들어 바인딩 GUID 가 바뀌므로 Input System 오버라이드 JSON 은 다시 불러올 때 맞지 않는다. 메뉴 키 Esc 는 고정. 이동(WASD)은 2DVector 합성의 부분 바인딩(이름 Up/Down/Left/Right, 대소문자 무시로 찾음)
+- 취소에 쓴 Esc 를 누르고 있는 동안은 메뉴의 Esc 처리를 막는다(`SettingsPanel.BlocksEscape`) — 액션을 다시 켤 때 눌린 Esc 가 새 입력으로 들어와 메뉴가 닫히던 문제
+- HUD 프롬프트/접속 상태의 키 표시는 `GameInput.KeyName`(바꾼 키를 따라감)
 
 ## 7. 빌더 / 데이터 흐름
 - `L4DSceneBuilder.BeginScene` → `NewScene` → `WeaponFactory.BuildAll` → `InfectedFactory.BuildAll`(+`SpecialFactory`, 감염자/바위 프리팹에 NetworkObject+NetworkTransform) → `NetBuildUtil.BuildAll`(생존자·떨군 무기 프리팹, NetworkManager 프리팹, 네트워크 프리팹 목록, 프리팹 해시) → `AudioFactory.BuildAll`(없는 WAV만 합성 + SoundBank) → 레벨 → `BakeNavMesh`(Level 자식, Default 레이어, 에셋 저장) → (캠페인) `ValidateRoute` → `BuildActors`(TeamSpawn·로컬 카메라/리스너/MusicDirector/HUD/포스트 + `[Game]`(GameFlow/GameStats/NetEvents)·AIDirector, **생존자는 배치하지 않음**) → (캠페인) `ChapterInfo` + `TuneDirector` → `SaveScene`(NetworkBehaviour 에 NetworkObject 부착 → 저장 → 빌드 목록: 메뉴, 챕터 1~5, 테스트 야드 → 해시 생성 후 재저장)
@@ -242,7 +372,7 @@ Builds/          플레이어 빌드 출력 (gitignore)
 ## 8. 에이전트용 테스트 도구 (Unity를 백그라운드에 둔 채 조작)
 
 **ClaudeBridge** (`Assets/_L4D/Editor/ClaudeBridge.cs`): `Temp/ClaudeBridge/cmd.txt`를 폴링하고, 결과는 `result.txt`, 콘솔 로그와 컴파일 에러는 `console.log`에 남긴다.
-명령은 `refresh | resolve(manifest 변경 후 패키지 재해석) | menu <경로> | play | stop | open <씬> | shot <png> | invoke <Type.Method> [인자] | status | clearlog`이다.
+명령은 `refresh | resolve(manifest 변경 후 패키지 재해석) | menu <경로> | play | stop | open <씬>(열린 씬에 저장 안 한 수정이 있으면 거부) | shot <png> | invoke <Type.Method> [인자] | status | clearlog`이다.
 
 **PlayerBridge** (`Scripts/Core/PlayerBridge.cs`, 개발 빌드 + `-bridge <폴더>`): 같은 규약(`status | invoke | shot | clearlog | quit`)으로 빌드된 플레이어를 조작한다. `Tools/Claude/run_player.sh [인자]` 가 창 모드 1280×720 + `Temp/PlayerBridge` 로 백그라운드 실행, `Tools/Claude/pb.sh "명령"...` 으로 보낸다.
 
@@ -264,18 +394,39 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 - 네트워크: `NetStatus`(역할·클라이언트·RTT·조종자) · `TeamInfo`(생존자별 조종자/소유자/손전등/위치/체력/무기) · `Join ip[:port]` · `Host [챕터]` · `Leave` · `SetName 닉`
 - **게임 상태를 바꾸는 명령(스폰/피해/승리/봇/디렉터 등)은 호스트에서만 효과**가 있고, 입력·카메라·`Report`·`Interactables`·`GoToInteractable 이름` 은 각자 자기 생존자 기준
 - 입력: `Move x,y` · `Look dx,dy`(프레임당) · `Hold/Release/Press 액션명[,…]`(Fire, Aim, Sprint, Crouch, Jump, Reload, Interact, Shove, Slot1~5 …) · `Clear` · `SetYaw yaw,pitch` · `AimAt x,y,z`
-- 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차, holstered/drag, 끄는 중이면 dragDist 포함) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
-- 조작: `Teleport` · `TeleportTeam`(원격 플레이어는 소유자에게 요청) · `Give pistol|smg|shotgun|rifle|hunting` · `SpawnHorde n` · `SpawnCommonAt x,y,z[,yaw]` · `KillAll` · `KillSpecials` · `Mob n` · `Panic` · `Special hunter|boomer|smoker|tank,거리` · `FaceSpecial` · `Hurt n` · `ReviveSelf` · `DownBot 이름` · `BotsActive 0|1` · `DirectorActive 0|1` · `NoFail` · `UseNearest` · `TimeScale`
-- 캠페인: `Chapter n`(챕터 씬 로드, 이월 유지) · `Win`(강제 클리어 → 다음 챕터) · `Carry`(이월 상태 + 누적 통계) · `Finale` · `FinaleSkip`(현재 단계 즉시 종료) · `PathTest x,y,z`(플레이어→지점 NavMesh 경로 상태, 문이 막는지) · `SpawnScan n`(호드 조건으로 스폰 지점 n개 표본 → 세이프룸 안 개수) · `SaferoomZombies` · `Obstacles`(carving 장애물 상태) · `Progress`(문/게이트/질주/경보차/피날레/패닉)
+  - **브릿지 명령은 ~0.5초 지연**이라 짧은 타이밍은 `After 초,Hold|Release|Press|Move,인자`(게임 시각으로 예약, Move 인자는 `0;1`)로. 예: `Hold Sprint` + `Move 0,1` + `After 0.5,Hold,Crouch` = 달리다 슬라이딩
+  - 짧은 동작 검증: `Trace 초[,스크린샷 접두어|frames[,진행도;…[,생존자 이름]]]` → `TraceDump` (매 프레임 위치·파쿠르 종류:진행도·접지·캡슐 높이·속도·실패 이유·Space 홀드, 파쿠르 진행도가 넘을 때 `접두어_n_종류_진행도.png` 저장. 이름을 주면 원격 생존자의 표현을 기록) · `Ray x,y,z,dx,dy,dz[,거리]`(맞은 콜라이더·지점·바운즈)
+- 상태: `Report`(aimYaw/twist = 총구 방향과 몸-총 각도차, holstered/drag, 끄는 중이면 dragDist, 파쿠르 `pk=종류:진행도 pkFail=마지막 실패 이유 ccH cc=on|off` 포함, `TeamInfo` 에도 생존자별 pk/ccH) · `Probe` · `Status` · `Zombies` · `Targets` · `Bots` · `Specials` · `Director` · `Progress` · `VisibleCommons`
+- 조작: `Teleport` · `TeleportTeam`(원격 플레이어는 소유자에게 요청) · `Give pistol|smg|shotgun|rifle|hunting|axe|bat|machete` · `SpawnHorde n` · `SpawnCommonAt x,y,z[,yaw]` · `Dismember armL|armR|legL|legR|arms|legs|all[,n[,skip]]`(가까운 순 skip 건너뛰고 n 마리 부위 절단) · `HurtPart 부위,원래피해[,n]`(부위 총알 피해 → 체력/절단 출력) · `Limbs [n]`(체력·잘린 부위·부위별 누적 피해) · `KillAll` · `KillSpecials` · `Mob n` · `Panic` · `Special hunter|boomer|smoker|tank,거리` · `FaceSpecial` · `Hurt n` · `ReviveSelf` · `DownBot 이름` · `BotsActive 0|1` · `DirectorActive 0|1` · `NoFail` · `UseNearest` · `TimeScale`
+- 오픈 미션: `Mission`(목표별 상태/진행도/멈춤, 둥지 발동 수, 탈출 단계) · `MissionDone n|all`(목표 강제 완료) · 탈출 단계는 `Finale`/`FinaleSkip` · 목표 앞으로 이동은 `GoToInteractable Objective_A|B|C|FlareCrate` (포커스는 바라보는 방향 기준이라 `AimAt` 으로 장치를 볼 것)
+- 캠페인: `Chapter n`(챕터 씬 로드, 이월 유지, 6 = 오픈 미션) · `Win`(강제 클리어 → 다음 챕터) · `Carry`(이월 상태 + 누적 통계) · `Finale` · `FinaleSkip`(현재 단계 즉시 종료) · `PathTest x,y,z`(플레이어→지점 NavMesh 경로 상태, 문이 막는지) · `SpawnScan n`(호드 조건으로 스폰 지점 n개 표본 → 세이프룸 안 개수) · `SaferoomZombies` · `Obstacles`(carving 장애물 상태) · `Progress`(문/게이트/질주/경보차/피날레/패닉)
 - 맵 검증: `L4D.EditorTools.LevelSnapshot.Capture 경로.png` — 열린 씬을 위에서 렌더 + 흐름 경로 높이 범위의 NavMesh(파랑=낮음 → 노랑=높음) + 흐름 경로(빨강, 시작 초록/끝 파랑)
-- 오디오: `Audio`(실제 출력 RMS/피크 + 음악 레이어 볼륨 + 재생 중 보이스와 거리·로우패스) · `AudioLog`(마지막 호출 이후 재생된 효과음 `시각:id`, 지연 재생은 `+초`) · `Sound 필드명`(예: `zombieAlert`, `voiceLow.help`) · `Stinger 필드명`(예: `stingerHorde`)
+- 렌더링: `RenderStats 초` → `RenderStatsResult`(평균 드로우콜(에디터)·SetPass·삼각형·프레임·메인 스레드, GRD 여부. 개발 빌드는 드로우콜 0 — 프로파일러 연결 시만) · `TeleportGround x,z[,yaw,pitch]`(땅 위로 + 카메라 방향, 고정 시점) · `DespawnInfected`(시체 없이 전부 제거, 측정용)
+- 감염자: `Population`(미리 깐/디렉터가 띄운, 평온/추적, 미리 깔기 목표) · `Awareness [n]`(가까운 좀비의 거리·위치·경계도·상태, `*` = 나를 의심 중)
+- 하이라이트: `Highlight`(포커스, 근처 줍는 물건 수, 그리는 대상별 세기·부품·정적 배칭 여부)
+- 동작 클립: `BakeActionClips`/`BakeActionStatus`(위 굽기) · `Prone 1|0`(그 자리에서 엎드리기/해제) · `PoseMuscles [필터]`(첫 호출로 다음 프레임 클립 평가 직후(보정 전) 자세를 잡고, 다시 부르면 머슬 값·몸 위치/회전) · 에디터 `invoke L4D.EditorTools.SurvivorAnimationBuilder.ClipMuscles 클립경로,필터`(클립 첫 키 값) — 둘을 비교해 Playable 평가와 클립이 다른지 본다
+- 생존자 애니메이션: `AnimSet [번호|이름|next|default]`(이동 클립 세트 후보 전환·목록, F8 과 같음) · `AnimDemo …`/`AnimDemoStatus`(세트 × 동작 비교 프레임 촬영, 동작 = idle/walk/run/sprint/crouch + 조준 이동 aimF/aimFR/aimR/aimBR/aimB/aimBL/aimL/aimFL(+`_walk`) — 카메라를 돌려 모두 같은 레인으로 움직임) · `Anim [이름]`(클립 재생 상태) · `AnimMode clip|raw|procedural`(비교용 전환, raw = 차분한 걸음 보정 끔) · `Gait [g,bob,crouch,lift,calm[,dip,gun]]`(차분한 걸음 값 조회/변경) · `FootSlipResult` 는 골반·총 높이 흔들림(cm)·두 발이 다 뜬 비율도 · `FootSlip 초` → `FootSlipResult`(디딘 발(낮은 발이 발목+3cm 안) 수평 미끄러짐 m/s, 디딘 비율, 몸 속도) · `FootLog`(마지막 측정의 프레임별 발 위치) · `View front|back|left|right|x,y,z[,높이[,오른쪽,앞]][,이름]`(몸 기준 위치에서 찍는 확인 카메라 + 조명, 스크린샷이 이 시점) · `View hands,x,y,z`(두 손 가운데) · `View off`. 빌더 진단은 `invoke L4D.EditorTools.SurvivorAnimationBuilder.BuildNow [reset]` · `…AnalyzePack cmu|kaykit|kevin [파일]`(팩 FBX 별 루프·속도·이동 방향 — kaykit/kevin 은 클립 목록을 덮으니 끝나면 BuildNow) · `…MeasureOn 클립FBX,클립[,모델]`(하진에 입혀 잰 속도·위상·이동 방향) · `…ProbeClip 경로,클립[,모델]` · `…Hierarchy 경로`(뼈·테이크)
+  - 테스트 화면은 어두운 테스트 야드에서 `View` 의 조명으로 찍는다. 다른 생존자를 찍을 때 반투명해 보이는 건 메인 카메라의 가림 페이드
+- 휴머노이드/총 진단: `HumanoidProbe.Probe 프리팹`(머슬 +0.5 별 손발 이동) · `HumanoidProbe.Bones Survivor_도윤`(플레이 중 본 위치) · `HumanoidProbe.Gun Survivor_하진`(총 애니메이터 상태/볼트/탄창/파티클 수) · `HumanoidProbe.Particles 프리팹`
+- 모델 검증: `L4D.EditorTools.ModelSnapshot.Capture 경로.png[,루트이름]` — 열린 씬에서 스킨드 메시가 가장 많은 루트(또는 지정 루트)를 2x2(정면/뒤/머리/측면)로 렌더 (+Z 정면 가정, 다른 물체는 촬영 중 `forceRenderingOff`, 중립 앰비언트·오클루전 컬링 끔). `CaptureScene 씬경로,png` 는 씬을 추가로 열어 찍고 닫는다, `CapturePrefab 프리팹,png` 는 빈 씬에 놓고 찍는다. 휴머노이드면 머리·발 본으로 구도
+- 머티리얼 변환: `L4D.EditorTools.MaterialToURP.Convert "폴더;폴더|.mat|.asset"`(비우면 외부 모델 폴더 전부) / 메뉴 `L4DLike/Convert Model Materials to URP (Model Folders)`, 프로젝트 창 우클릭 `L4DLike/Convert Materials to URP`. URP 셰이더는 건너뛰므로 다시 돌려도 안전. .asset 안의 하위 머티리얼도 대상. 머티리얼(GUID·하위 에셋 ID) 을 유지한 채 `CopySerialized` 로 덮어써 원래 셰이더 속성을 정리한다
+  - Poiyomi: 블렌드 값으로 불투명/컷아웃/반투명/곱/가산, 색 보정·별도 알파 마스크·Mochie 금속 맵(R 금속/G 스무스니스 → URP R/A)은 `URP_Baked/` 에 굽기. 스텐실 전용(앞머리 너머 눈)은 투명, 데칼(조준경)은 언릿 근사
+  - lilToon: 셰이더 파일이 없어도 됨 — 머티리얼 YAML 의 셰이더 GUID 로 변형(lts/lts_o=불투명, cutout, trans…, `LilShaders` 표) 판별, 저장 안 된 속성은 lilToon 기본값(`_UseBumpMap` 0, `_UseReflection` 0 …). 반사 켜짐이면 금속 = `_Metallic`×금속맵.r, 스무스니스 = `_Smoothness`×스무스니스맵.r (이름에 rough 가 있으면 반전, 스무스니스맵이 없고 반사 색 맵이 Roughness 면 그것), 꺼짐이면 무광(0.2). 발광 = 색×색 알파×`_EmissionBlend`. HSVG 색 보정·알파 마스크는 굽기
+  - 빌트인 Standard/Particles Standard/Legacy: URP `MaterialUpgraderRegistry` 업그레이더(리플렉션) / 레거시·모바일 파티클(Additive 등): URP Particles/Unlit (레거시는 `_TintColor`×2)
+  - 원본은 `AssetBackups/MaterialToURP_<시각>/`, 결과 목록은 `Temp/MaterialToURP_report.txt`. 재현 못 하는 것: 툰/SDF 음영, 림, 아웃라인, 매트캡, 그랩패스 굴절, lilToon 레이어 텍스처·그라데이션
+- 외부 에셋 진단/정리: `MaterialAudit.Report "대상;…"`(의존 머티리얼을 셰이더별로, URP 아님 목록 → `Temp/MaterialAudit.txt`) · `MaterialAudit.MissingSlots`(FBX 의 끊긴 머티리얼 연결 + 빈/분홍 슬롯) · `MaterialAudit.Remap 모델,머티리얼이름,대상.mat` · `MaterialAudit.ParticleMeshes` · `MissingScriptCleaner.Clean "폴더;…"`(프리팹 → 씬 순서로 없는 스크립트 컴포넌트 제거) · `AssetFixups.AnimatorParameters`(조건에 쓰였는데 없는 파라미터를 조건 종류로 추가) · `AssetFixups.ParticleMeshes`(서브메시 여러 개인 파티클 메시 → 합친 사본 `*_ParticleMesh.asset`) · `AssetFixups.RemoveNested 바깥,중첩`
+- VRChat 에셋을 새로 넣으면: Report/MissingSlots 로 진단 → MaterialToURP → MissingScriptCleaner → AssetFixups → 콘솔 확인 → `ModelSnapshot.CapturePrefab 프리팹,png` 로 확인
+- 메뉴/설정: `MenuOpen` · `MenuClose` · `MenuSettings sound|controls` · `Volume master|sfx|amb|music,0~1` · `Settings`(볼륨·감도·전체 키) · `Rebind n`(키 설정 n번째를 입력 대기로) · `KeyDown 키`/`KeyUp`(가상 키보드 이벤트로 리바인딩 시험) · `ResetSettings` — **테스트로 바꾼 설정은 PlayerPrefs 에 남으니 끝나면 `ResetSettings`**. 에디터 Game 창에 포커스가 없으면 가상 키 이벤트가 게임 액션(점프 등)에는 전달되지 않는다(리바인딩 캡처는 됨)
+- 오디오: `Audio`(실제 출력 RMS/피크 + 음악 레이어 볼륨·출력(out) + 재생 중 보이스와 거리·로우패스) · `AudioLog`(마지막 호출 이후 재생된 효과음 `시각:id`, 지연 재생은 `+초`) · `Sound 필드명`(예: `zombieAlert`, `voiceLow.help`) · `Stinger 필드명`(예: `stingerHorde`)
 - 사운드는 귀로 확인할 수 없으므로 `AudioLog`로 이벤트 순서/타이밍을, `Audio`로 레이어·차폐를 검증하고, 파형은 파이썬(numpy/matplotlib 설치됨)으로 피크·루프 이음새·스펙트로그램을 본다.
 
 **주의**
+- 브릿지 `console.log` 가 비어 있으면 Unity 로그는 프로젝트의 `Logs/Editor.log` 에 있다 (빌드 결과 `route:`/`해시 OK` 확인용)
 - `runInBackground`가 꺼져 있으면 포커스가 없을 때 플레이가 멈춘다(`Setup Project`가 켬).
 - 스크립트 수정 후에는 반드시 `sync.sh`를 먼저 돌린다. 플레이 중에 핫 리로드되면 비직렬화 필드(`MaterialPropertyBlock`, 배열 등)가 null이 된다.
 - 가상 입력이 켜지면(`SimActive`) 실제 키보드·마우스는 무시된다. 테스트 후 `DevTools.Clear`.
 - `shot` 경로는 Windows 형식(`A:/...`)이어야 한다. `/a/...`는 저장이 실패한다.
+- 브릿지 `shot`(ScreenCapture)과 `WaitForEndOfFrame` 은 **Game 창이 그려질 때만** 동작한다(사용자가 다른 Unity 탭을 보고 있으면 저장 안 됨/코루틴 멈춤). 플레이 중엔 `invoke L4D.DevTools.Shot 경로.png`(`DevTrace.RenderShot`: 메인 카메라를 `RenderPipeline.SubmitRenderRequest` 로 렌더 텍스처에 그림, UI 제외)를 쓴다 — `Trace` 의 스크린샷도 이 방식. `TimeInfo` = 프레임·시각·timeScale(멈춤 확인)
 - 플레이 시작 직후 첫 배치에서는 `Press SlotN`이 누락될 수 있다. 무기 전환은 따로 보내고 `Report`로 확인한다.
 - Unity를 재시작하면 `Temp/`가 비워진다. 브릿지는 로드 시 다시 생성되지만 백그라운드 테스트 명령은 먼저 중지할 것.
 - PowerShell 5.1은 BOM 없는 UTF-8을 ANSI로 읽는다. `.ps1`은 ASCII로 작성한다. Bash heredoc 안에 긴 Python을 넣으면 파싱이 깨질 수 있으니 파일로 저장해 실행한다.
@@ -285,18 +436,14 @@ Tools/Claude/ub.sh "invoke L4D.DevTools.Report" "shot A:/UnityProjects/L4DLike/T
 
 ## 9. 현재 상태 / 다음 할 일
 
-**완료 (모두 플레이 검증):** 0 도구 · 1 TPS 이동/카메라 · 2 무기+드래그+이중 레티클 · 3 커먼 좀비 · 4 생존자 체력 규칙 · 5 AI 디렉터 · 6 봇 3명 · 7 특수 감염자 4종 · 8 캠페인 챕터 1 · 9 사운드 디자인(절차 합성 효과음·목소리·적응형 음악·차폐·잔향) · 10 캠페인 5챕터(챕터 진행/상태 이월, 질주·피날레) · 추가: 이동 시 스프레드 → 조준 보빙, 총-몸 각도 제한, 사망/다운 중 상호작용 차단, 끌면서 소생 · **11 온라인 4인 협동**(NGO 호스트 권한, 메뉴/접속/슬롯 인계·복귀, 모든 시스템 복제, 에디터 호스트 + 빌드 클라이언트 / 빌드 호스트 + 에디터 클라이언트로 검증: 이동·사격 피해·사망·다운/끌기 소생 양방향·헌터 제압/밀치기 구출·무기 줍기/드롭·챕터 전환 이월·중간 참가·퇴장 봇 복귀·90초 부하 무오류)
+**완료 (모두 플레이 검증):** 0 도구 · 1 TPS 이동/카메라 · 2 무기+드래그+이중 레티클 · 3 커먼 좀비 · 4 생존자 체력 규칙 · 5 AI 디렉터 · 6 봇 3명 · 7 특수 감염자 4종 · 8 캠페인 챕터 1 · 9 사운드 디자인(절차 합성 효과음·목소리·적응형 음악·차폐·잔향) · 10 캠페인 5챕터(챕터 진행/상태 이월, 질주·피날레) · 추가: 이동 시 스프레드 → 조준 보빙, 총-몸 각도 제한, 사망/다운 중 상호작용 차단, 끌면서 소생 · **11 온라인 4인 협동**(NGO 호스트 권한, 메뉴/접속/슬롯 인계·복귀, 모든 시스템 복제, 에디터 호스트 + 빌드 클라이언트 / 빌드 호스트 + 에디터 클라이언트로 검증: 이동·사격 피해·사망·다운/끌기 소생 양방향·헌터 제압/밀치기 구출·무기 줍기/드롭·챕터 전환 이월·중간 참가·퇴장 봇 복귀·90초 부하 무오류) · 캐릭터 모델(ENO/Rastachka, 절차 애니+IK, GSR/TKB-19 총) · **근접무기 3종(2026-10-04 구현·빌드 완료, 플레이 검증은 사용자 진행 중)** · **오픈 미션 "외곽 농촌 지대"(2026-10-05: 목표 3종·둥지·헬기 탈출 전 과정을 호스트로, 클라이언트 홀드 목표·방어 진행 표시·헬기 도착·미션 완료 화면을 에디터 호스트 + 빌드 클라이언트로 검증)** · 내리막 공중 판정 수정 · **좀비 부위 타격/파괴 + 생성 애니메이션(2026-10-05: 실제 사격으로 다리 절단, 절뚝/기어오기/박치기, 에디터 호스트 + 빌드 클라이언트에서 절단 표시·클라이언트 샷건 부위 판정 검증)** · 봇 총-몸 각도 제한 · 가리는 캐릭터 디더 반투명(셰이더 그래프) · **이동 클립 팩 비교 → Kevin Iglesias 8방향 적용(2026-10-07: 7세트 비교 페이지, 기본 세트 교체, 8방향 블렌드·세트별 보정, 실시간 미끄러짐 측정과 조준 8방향·스프린트·점프 촬영)** · **생존자 클립 애니메이션 + 무기별 팔 클립(2026-10-06: 이동·조준 옆걸음·뒷걸음·앉기·스프린트 측면 촬영, 무기 8종 손 클로즈업, 재장전 왼손 경로 수치 확인, 파쿠르·다운 전환, Rastachka 봇, 빌드 클라이언트에서 호스트의 이동 클립·재장전 팔 재현 검증)** · **GPU 인스턴싱(2026-10-07: GPU Resident Drawer + 오클루전 컬링, 개발 빌드 전후 측정·화면 비교)** · **미리 깔린 감염자 + 은신 경계도(2026-10-06: 오픈 미션 98마리·챕터 1 27마리, 세이프룸 0, 앉은 정면 접근 9m 감지 → 무리 경보)** · **상호작용 하이라이트 + 중앙 크로스헤어 제거(2026-10-06: 무기 테이블·아이템·정적 배칭 무전기, 주운 뒤 꺼짐)** · **뛰어들기·파쿠르·다운 동작 클립화(2026-10-07: 절차 자세를 머슬 클립 16개로 굽기 → 클립 재생, 각도·진행도별 절차/클립 비교 촬영과 뼈 위치 비교, 뛰어들기~일어서기 연속 촬영, 팔 클립 발 IK 버그·동작 중 발 지면 보정 버그 수정)** · **뛰어들기(2026-10-07: Space 두 번 → 날아서 배로 착지·미끄러짐·엎드려 사격·몸 돌리기·일어서기를 프레임 기록과 스크린샷으로, 빌드 클라이언트의 뛰어들기를 에디터 호스트에서 원격 표현으로 검증)** · **파쿠르(2026-10-06: 테스트 야드 코스에서 제자리/스프린트 뛰어넘기 3종 연속·블록 올라서기·2.5m 턱 공중 붙잡기·슬라이딩으로 1.15m 틈 통과·슬라이딩 점프를 프레임 기록과 스크린샷으로, 빌드 클라이언트의 뛰어넘기를 에디터 호스트에서 원격 표현(종류·진행도·위치)으로 검증)**
 
-**다음 후보 (미구현):** Unity Relay/Lobby(포트 포워딩 없이 인터넷 접속), 호스트 이전, 서버 측 사격 검증/지연 보상, 대역폭 최적화(좀비 NT 틱 조절) · 투척무기(파이프폭탄 삐삐음이 좀비를 끌어당김, 화염병, 담즙병) · 근접무기 · Witch(울음소리 경고)/Charger/Jockey/Spitter · 메인/일시정지 메뉴, 옵션(감도, **효과음/음악 볼륨**), 난이도 · 좀비 풀링 · 실제 모델/애니메이션(+실제 녹음 사운드로 교체: `AudioFactory.Assign`의 클립만 바꾸면 됨) · 챕터 선택 메뉴 · 두 번째 캠페인 · (필요 시) Netcode 멀티
+**다음 후보 (미구현):** 나무 메시 합치기 + LOD(GPU Resident Drawer 위에 추가 최적화, 오픈 미션 나무 렌더러 1,551 → 517) · Unity Relay/Lobby(포트 포워딩 없이 인터넷 접속), 호스트 이전, 서버 측 사격 검증/지연 보상, 대역폭 최적화(좀비 NT 틱 조절) · 투척무기(파이프폭탄 삐삐음이 좀비를 끌어당김, 화염병, 담즙병) · Witch(울음소리 경고)/Charger/Jockey/Spitter · 난이도, 그래픽 옵션 · 좀비 풀링 · 실제 모델/애니메이션(+실제 녹음 사운드로 교체: `AudioFactory.Assign`의 클립만 바꾸면 됨) · 챕터 선택 메뉴 · 두 번째 캠페인 · (필요 시) Netcode 멀티
 
 **수정 예정 버그 (보고됨, 아직 안 고침)**
 - **[네트워크] 줍기 아이템이 클라이언트에서 사라지지 않음** (2026-10-02 보고: 호스트가 진통제를 가져갔는데 클라이언트 화면엔 그대로 남음)
   - 추정 원인: 수량이 0 이 되면 `Net.Despawn` 이 in-scene 오브젝트를 `Despawn(false)` + 서버에서만 `SetActive(false)` 한다. NGO 는 클라이언트에서 디스폰만 하고 비활성화하지 않으며(`OnDespawnNonAuthorityObject`, DestroyGameObject=false), 같은 프레임에 디스폰돼 `_remaining = 0` NV 변경도 전달되지 않는다 → 클라이언트엔 보이고 프롬프트도 뜨지만 서버는 무시
   - 영향: `ItemPickup`(구급상자/진통제, 수량 1), 수량이 있는 in-scene `WeaponPickup`. 떨군 무기(동적 스폰, `Despawn(true)`)는 정상. 중간 참가자도 같은 문제일 가능성
   - 수정 방향: in-scene 줍기는 디스폰하지 말고 스폰 상태로 둔 채 `_remaining` NV(0 = 숨김)로 모든 피어가 렌더러/트리거를 끄게 하거나, 디스폰 전에 숨김 RPC 를 보낸다. 확인: 호스트가 줍고 클라이언트 `DevTools.Interactables` 에서 사라지는지, 중간 참가자에게도 안 보이는지
-- **[이동] 비탈/경사로를 내려갈 때 공중 판정** (2026-10-02 보고)
-  - 추정 원인: `SurvivorMotor` 는 접지 중 수직 속도를 -2 m/s 로만 붙인다(`if (IsGrounded && _verticalSpeed < 0f) _verticalSpeed = -2f`). 내려가는 경사에서 필요한 하강 속도(수평 속도 × tan 경사각, 예: 달리기 5.2 m/s·30° ≈ 3 m/s, 스프린트 ≈ 4.4 m/s)가 이보다 크면 캡슐이 바닥에서 떨어져 `CharacterController.isGrounded` 가 꺼진다 → `IsGrounded = false`
-  - 영향 (`IsGrounded` 를 쓰는 곳 전부): 공중 가속 4 m/s² 로 조작이 둔해짐, 스프린트 해제, 점프 불가, 무기 `Airborne` → 탄퍼짐 ×2·드래그 ×1.4·보빙 정지, 다리 공중 자세(`SurvivorVisual`), 발소리 끊김·착지음(`SurvivorAudio`). 복제되는 `MotorNet.grounded` 를 통해 다른 피어 화면에서도 공중 자세로 보임. 캠페인 계단/비계 경사로(챕터 2·3), 테스트 야드 경사로에서 재현될 것
-  - 수정 방향: 직전 프레임에 접지했고 점프/넉백 상승 중이 아니면 아래로 짧게(스텝 높이 + 여유, 약 0.5m) SphereCast 해서 바닥에 붙이는 ground snap, 또는 하강 속도를 수평 속도 × tan(slopeLimit) 만큼 주기. 판정용으로 짧은 접지 유예(코요테 타임 ~0.1초)를 두면 계단 끝 깜빡임도 줄어든다. 확인: 경사로를 달려/스프린트로 내려가며 `DevTools.Report` 의 `grounded` 가 계속 True 인지, 탄퍼짐(spread)이 2배로 튀지 않는지
 
-**알려진 한계:** (네트워크) 클라이언트 사격 판정 신뢰(치트 방지 없음) · 직접 IP 접속만(외부는 UDP 포트 포워딩) · 호스트가 나가면 세션 종료 · 클라이언트에서 피격 RPC 가 체력 NV 보다 먼저 오면 다운되는 순간 신음이 한 번 더 날 수 있음 · DevTools 상태 명령은 호스트 전용 · (기존) 봇이 가장 가까운 무기(대개 SMG)를 골라 무기 구성이 겹침 · 봇 전투력이 강한 편 · 보빙 주기/발소리 주기가 다리 애니메이션과 독립적 · 좀비는 벽 타기/낙하 링크 없음 · 그림자 포인트 라이트가 많아 섀도 아틀라스 경고 로그 · **플레이어가 죽으면 봇은 목표(세이프룸/버튼/스위치/탑승)를 스스로 진행하지 못하고 버틴다**(전멸하거나 재시작) · 질주 이벤트는 가만히 있으면 순식간에 압도됨(달려야 함) · 합성 목소리는 모음 위주라 말(대사)은 없음 · AudioMixer 없이 코드로 믹스(버스별 볼륨은 `MusicDirector`/`SoundDef.volume`) · 표면 재질별 발소리/착탄 구분 없음(콘크리트 하나)
+**알려진 한계:** (미리 깔린 감염자) 특수 감염자는 경계도 없이 기존 규칙 · 경계도를 보여 주는 HUD 는 없음(좀비가 멈춰 돌아보는 것만) · 한 번 추적하면 포기하지 않음 · 봇은 리더가 앉을 때만 은신 · 오픈 미션 100마리 안팎의 프레임 비용은 따로 재지 않음 · (하이라이트) 외곽선은 메시를 부풀린 방식이라 오목한 모델·얇은 판은 테두리가 고르지 않다 · 벽 너머로는 보이지 않음(근처 물건은 카메라에서 보일 때만) · 부품이 많은 총은 겹친 면만큼 글로우가 진해진다 · (생존자 클립) 앉기는 Kevin 에 없어 Quaternius 클립이라 동작 결이 조금 다르다 · 스프린트는 앞 클립만(스프린트 중엔 몸이 이동 방향을 보므로 대개 문제없음) · 뒷걸음 달리기는 디딘 발 미끄러짐 0.5 m/s 로 다른 방향(0.2)보다 크다 · 비교 후보로 Quaternius 등을 고르면(F8) 옛 방식(앞 클립 + 다리 비틀기·거꾸로 재생) · 앉아 걷기 클립이 느려(0.79 m/s) 앉기 속도 2.2 에선 ~2.8배속 · 점프 시작/착지 클립 미사용(공중 = 점프 루프) · 아이템·소생은 절차 자세 그대로(뛰어들기·파쿠르·다운·사망·제압은 구운 동작 클립 — 손으로 다듬기 전엔 절차 자세와 같은 모습) · 제자리 회전은 걸음 클립을 천천히 돌릴 뿐 · 팔 클립은 하진(ENO) 기준으로 굽혀 Rastachka 는 팔이 짧아 손이 ~4cm 못 닿을 수 있음 · 탄창 삽입구/주머니 위치는 추정값(총마다 실제 탄창 위치와 다를 수 있음) · 근접 휘두르기 모션은 무기 위치 절차(손은 따라감) · (뛰어들기) 봇은 뛰어들지 않는다 · 엎드린 채 기어가기는 없음(이동 입력 = 일어서기) · 일어서기는 중간에 취소 못 함 · 무적 시간 없음(피하는 건 위치 이동뿐), 엎드려도 좀비는 그대로 때린다 · (파쿠르) 봇은 파쿠르를 하지 않고 NavMesh 로 돌아간다 · 좀비도 뛰어넘기/오르기 링크가 없어 장애물을 돌아온다(턱 위로 올라가면 2.1m 아래에서 손을 뻗어 때림) · 경로 이동 중엔 캐릭터 컨트롤러가 꺼져 좀비/팀원을 통과한다 · 낮은 틈을 빠져나오는 순간 카메라가 천장에 눌려 잠깐 캐릭터에 붙는다 · 올라서기 경로가 벽 모서리를 몇 cm 파고들 수 있다(시각만) · 원격 피어의 자세 진행도는 보간 지연을 0.1초로 가정 · 파쿠르 기합 목소리는 없다(짚기/마찰 효과음만) · (오픈 미션) 봇은 목표를 스스로 하지 않고 따라다니며 싸운다 · 거점 보급품도 위 "줍기 아이템이 클라이언트에서 사라지지 않음" 버그의 영향을 받는다 · 화면 밖 마커 여러 개가 같은 가장자리에 몰리면 옆으로만 비킨다 · 나무/바위는 프리미티브라 렌더러가 많다(정적 배칭) · 지형 위 집/울타리는 거점 평지 밖에서 약간 뜨거나 묻힐 수 있음 · (좀비 부위 파괴) 팔다리는 어깨/엉덩이 단위로만 떨어진다(아래팔만 잘리지 않음) · 각 피어의 애니메이션 위상이 조금씩 달라 휘두르는 팔다리 판정이 피어마다 미세하게 다름(클라이언트 판정 신뢰) · 잘린 조각은 각 피어 로컬 물리 · 특수 감염자는 부위 파괴 없음 · (캐릭터 모델) 목소리는 기존 남녀 설정 그대로(하진·도윤·카터 Low = 남성 톤인데 모델은 여성) · Rastachka 는 렌더러 75개라 무겁다 · 머리카락/옷 흔들림(PhysBone) 없음 · 총 쥔 손 모양은 무기 팔 클립의 생성값(Animation 창에서 다듬을 수 있음) · 바운드가 부풀려진 총 스킨드 메시 때문에 ModelSnapshot 으로 총만 찍으면 화면이 빔 · (네트워크) 클라이언트 사격 판정 신뢰(치트 방지 없음) · 직접 IP 접속만(외부는 UDP 포트 포워딩) · 호스트가 나가면 세션 종료 · 클라이언트에서 피격 RPC 가 체력 NV 보다 먼저 오면 다운되는 순간 신음이 한 번 더 날 수 있음 · DevTools 상태 명령은 호스트 전용 · (기존) 봇이 가장 가까운 무기(대개 SMG)를 골라 무기 구성이 겹침 · 봇 전투력이 강한 편 · 총 보빙 주기는 걸음 클립 위상과 독립적(발소리는 클립 착지에 맞춤) · 좀비는 벽 타기/낙하 링크 없음 · 그림자 포인트 라이트가 많아 섀도 아틀라스 경고 로그 · **플레이어가 죽으면 봇은 목표(세이프룸/버튼/스위치/탑승)를 스스로 진행하지 못하고 버틴다**(전멸하거나 재시작) · 질주 이벤트는 가만히 있으면 순식간에 압도됨(달려야 함) · 합성 목소리는 모음 위주라 말(대사)은 없음 · AudioMixer 없이 코드로 믹스(사용자 볼륨은 `GameSettings` 배율, 내부 밸런스는 `MusicDirector`/`SoundDef.volume`) · 표면 재질별 발소리/착탄 구분 없음(콘크리트 하나)

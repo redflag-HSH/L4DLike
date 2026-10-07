@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0d0208a35bff96458a217c135468809, type: 3}
+  m_Name: SurvivorAnimSet
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.SurvivorAnimSet
+  displayName: Quaternius UAL
+  credit: "Universal Animation Library \u2014 Quaternius (CC0)"
+  idle:
+    clip: {fileID: 4925837963642883786, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  walk:
+    clip: {fileID: -8349492526526354690, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 1.0446303
+    phaseOffset: 0
+    cycles: 1
+  jog:
+    clip: {fileID: -1139191427167748907, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 5.3029933
+    phaseOffset: 0.94736844
+    cycles: 1
+  sprint:
+    clip: {fileID: -9094835232657333338, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 6.7516704
+    phaseOffset: 0.85
+    cycles: 1
+  crouchIdle:
+    clip: {fileID: -359718019515549578, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  crouchWalk:
+    clip: {fileID: -4143002631956505332, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0.727483
+    phaseOffset: 0
+    cycles: 1
+  walkDirs: []
+  jogDirs: []
+  jumpLoop: {fileID: 4681931746348046975, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+  jumpLand: {fileID: -6520880558266426542, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+  referenceLegLength: 0.82978964
+  overrideGait: 0
+  gait:
+    grounded: 1
+    hipBobKeep: 0.2
+    hipDipKeep: 0.5
+    movingCrouch: 0.08
+    footLiftKeep: 0.35
+    upperBodyCalm: 0.8
+    gunSteady: 0.75

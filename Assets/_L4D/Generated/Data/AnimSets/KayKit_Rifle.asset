@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0d0208a35bff96458a217c135468809, type: 3}
+  m_Name: KayKit_Rifle
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.SurvivorAnimSet
+  displayName: "KayKit \uC18C\uCD1D"
+  credit: "KayKit Character Animations 1.1 \u2014 Kay Lousberg (CC0)\n\uC549\uC544 \uB300\uAE30\xB7\uC810\uD504 \uB4F1 \uBE60\uC9C4 \uB3D9\uC791\uC740 Quaternius UAL"
+  idle:
+    clip: {fileID: 345275505875579249, guid: 24de1a8e4672e954ea3001b80732a5ea, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  walk:
+    clip: {fileID: 3174661419259135242, guid: d8a8b013a28f327478e69a70b617fa76, type: 3}
+    speed: 2.266928
+    phaseOffset: 0.84375
+    cycles: 1
+  jog:
+    clip: {fileID: 8109067013064585702, guid: 14f0dc00999cce34fb711793fc8b4fba, type: 3}
+    speed: 9.732738
+    phaseOffset: 0
+    cycles: 1
+  sprint:
+    clip: {fileID: 3543698089625107784, guid: d8a8b013a28f327478e69a70b617fa76, type: 3}
+    speed: 6.14978
+    phaseOffset: 0
+    cycles: 1
+  crouchIdle:
+    clip: {fileID: -359718019515549578, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  crouchWalk:
+    clip: {fileID: -4143002631956505332, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0.727483
+    phaseOffset: 0
+    cycles: 1
+  walkDirs: []
+  jogDirs: []
+  jumpLoop: {fileID: 5069180758234724613, guid: d8a8b013a28f327478e69a70b617fa76, type: 3}
+  jumpLand: {fileID: -6520880558266426542, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+  referenceLegLength: 0.84999996
+  overrideGait: 0
+  gait:
+    grounded: 1
+    hipBobKeep: 0.2
+    hipDipKeep: 0.5
+    movingCrouch: 0.08
+    footLiftKeep: 0.35
+    upperBodyCalm: 0.8
+    gunSteady: 0.75

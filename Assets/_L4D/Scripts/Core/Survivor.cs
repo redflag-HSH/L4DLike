@@ -167,6 +167,11 @@ namespace L4D
                     r.SetPropertyBlock(_mpb);
                 }
             }
+            // 슬롯별 캐릭터 모델 (모든 피어가 같은 슬롯 → 같은 모델)
+            var model = GetComponent<SurvivorModel>();
+            GameDatabase db = GameDatabase.I;
+            if (model != null && db != null && db.survivorModels != null && db.survivorModels.Length > 0)
+                model.Apply(db.survivorModels[slot % db.survivorModels.Length]);
             var audio = GetComponent<SurvivorAudio>();
             if (audio != null)
             {

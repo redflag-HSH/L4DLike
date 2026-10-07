@@ -8,6 +8,9 @@ namespace L4D
         public Health owner;
         public float damageMultiplier = 1f;
         public bool isHead;
+        public BodyPart part;
+
+        public BodyPart Part => isHead ? BodyPart.Head : part;
 
         void Awake()
         {

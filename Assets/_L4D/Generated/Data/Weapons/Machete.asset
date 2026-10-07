@@ -1,0 +1,179 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: Machete
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uB9C8\uCCB4\uD14C"
+  slot: 1
+  modelPrefab: {fileID: 5971957458977333494, guid: bdb086e6bb86d064989ab79faf4d31c0, type: 3}
+  holdOffset: {x: 0.06, y: -0.22, z: 0.2}
+  damage: 80
+  pellets: 1
+  range: 50
+  falloffStart: 50
+  minDamageScale: 1
+  penetration: 0
+  stagger: 1
+  fireMode: 1
+  roundsPerMinute: 99.99999
+  magazineSize: 0
+  maxReserve: 0
+  infiniteReserve: 1
+  reloadTime: 0
+  shellReload: 0
+  shellReloadTime: 0.45
+  drawTime: 0.35
+  hipSpread: 0.6
+  aimSpread: 0.4
+  bloomPerShot: 0
+  maxBloom: 0
+  bloomRecovery: 10
+  aimSmoothTime: 0.08
+  maxAimSpeed: 1100
+  sway: 0.5
+  moveBobScale: 0.7
+  recoilPitch: 0
+  recoilYaw: 0
+  cameraKick: 0.35
+  melee: 1
+  meleeRange: 1.9
+  meleeArc: 95
+  meleeHitDelay: 0.13
+  meleeMaxTargets: 3
+  sounds:
+    fire:
+      id: Melee_SwingLight
+      clips:
+      - {fileID: 8300000, guid: 973ea1d488e67014caa4e292e8ecfd0f, type: 3}
+      - {fileID: 8300000, guid: 20509334d96f48f47ba7c8bd68fe9474, type: 3}
+      - {fileID: 8300000, guid: e2f0912cac792c14ab0152ddf857dffb, type: 3}
+      volume: 0.55
+      pitch: {x: 0.92, y: 1.08}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 100
+    dryFire:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    draw:
+      id: Draw_Light
+      clips:
+      - {fileID: 8300000, guid: 783d79e649ad6b14a875cf6481860c68, type: 3}
+      volume: 0.5
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 1
+      maxDistance: 12
+      spatialBlend: 1
+      maxVoices: 2
+      stealOldest: 0
+      cooldown: 0
+      priority: 120
+    reloadStart:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    reloadMid:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    reloadEnd:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    shellInsert:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycle:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+    cycleDelay: 0.3
+  arms:
+    hold: {fileID: 7400000, guid: fb3d3662273b2284d95be17465b30447, type: 2}
+    reload: {fileID: 0}
+    holdSample:
+      left:
+        gunPos: {x: -0.12706724, y: -0.044758685, z: -0.032829292}
+        gunFingers: {x: -0.20791183, y: -0.86365366, z: 0.45921135}
+        gunPalm: {x: 0.9781476, y: -0.18357523, z: 0.09760872}
+        gunElbow: {x: -0.27207768, y: 0.22231878, z: -0.14543098}
+        bodyPos: {x: 0.0053606215, y: -0.15817738, z: 0.24490741}
+        bodyFingers: {x: -0.00000031768937, y: -0.0000012697182, z: 1}
+        bodyPalm: {x: 1, y: 0.000000024086663, z: 0.0000003176894}
+        bodyElbow: {x: -0.19650064, y: -0.13221347, z: -0.0073136366}
+        gunWeight: 0
+      right:
+        gunPos: {x: 0.0014258083, y: 0.008320373, z: 0.060000338}
+        gunFingers: {x: -0.33281752, y: -0.94299126, z: 0.0000007748604}
+        gunPalm: {x: -0.94299126, y: 0.3328175, z: -0.00000023841858}
+        gunElbow: {x: 0.20687316, y: 0.1977299, z: -0.09019823}
+        bodyPos: {x: 0.13036276, y: -0.051294565, z: 0.21497887}
+        bodyFingers: {x: -0.152435, y: -0.4427069, z: 0.8836143}
+        bodyPalm: {x: -0.98348165, y: 0.15624815, z: -0.091380246}
+        bodyElbow: {x: 0.28188908, y: -0.09498966, z: -0.060293213}
+        gunWeight: 1
+    reloadSamples: []
+    baked: 1

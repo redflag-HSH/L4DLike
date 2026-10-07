@@ -66,7 +66,8 @@ namespace L4D
 
         void UpdateInput()
         {
-            if (!CanAct)
+            InteractHighlight.Ensure(); // 내 생존자의 포커스/주변 물건 하이라이트 (로컬)
+            if (!CanAct || PauseMenu.BlocksInput)
             {
                 Focus = null;
                 if (IsHolding || _sentBegin) RequestCancel();

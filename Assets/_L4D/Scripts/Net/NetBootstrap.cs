@@ -9,7 +9,7 @@ namespace L4D
     //   메뉴 씬: 생성만 하고 메뉴가 호스트/참가를 고른다 (명령줄 -l4dhost / -l4dclient 가 있으면 바로 시작)
     //   게임 씬을 직접 플레이 (에디터에서 챕터를 열고 Play): 자동으로 호스트를 시작해 혼자 테스트할 수 있게 한다
     //     (-l4dclient 가 있으면 그 주소로 참가)
-    // 명령줄: -l4dhost | -l4dclient <ip> | -l4dport <n> | -l4dname <닉네임> | -l4dchapter <n>
+    // 명령줄: -l4dhost | -l4dclient <ip> | -l4dport <n> | -l4dname <닉네임> | -l4dchapter <n> (1~5 챕터, 6 오픈 미션)
     public static class NetBootstrap
     {
         public static bool AutoStartDisabled;
@@ -27,6 +27,7 @@ namespace L4D
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void OnFirstSceneLoaded()
         {
+            GameSettings.Apply();
             NetworkManager m = Ensure();
             if (m == null || m.IsListening || AutoStartDisabled) return;
 
@@ -46,7 +47,7 @@ namespace L4D
                 if (HasFlag("-l4dhost"))
                 {
                     int chapter = int.TryParse(Arg("-l4dchapter"), out int c) ? c : 1;
-                    NetSession.I.StartHost($"L4D_Chapter{Mathf.Clamp(chapter, 1, 5)}", port);
+                    NetSession.I.StartHost(GameScenes.ForIndex(Mathf.Clamp(chapter, 1, GameScenes.Count)), port);
                 }
                 return;
             }

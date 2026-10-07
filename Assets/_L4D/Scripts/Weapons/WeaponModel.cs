@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace L4D
 {
-    // 총 모델 프리팹에 붙는 소켓 정보 + 머즐 플래시.
+    // 총 모델 프리팹에 붙는 소켓 정보 + 머즐 플래시 (+ 있으면 총 자체 애니메이션).
     public class WeaponModel : MonoBehaviour
     {
         public Transform muzzle;
@@ -11,6 +11,12 @@ namespace L4D
         public GameObject flash;
         public Light flashLight;
         public float flashDuration = 0.045f;
+        public GunAnimator gunAnimator;
+
+        // 재장전 3단계 (WeaponHandler 가 재장전 소리와 같은 시점에 부른다)
+        public void ReloadStart() { if (gunAnimator != null) gunAnimator.ReloadStart(); }
+        public void ReloadMid() { if (gunAnimator != null) gunAnimator.ReloadMid(); }
+        public void ReloadEnd() { if (gunAnimator != null) gunAnimator.ReloadEnd(); }
 
         float _flashEnd;
 
@@ -30,6 +36,7 @@ namespace L4D
                 flash.transform.localScale = Vector3.one * Random.Range(0.8f, 1.2f) * 0.18f;
             }
             if (flashLight != null) flashLight.enabled = true;
+            if (gunAnimator != null) gunAnimator.Shot();
         }
 
         void LateUpdate()

@@ -110,6 +110,11 @@ namespace L4D.EditorTools
             Gen("Weapons/Draw_Heavy", r => S.Draw(r, 1f));
             Gen("Weapons/Shove_Swing", 2, (r, v) => S.ShoveSwing(r));
             Gen("Weapons/Shove_Hit", 3, (r, v) => S.ShoveHit(r));
+            Gen("Weapons/Melee_SwingHeavy", 3, (r, v) => S.MeleeSwing(r, 1f));
+            Gen("Weapons/Melee_SwingMid", 3, (r, v) => S.MeleeSwing(r, 0.6f));
+            Gen("Weapons/Melee_SwingLight", 3, (r, v) => S.MeleeSwing(r, 0f));
+            Gen("Impact/MeleeFlesh", 4, (r, v) => S.MeleeFlesh(r));
+            Gen("Impact/MeleeWall", 3, (r, v) => S.MeleeWall(r));
 
             // 착탄
             Gen("Impact/Flesh", 4, (r, v) => S.BulletFlesh(r));
@@ -121,6 +126,8 @@ namespace L4D.EditorTools
             // 생존자
             Gen("Survivor/Footstep", 5, (r, v) => S.Footstep(r));
             Gen("Survivor/Land", 2, (r, v) => S.Land(r));
+            Gen("Survivor/Vault", 3, (r, v) => S.Vault(r));
+            Gen("Survivor/Slide", 2, (r, v) => S.Slide(r));
             Gen("Survivor/EarRing", r => S.EarRing());
             GenVoice("Low", S.LowVoice);
             GenVoice("High", S.HighVoice);
@@ -176,6 +183,7 @@ namespace L4D.EditorTools
             Gen("World/DoorClose", S.DoorClose);
             Gen("World/ShutterMotor", S.ShutterMotor);
             Gen("World/ShutterStop", S.ShutterStop);
+            Gen("World/HeliRotor", S.HeliRotor);
             Gen("World/PanicButton", S.PanicButton);
             Gen("World/FireLoop", S.FireLoop);
             Gen("World/LampBuzz", S.LampBuzz);
@@ -286,6 +294,8 @@ namespace L4D.EditorTools
         {
             b.shoveSwing = Def("Weapons/Shove_Swing", 0.55f, 1f, 12f, 4, 120);
             b.shoveHit = Def("Weapons/Shove_Hit", 0.8f, 1f, 15f, 4, 90);
+            b.meleeFlesh = Def("Impact/MeleeFlesh", 0.85f, 1.5f, 22f, 6, 90, 0.9f, 1.1f, 0.02f, true);
+            b.meleeWall = Def("Impact/MeleeWall", 0.7f, 1.5f, 25f, 4, 120, 0.9f, 1.1f, 0.03f, true);
             b.bulletFlesh = Def("Impact/Flesh", 0.6f, 1.5f, 25f, 6, 110, 0.9f, 1.1f, 0.02f, true);
             b.bulletHeadshot = Def("Impact/Headshot", 0.85f, 1.5f, 28f, 4, 90, 0.92f, 1.08f, 0.03f, true);
             b.bulletConcrete = Def("Impact/Concrete", 0.65f, 1.5f, 30f, 6, 140, 0.9f, 1.1f, 0.03f, true);
@@ -294,6 +304,8 @@ namespace L4D.EditorTools
 
             b.footstep = Def("Survivor/Footstep", 0.5f, 1f, 18f, 8, 160, 0.9f, 1.1f);
             b.land = Def("Survivor/Land", 0.7f, 1f, 20f, 3, 120);
+            b.vault = Def("Survivor/Vault", 0.7f, 1f, 18f, 4, 120, 0.94f, 1.06f);
+            b.slide = Def("Survivor/Slide", 0.75f, 1f, 22f, 4, 115, 0.95f, 1.05f);
             b.earRing = Def("Survivor/EarRing", 0.5f, 1f, 2f, 1, 20, 1f, 1f, 0.5f, false, 0f);
             b.voiceLow = Voice("Low");
             b.voiceHigh = Voice("High");
@@ -353,6 +365,7 @@ namespace L4D.EditorTools
             b.alarmBell = Def("World/AlarmBell", 0.85f, 10f, 90f, 1, 5, 1f, 1f);
             b.boatHorn = Def("World/BoatHorn", 1f, 20f, 250f, 1, 5, 1f, 1f);
             b.boatEngine = Def("World/ShutterMotor", 0.9f, 8f, 120f, 1, 20, 0.55f, 0.55f, 0f, false, 1f, "boatEngine");
+            b.heliRotor = Def("World/HeliRotor", 1f, 15f, 260f, 1, 15, 1f, 1f);
 
             b.ambience = Clip("Music/Ambience");
             b.heartbeat = Clip("Music/Heartbeat");
@@ -425,6 +438,10 @@ namespace L4D.EditorTools
                 dryFire = dry, draw = drawHeavy,
                 reloadStart = Foley("Weapons/Hunting_MagOut"), reloadMid = Foley("Weapons/Hunting_MagIn"), reloadEnd = Foley("Weapons/Hunting_Rack"),
             });
+            // 근접무기: fire = 휘두르는 소리 (타격음은 SoundBank.meleeFlesh/meleeWall)
+            SetWeapon(db.fireAxe, new WeaponSounds { fire = Def("Weapons/Melee_SwingHeavy", 0.6f, 1f, 14f, 4, 100, 0.92f, 1.06f), draw = drawHeavy });
+            SetWeapon(db.baseballBat, new WeaponSounds { fire = Def("Weapons/Melee_SwingMid", 0.6f, 1f, 14f, 4, 100, 0.92f, 1.06f), draw = drawHeavy });
+            SetWeapon(db.machete, new WeaponSounds { fire = Def("Weapons/Melee_SwingLight", 0.55f, 1f, 12f, 4, 100, 0.92f, 1.08f), draw = drawLight });
         }
 
         static SoundDef Foley(string name) => Def(name, 0.7f, 1f, 15f, 4, 90, 0.96f, 1.04f);

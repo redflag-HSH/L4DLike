@@ -17,10 +17,14 @@ namespace L4D
 
         Survivor _survivor;
         SurvivorMotor _motor;
+        SurvivorModel _model;
+        int _lastSteps;
         SurvivorHealth _health;
         SurvivorItems _items;
         float _stepAccum, _minAirVelocity, _nextHurt, _nextHelp;
         bool _wasGrounded = true, _wasPinned, _wasBiled;
+        ParkourKind _lastParkour;
+        int _slideHandle = -1;
         int _rustle;
 
         bool Local => _survivor != null && _survivor.IsMine;
@@ -39,6 +43,7 @@ namespace L4D
         {
             _survivor = GetComponent<Survivor>();
             _motor = GetComponent<SurvivorMotor>();
+            _model = GetComponent<SurvivorModel>();
             _health = GetComponent<SurvivorHealth>();
             _items = GetComponent<SurvivorItems>();
             if (_health != null)
@@ -93,7 +98,38 @@ namespace L4D
             if (_health == null || _health.IsDead) return;
             float dt = Time.deltaTime;
             UpdateFootsteps(dt);
+            UpdateParkour();
             UpdateStates();
+        }
+
+        // 파쿠르 동작이 바뀔 때 (모든 피어: 복제된 동작 종류)
+        void UpdateParkour()
+        {
+            ParkourKind k = _motor.ParkourKind;
+            if (k == _lastParkour) return;
+            SoundBank b = Sfx.Bank;
+            if ((_lastParkour == ParkourKind.Slide || _lastParkour == ParkourKind.Prone) && _slideHandle >= 0)
+            {
+                Sfx.Stop(_slideHandle, 0.12f);
+                _slideHandle = -1;
+            }
+            if (_lastParkour == ParkourKind.Mantle && k == ParkourKind.None)
+                Sfx.Play(b.footstep, transform.position, Local ? 0.5f : 0.9f, 1f, Local); // 턱 위에 발을 디딤
+            if (k == ParkourKind.Vault || k == ParkourKind.Mantle)
+                Sfx.PlayAttached(b.vault, transform, Vector3.up * 1.1f, k == ParkourKind.Mantle ? 0.85f : 1f, k == ParkourKind.Mantle ? 0.9f : 1f, 0f, Local);
+            // 뛰어들기: 몸을 날리는 휙 + 장비 / 배로 떨어지는 쿵 + 바닥에 쓸림 / 일어설 때 장비 부스럭(발소리)
+            else if (k == ParkourKind.Dive)
+                Sfx.PlayAttached(b.vault, transform, Vector3.up * 0.9f, 1f, 0.85f, 0f, Local);
+            else if (k == ParkourKind.Prone && _lastParkour == ParkourKind.Dive)
+            {
+                Sfx.Play(b.land, transform.position, Local ? 0.8f : 1f, 0.85f, Local);
+                _slideHandle = Sfx.PlayAttached(b.slide, transform, Vector3.up * 0.2f, 0.9f, 0.9f, 0f, Local);
+            }
+            else if (k == ParkourKind.GetUp)
+                Sfx.Play(b.footstep, transform.position, Local ? 0.5f : 0.9f, 0.9f, Local);
+            else if (k == ParkourKind.Slide)
+                _slideHandle = Sfx.PlayAttached(b.slide, transform, Vector3.up * 0.2f, 1f, 1f, 0f, Local);
+            _lastParkour = k;
         }
 
         void UpdateFootsteps(float dt)
@@ -118,14 +154,25 @@ namespace L4D
             if (!grounded || speed < 0.8f || _health.IsIncapacitated || (_motor.InputLocked && _motor.ForcedVelocity == null))
             {
                 _stepAccum = Mathf.Min(_stepAccum, 0.6f);
+                if (_model != null) _lastSteps = _model.StepCount;
                 return;
             }
 
-            // 걸음 수: 앉기 ~1.9 / 달리기 ~2.6 / 스프린트 3.2 걸음/초
-            float speed01 = Mathf.Clamp01(speed / _motor.sprintSpeed);
-            _stepAccum += dt * Mathf.Lerp(1.4f, sprintStepRate, speed01);
-            if (_stepAccum < 1f) return;
-            _stepAccum -= 1f;
+            // 클립으로 걸으면 클립의 발 착지(위상 0/0.5)에 맞춘다
+            if (_model != null && _model.Animated)
+            {
+                int steps = _model.StepCount;
+                if (steps == _lastSteps) return;
+                _lastSteps = steps;
+            }
+            else
+            {
+                // 걸음 수: 앉기 ~1.9 / 달리기 ~2.6 / 스프린트 3.2 걸음/초
+                float speed01 = Mathf.Clamp01(speed / _motor.sprintSpeed);
+                _stepAccum += dt * Mathf.Lerp(1.4f, sprintStepRate, speed01);
+                if (_stepAccum < 1f) return;
+                _stepAccum -= 1f;
+            }
 
             float volume = _motor.IsCrouching ? 0.3f : _motor.IsSprinting ? 1f : 0.65f;
             if (Local) volume *= 0.55f;

@@ -6,14 +6,14 @@ using UnityEngine.UI;
 
 namespace L4D
 {
-    // 메인 메뉴 (L4D_Menu 씬, 코드로 만드는 uGUI): 닉네임, 챕터 선택, 호스트 시작 / 주소로 참가.
+    // 메인 메뉴 (L4D_Menu 씬, 코드로 만드는 uGUI): 닉네임, 챕터/오픈 미션 선택, 호스트 시작 / 주소로 참가.
     // 호스트는 접속한 플레이어 수만큼 봇 슬롯을 넘겨주며 캠페인을 진행한다 (최대 4명, 빈자리는 봇).
     public class MainMenu : MonoBehaviour
     {
-        static readonly string[] Chapters = { "무너진 거리", "지하철", "고가도로", "쇼핑몰", "항구 (피날레)" };
-
         Font _font, _bold, _title;
         InputField _name, _address, _port;
+        SettingsPanel _settings;
+        GameObject _menuRoot;
         Text _chapterLabel, _status;
         Button _hostButton, _joinButton;
         int _chapter = 1;
@@ -23,6 +23,7 @@ namespace L4D
             PlayerController.LockCursor(false);
             EnsureEventSystem();
             NetBootstrap.Ensure();
+            GameSettings.Apply();
             Build();
         }
 
@@ -48,11 +49,16 @@ namespace L4D
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
-            var root = (RectTransform)canvasGo.transform;
+            var canvasRoot = (RectTransform)canvasGo.transform;
+            // 메뉴 내용은 자식 하나에 모아 설정 화면을 열 때 통째로 숨긴다
+            RectTransform root = Rect(canvasRoot, Vector2.zero, Vector2.zero);
+            root.name = "Menu";
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
 
             Panel(root, new Vector2(0f, 0f), new Vector2(760f, 860f), new Color(0.05f, 0.06f, 0.07f, 0.82f));
             Label(root, "L4DLike", new Vector2(0f, 360f), 96, _bold, Color.white);
-            Label(root, "도시 탈출 · 4인 온라인 협동 (빈자리는 봇)", new Vector2(0f, 290f), 28, _title, new Color(1f, 1f, 1f, 0.7f));
+            Label(root, "도시 탈출 캠페인 · 오픈 미션 · 4인 온라인 협동 (빈자리는 봇)", new Vector2(0f, 290f), 28, _title, new Color(1f, 1f, 1f, 0.7f));
 
             Label(root, "닉네임", new Vector2(-250f, 210f), 26, _title, new Color(1f, 1f, 1f, 0.8f));
             _name = Input(root, new Vector2(80f, 210f), new Vector2(420f, 54f), PlayerPrefs.GetString("l4d.name", NetSession.LocalName));
@@ -72,15 +78,27 @@ namespace L4D
             _joinButton = Button(root, "참가", new Vector2(0f, -240f), new Vector2(420f, 64f), Join);
 
             _status = Label(root, "", new Vector2(0f, -320f), 24, _font, new Color(1f, 0.8f, 0.6f));
-            Label(root, "다른 PC에서 접속하려면 호스트가 UDP 포트(기본 7777)를 열어야 합니다 · 게임 중 F10 = 나가기",
+            Label(root, "다른 PC에서 접속하려면 호스트가 UDP 포트(기본 7777)를 열어야 합니다 · 게임 중 Esc = 메뉴",
                 new Vector2(0f, -380f), 20, _font, new Color(1f, 1f, 1f, 0.45f));
-            Button(root, "종료", new Vector2(0f, -470f), new Vector2(200f, 50f), Application.Quit);
+            Button(root, "설정", new Vector2(-110f, -470f), new Vector2(200f, 50f), OpenSettings);
+            Button(root, "종료", new Vector2(110f, -470f), new Vector2(200f, 50f), Application.Quit);
+            _menuRoot = root.gameObject;
+            _settings = SettingsPanel.Create(canvasRoot, CloseSettings);
+            _settings.gameObject.SetActive(false);
         }
+
+        void OpenSettings()
+        {
+            _menuRoot.SetActive(false);
+            _settings.Open();
+        }
+
+        void CloseSettings() => _menuRoot.SetActive(true);
 
         void ChangeChapter(int delta)
         {
-            _chapter = Mathf.Clamp(_chapter + delta, 1, Chapters.Length);
-            _chapterLabel.text = $"챕터 {_chapter}: {Chapters[_chapter - 1]}";
+            _chapter = Mathf.Clamp(_chapter + delta, 1, GameScenes.Count);
+            _chapterLabel.text = GameScenes.Titles[_chapter - 1];
         }
 
         void SaveName()
@@ -95,7 +113,7 @@ namespace L4D
             SaveName();
             ushort port = ParsePort();
             NetSession.LastMessage = null;
-            if (NetSession.I == null || !NetSession.I.StartHost($"L4D_Chapter{_chapter}", port))
+            if (NetSession.I == null || !NetSession.I.StartHost(GameScenes.ForIndex(_chapter), port))
                 _status.text = NetSession.LastMessage ?? "호스트를 시작하지 못했습니다";
         }
 

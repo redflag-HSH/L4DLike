@@ -52,7 +52,10 @@ namespace L4D.EditorTools
                 d.holdOffset = new Vector3(-0.14f, -0.1f, 0.42f);
             });
 
-            db.smg = Weapon("SMG", resetStats, BuildSmg(metal, polymer, flash), d =>
+            // 외부 에셋 총이 있으면 그것을 쓴다 (돌격소총 = GSR, SMG = TKB-19). 없으면 프리미티브
+            GameObject smgModel = CharacterModelFactory.LoadOrBuildSmg(flash);
+            GameObject rifleModel = CharacterModelFactory.LoadOrBuildRifle(flash);
+            db.smg = Weapon("SMG", resetStats, smgModel != null ? smgModel : BuildSmg(metal, polymer, flash), d =>
             {
                 d.displayName = "SMG";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
@@ -78,7 +81,7 @@ namespace L4D.EditorTools
                 d.holdOffset = new Vector3(-0.02f, -0.08f, 0.06f);
             });
 
-            db.assaultRifle = Weapon("AssaultRifle", resetStats, BuildRifle(metal, polymer, flash), d =>
+            db.assaultRifle = Weapon("AssaultRifle", resetStats, rifleModel != null ? rifleModel : BuildRifle(metal, polymer, flash), d =>
             {
                 d.displayName = "돌격소총";
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
@@ -104,9 +107,49 @@ namespace L4D.EditorTools
                 d.holdOffset = new Vector3(-0.02f, -0.07f, 0.02f);
             });
 
+            // 근접무기 (보조 슬롯, 권총 대신. 탄약 없음, roundsPerMinute = 휘두르는 주기). 커먼은 한 방, 특수 감염자는 피해만큼
+            Material axeRed = Mat("Melee_AxeRed", new Color(0.62f, 0.08f, 0.06f), 0.45f, 0.2f);
+            Material grip = Mat("Melee_Grip", new Color(0.07f, 0.07f, 0.07f), 0.2f);
+            Material bat = Mat("Melee_Bat", new Color(0.55f, 0.4f, 0.24f), 0.35f);
+            Material blade = Mat("Melee_Blade", new Color(0.55f, 0.56f, 0.58f), 0.75f, 0.9f);
+            db.fireAxe = Weapon("FireAxe", resetStats, BuildFireAxe(axeRed, wood, blade, grip), d =>
+            {
+                Melee(d, "소방 도끼", damage: 130f, swing: 1.0f, range: 2.25f, arc: 110f, hitDelay: 0.24f, maxTargets: 4);
+                d.drawTime = 0.55f; d.aimSmoothTime = 0.13f; d.maxAimSpeed = 800f; d.moveBobScale = 0.85f; d.cameraKick = 0.6f;
+                d.holdOffset = new Vector3(0.04f, -0.2f, 0.14f);
+            });
+            db.baseballBat = Weapon("BaseballBat", resetStats, BuildBat(bat, grip), d =>
+            {
+                Melee(d, "야구방망이", damage: 100f, swing: 0.8f, range: 2.1f, arc: 125f, hitDelay: 0.19f, maxTargets: 6);
+                d.drawTime = 0.45f; d.aimSmoothTime = 0.11f; d.maxAimSpeed = 900f; d.moveBobScale = 0.8f; d.cameraKick = 0.5f;
+                d.holdOffset = new Vector3(0.04f, -0.2f, 0.14f);
+            });
+            db.machete = Weapon("Machete", resetStats, BuildMachete(blade, grip), d =>
+            {
+                Melee(d, "마체테", damage: 80f, swing: 0.6f, range: 1.9f, arc: 95f, hitDelay: 0.13f, maxTargets: 3);
+                d.drawTime = 0.35f; d.aimSmoothTime = 0.08f; d.maxAimSpeed = 1100f; d.moveBobScale = 0.7f; d.cameraKick = 0.35f;
+                d.holdOffset = new Vector3(0.06f, -0.22f, 0.2f);
+            });
+
+            // 외부 총은 개머리를 어깨에 댄다 (원점 = 개머리 끝)
+            if (smgModel != null) db.smg.holdOffset = new Vector3(-0.03f, -0.075f, 0.04f);
+            if (rifleModel != null) db.assaultRifle.holdOffset = new Vector3(-0.02f, -0.07f, 0.04f);
+            db.survivorModels = CharacterModelFactory.LoadOrBuildSurvivorModels();
+
             EditorUtility.SetDirty(db);
             AssetDatabase.SaveAssets();
             return db;
+        }
+
+        static void Melee(WeaponData d, string name, float damage, float swing, float range, float arc, float hitDelay, int maxTargets)
+        {
+            d.displayName = name;
+            d.slot = WeaponSlot.Secondary; d.fireMode = FireMode.Auto; d.melee = true;
+            d.damage = damage; d.range = 50f; d.falloffStart = 50f; d.minDamageScale = 1f; d.stagger = 1f; d.penetration = 0;
+            d.roundsPerMinute = 60f / swing; d.magazineSize = 0; d.maxReserve = 0; d.infiniteReserve = true; d.reloadTime = 0f;
+            d.meleeRange = range; d.meleeArc = arc; d.meleeHitDelay = hitDelay; d.meleeMaxTargets = maxTargets;
+            d.hipSpread = 0.6f; d.aimSpread = 0.4f; d.bloomPerShot = 0f; d.maxBloom = 0f; d.bloomRecovery = 10f;
+            d.sway = 0.5f; d.recoilPitch = 0f; d.recoilYaw = 0f;
         }
 
         static WeaponData Weapon(string id, bool reset, GameObject model, Action<WeaponData> preset)
@@ -260,6 +303,54 @@ namespace L4D.EditorTools
             Part(root.transform, PrimitiveType.Cube, "Handle", new Vector3(0f, 0.065f, 0.3f), new Vector3(0.02f, 0.04f, 0.14f), metal);
             Rig(root, new Vector3(0f, 0.01f, 0.9f), new Vector3(0.005f, -0.07f, 0.22f), new Vector3(-0.01f, -0.035f, 0.58f), flash);
             return SavePrefab(root, "AssaultRifle");
+        }
+
+        // ---------------- 근접무기 (+Z = 무기 끝, 원점 = 자루 끝) ----------------
+
+        static WeaponModel MeleeRig(GameObject root, Vector3 tip, Vector3 gripR, Vector3? gripL)
+        {
+            var m = root.AddComponent<WeaponModel>();
+            m.muzzle = Empty(root.transform, "Tip", tip);
+            m.gripRight = Empty(root.transform, "GripR", gripR);
+            if (gripL.HasValue) m.gripLeft = Empty(root.transform, "GripL", gripL.Value);
+            return m;
+        }
+
+        static GameObject BuildFireAxe(Material red, Material wood, Material blade, Material grip)
+        {
+            var root = new GameObject("FireAxe");
+            Part(root.transform, PrimitiveType.Cube, "Handle", new Vector3(0f, 0f, 0.42f), new Vector3(0.032f, 0.04f, 0.84f), wood);
+            Part(root.transform, PrimitiveType.Cube, "Grip", new Vector3(0f, 0f, 0.08f), new Vector3(0.038f, 0.046f, 0.16f), grip);
+            Part(root.transform, PrimitiveType.Cube, "Head", new Vector3(0f, 0.01f, 0.8f), new Vector3(0.04f, 0.07f, 0.09f), red);
+            Part(root.transform, PrimitiveType.Cube, "Blade", new Vector3(0f, 0.1f, 0.8f), new Vector3(0.012f, 0.13f, 0.12f), red);
+            Part(root.transform, PrimitiveType.Cube, "Edge", new Vector3(0f, 0.17f, 0.8f), new Vector3(0.008f, 0.02f, 0.14f), blade);
+            Part(root.transform, PrimitiveType.Cube, "Pick", new Vector3(0f, -0.08f, 0.8f), new Vector3(0.022f, 0.11f, 0.03f), red, Quaternion.Euler(-12f, 0f, 0f));
+            MeleeRig(root, new Vector3(0f, 0.1f, 0.82f), new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, 0.26f));
+            return SavePrefab(root, "FireAxe");
+        }
+
+        static GameObject BuildBat(Material bat, Material grip)
+        {
+            var root = new GameObject("BaseballBat");
+            Quaternion along = Quaternion.Euler(90f, 0f, 0f); // 실린더 Y축 → +Z
+            Part(root.transform, PrimitiveType.Cylinder, "Knob", new Vector3(0f, 0f, 0.01f), new Vector3(0.045f, 0.01f, 0.045f), bat, along);
+            Part(root.transform, PrimitiveType.Cylinder, "Handle", new Vector3(0f, 0f, 0.17f), new Vector3(0.03f, 0.16f, 0.03f), grip, along);
+            Part(root.transform, PrimitiveType.Cylinder, "Taper", new Vector3(0f, 0f, 0.42f), new Vector3(0.045f, 0.1f, 0.045f), bat, along);
+            Part(root.transform, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0f, 0.66f), new Vector3(0.066f, 0.16f, 0.066f), bat, along);
+            Part(root.transform, PrimitiveType.Sphere, "End", new Vector3(0f, 0f, 0.82f), new Vector3(0.066f, 0.066f, 0.03f), bat);
+            MeleeRig(root, new Vector3(0f, 0f, 0.82f), new Vector3(0f, 0f, 0.07f), new Vector3(0f, 0f, 0.18f));
+            return SavePrefab(root, "BaseballBat");
+        }
+
+        static GameObject BuildMachete(Material blade, Material grip)
+        {
+            var root = new GameObject("Machete");
+            Part(root.transform, PrimitiveType.Cube, "Handle", new Vector3(0f, 0f, 0.07f), new Vector3(0.026f, 0.034f, 0.14f), grip);
+            Part(root.transform, PrimitiveType.Cube, "Guard", new Vector3(0f, -0.005f, 0.145f), new Vector3(0.03f, 0.05f, 0.012f), grip);
+            Part(root.transform, PrimitiveType.Cube, "Blade", new Vector3(0f, 0.01f, 0.36f), new Vector3(0.004f, 0.055f, 0.42f), blade);
+            Part(root.transform, PrimitiveType.Cube, "Tip", new Vector3(0f, 0.022f, 0.585f), new Vector3(0.004f, 0.04f, 0.05f), blade, Quaternion.Euler(30f, 0f, 0f));
+            MeleeRig(root, new Vector3(0f, 0.01f, 0.6f), new Vector3(0f, 0f, 0.06f), null);
+            return SavePrefab(root, "Machete");
         }
 
         static GameObject BuildHuntingRifle(Material metal, Material tan, Material flash)

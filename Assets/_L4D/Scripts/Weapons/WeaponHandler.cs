@@ -84,6 +84,7 @@ namespace L4D
         Survivor _survivor;
         SurvivorItems _items;
         Interactor _interactor;
+        SurvivorMotor _motor;
 
         float _aimYaw, _aimPitch, _yawVelocity, _pitchVelocity;
         float _bloom;
@@ -97,13 +98,20 @@ namespace L4D
         int _shoveChain;
         bool _reloadMidPlayed;
 
+        // 근접무기
+        public const float MeleeNoiseRadius = 6f;
+        float _swingStart = -9f, _hitAt = -1f;
+        bool _swingLeft;
+        WeaponData _stowedMelee; // 다운 중 권총으로 바꿔 둔 근접무기 (일어서면 되돌림)
+        SurvivorHealth _health;
+
         // 원격 표현
         float _remoteYaw, _remotePitch;
         bool _remoteAimInit;
         LoadoutNet _seenLoadout = LoadoutNet.Empty;
         float _remoteMidAt = -1f;
 
-        static readonly Collider[] Overlap = new Collider[32];
+        static readonly Collider[] Overlap = new Collider[128]; // 좀비 한 마리 = 콜라이더 ~10개
         static readonly HashSet<IShoveable> ShovedSet = new HashSet<IShoveable>();
         static readonly List<ShotImpact> Impacts = new List<ShotImpact>();
         static readonly List<ulong> ShoveTargets = new List<ulong>();
@@ -111,7 +119,8 @@ namespace L4D
 
         // 아이템(구급상자 등)을 들거나 팀원을 붙잡고 있는 동안 총을 숨기고 사격 불가 (복제된 상태에서 계산 → 모든 피어 동일)
         public bool Holstered =>
-            (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget);
+            (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget) ||
+            (_motor != null && _motor.ParkourKind == ParkourKind.Mantle);
 
         public WeaponInstance Current => _current >= 0 ? _slots[_current] : null;
         public WeaponInstance GetSlot(WeaponSlot slot) => _slots[(int)slot];
@@ -122,6 +131,9 @@ namespace L4D
         public bool IsLowered => _lowered > 0.35f;
         public float CurrentSpread { get; private set; }
         public Vector3 MuzzlePosition => _model != null && _model.muzzle != null ? _model.muzzle.position : aimPivot.position;
+        public bool IsMelee => Current != null && Current.data.melee;
+        // 캠페인 이월용 보조 무기 (다운 중이면 바꿔 둔 근접무기)
+        public WeaponData CarriedSecondary => _stowedMelee != null ? _stowedMelee : _slots[1]?.data;
         public Vector3 AimForward => aimPivot.forward;
         // 총구가 실제로 가리키는 지점 (HUD 원형 레티클)
         public Vector3 WeaponAimPoint { get; private set; }
@@ -141,6 +153,8 @@ namespace L4D
             _survivor = ownerRoot.GetComponent<Survivor>();
             _items = ownerRoot.GetComponent<SurvivorItems>();
             _interactor = ownerRoot.GetComponent<Interactor>();
+            _motor = ownerRoot.GetComponent<SurvivorMotor>();
+            _health = ownerRoot.GetComponent<SurvivorHealth>();
         }
 
         void Start()
@@ -190,10 +204,12 @@ namespace L4D
             }
             else AimBlend = Mathf.MoveTowards(AimBlend, IsAiming ? 1f : 0f, dt * 8f);
 
+            UpdateDownedSidearm();
             UpdateAim(data, dt);
             UpdateSpread(data, dt);
             UpdateReload();
             UpdateFire();
+            UpdateMeleeHit();
             UpdateWeaponAimPoint(data);
             TriggerPressed = false;
             Publish();
@@ -243,9 +259,61 @@ namespace L4D
         {
             if (_model == null || data == null) return;
             float push = Mathf.Sin(_shoveAnim * Mathf.PI) * 0.28f;
-            _model.transform.localPosition = data.holdOffset + new Vector3(-push * 0.3f, 0f, push);
-            _model.transform.localRotation = Quaternion.Euler(0f, -push * 60f, -push * 40f);
+            if (data.melee)
+            {
+                MeleePose(data, out Vector3 pos, out Quaternion rot);
+                _model.transform.localPosition = pos + new Vector3(0f, 0f, push * 0.6f);
+                _model.transform.localRotation = rot;
+                return;
+            }
+            // 재장전: 총을 오른쪽으로 굴리고 총구를 조금 내려 탄창 삽입구를 왼손 쪽으로 (팔 클립의 총 기준 손이 따라온다)
+            float tiltTarget = _reloading ? (data.shellReload ? 0.8f : data == Db.pistol ? 0.5f : 1f) : 0f;
+            _reloadTilt = Mathf.MoveTowards(_reloadTilt, tiltTarget, Time.deltaTime * 5f);
+            _model.transform.localPosition = data.holdOffset + new Vector3(-push * 0.3f, -0.03f * _reloadTilt, push);
+            _model.transform.localRotation = Quaternion.Euler(10f * _reloadTilt, -push * 60f, -push * 40f - 24f * _reloadTilt);
         }
+
+        float _reloadTilt;
+
+        // 근접무기 자세 (조준 피벗 기준, 모델 +Z = 무기 끝): 평소엔 어깨에 세워 들고, 휘두르면 바깥 위 → 반대쪽 아래로 쓸어 넘긴다 (번갈아)
+        public static readonly Quaternion MeleeIdleRot = Quaternion.Euler(-62f, 12f, 0f);
+
+        void MeleePose(WeaponData d, out Vector3 pos, out Quaternion rot)
+        {
+            Vector3 idle = d.holdOffset;
+            pos = idle;
+            rot = MeleeIdleRot;
+            float dur = Mathf.Max(0.05f, d.SwingDuration);
+            float t = (Time.time - _swingStart) / dur;
+            if (t < 0f || t >= 1f) return;
+            float side = _swingLeft ? -1f : 1f; // 1 = 오른쪽 위에서 왼쪽 아래로
+            Vector3 startPos = idle + new Vector3(0.24f * side, 0.14f, -0.06f);
+            Quaternion startRot = Quaternion.Euler(-40f, 72f * side, 25f * side);
+            Vector3 endPos = idle + new Vector3(-0.34f * side, -0.2f, 0.24f);
+            Quaternion endRot = Quaternion.Euler(28f, -78f * side, -15f * side);
+            float hit = Mathf.Clamp(d.meleeHitDelay / dur, 0.1f, 0.6f); // 판정 시점 (정규화)
+            float wind = hit * 0.55f, strike = Mathf.Min(hit * 1.5f, 0.85f);
+            if (t < wind)
+            {
+                float k = Smooth(t / wind);
+                pos = Vector3.Lerp(idle, startPos, k);
+                rot = Quaternion.Slerp(MeleeIdleRot, startRot, k);
+            }
+            else if (t < strike)
+            {
+                float k = Smooth((t - wind) / (strike - wind));
+                pos = Vector3.Lerp(startPos, endPos, k);
+                rot = Quaternion.Slerp(startRot, endRot, k);
+            }
+            else
+            {
+                float k = Smooth((t - strike) / (1f - strike));
+                pos = Vector3.Lerp(endPos, idle, k);
+                rot = Quaternion.Slerp(endRot, MeleeIdleRot, k);
+            }
+        }
+
+        static float Smooth(float x) => x * x * (3f - 2f * x);
 
         // 이동 보빙: 걸음에 맞춰 총구가 8자로 흔들린다 (좌우 sinφ, 상하 sin2φ). 이동 시 탄퍼짐 대신 적용.
         void UpdateMoveBob(WeaponData data, float dt)
@@ -290,6 +358,17 @@ namespace L4D
             bool wants = w.data.fireMode == FireMode.Auto ? TriggerHeld : TriggerPressed;
             if (!wants) return;
             if (IsLowered || IsDrawing) return;
+
+            // 근접무기: 탄약 없이 주기마다 휘두른다 (누르고 있으면 연속)
+            if (w.data.melee)
+            {
+                if (Time.time < _nextFireTime) return;
+                StartSwing(w.data);
+                float iv = w.data.FireInterval;
+                if (Time.time - _nextFireTime > iv) _nextFireTime = Time.time;
+                _nextFireTime += iv;
+                return;
+            }
 
             if (_reloading)
             {
@@ -377,6 +456,7 @@ namespace L4D
                 last = target;
 
                 bool head = hb != null && hb.isHead;
+                BodyPart part = hb != null ? hb.Part : BodyPart.None;
                 // 차량 등 중립 물체: 피해만 전달하고 벽처럼 멈춘다
                 if (target.Team == Team.Neutral)
                 {
@@ -401,6 +481,7 @@ namespace L4D
                     attacker = ownerRoot.gameObject,
                     attackerTeam = team,
                     headshot = head,
+                    part = part,
                     stagger = d.stagger,
                 };
                 // 서버(호스트/봇)는 바로 적용, 클라이언트는 서버에 보고해 적용시킨다. 처치 표시는 복제된 체력으로 예측
@@ -413,7 +494,8 @@ namespace L4D
                 else killed = target is Health th && th.Current - info.amount <= 0f;
                 FX.Impact(h.point, h.normal, Surface.Flesh);
                 Sfx.Play(head ? Sfx.Bank.bulletHeadshot : Sfx.Bank.bulletFlesh, h.point);
-                AddImpact(ShotImpact.Kind.Flesh, h.point, h.normal, target, info.amount, head);
+                AddImpact(ShotImpact.Kind.Flesh, h.point, h.normal, target, info.amount, head, part);
+                InfectedVisual.React(target as Component, part, dir, info.amount);
 
                 if (target.Team != team) HitConfirmed?.Invoke(head, killed);
                 if (target.Team == team || penetration-- <= 0)
@@ -430,11 +512,11 @@ namespace L4D
             }
         }
 
-        static void AddImpact(ShotImpact.Kind kind, Vector3 point, Vector3 normal, IDamageable target, float damage, bool head)
+        static void AddImpact(ShotImpact.Kind kind, Vector3 point, Vector3 normal, IDamageable target, float damage, bool head, BodyPart part = BodyPart.None)
         {
             Impacts.Add(new ShotImpact
             {
-                kind = kind, point = point, normal = normal, damage = damage, headshot = head,
+                kind = kind, point = point, normal = normal, damage = damage, headshot = head, part = part,
                 target = target is Component c ? Net.IdOf(c) : Net.NoClient,
             });
         }
@@ -470,6 +552,7 @@ namespace L4D
                     case ShotImpact.Kind.Flesh:
                         FX.Impact(im.point, im.normal, Surface.Flesh);
                         Sfx.Play(im.headshot ? Sfx.Bank.bulletHeadshot : Sfx.Bank.bulletFlesh, im.point);
+                        if (im.target != Net.NoClient) InfectedVisual.React(Net.Find(im.target), im.part, im.point - origin, im.damage);
                         break;
                 }
                 if (im.tracer) FX.Tracer(origin, im.point, new Color(1f, 0.85f, 0.55f, 0.8f));
@@ -489,9 +572,187 @@ namespace L4D
                 target.TakeDamage(new DamageInfo
                 {
                     amount = dmg, type = DamageType.Bullet, point = im.point, direction = dir.sqrMagnitude > 0.0001f ? dir.normalized : ownerRoot.forward,
-                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot,
+                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot, part = im.part,
                     stagger = im.kind == ShotImpact.Kind.Flesh ? d.stagger : 0f,
                 });
+            }
+        }
+
+        // ---------------- Melee ----------------
+
+        void StartSwing(WeaponData d)
+        {
+            _swingStart = Time.time;
+            _swingLeft = !_swingLeft;
+            _hitAt = Time.time + d.meleeHitDelay;
+            Sfx.PlayAttached(d.sounds.fire, ownerRoot, Vector3.up * 1.3f, 1f, 1f, 0f, LocalSound);
+            if (aimCamera != null) aimCamera.AddKick(-d.cameraKick * 0.5f, (_swingLeft ? 1f : -1f) * d.cameraKick);
+            Fired?.Invoke();
+        }
+
+        void UpdateMeleeHit()
+        {
+            if (_hitAt < 0f || Time.time < _hitAt) return;
+            _hitAt = -1f;
+            WeaponData d = Current?.data;
+            if (d == null || !d.melee || Holstered) return;
+            MeleeHit(d);
+        }
+
+        static readonly Dictionary<IDamageable, (Vector3 point, float dist, bool head, BodyPart part)> MeleeFound = new Dictionary<IDamageable, (Vector3, float, bool, BodyPart)>();
+        static readonly List<KeyValuePair<IDamageable, (Vector3 point, float dist, bool head, BodyPart part)>> MeleeSorted = new List<KeyValuePair<IDamageable, (Vector3, float, bool, BodyPart)>>();
+
+        // 소유자: 가슴 높이에서 조준 방향 부채꼴(반경 meleeRange, 수평 meleeArc) 안의 적을 가까운 순으로 meleeMaxTargets 명까지 (벽 너머 제외)
+        void MeleeHit(WeaponData d)
+        {
+            Vector3 origin = ownerRoot.position + Vector3.up * 1.25f;
+            Vector3 aim = aimPivot.forward;
+            Vector3 flat = Vector3.ProjectOnPlane(aim, Vector3.up);
+            if (flat.sqrMagnitude < 1e-4f) flat = ownerRoot.forward;
+            flat.Normalize();
+
+            MeleeFound.Clear();
+            int n = Physics.OverlapSphereNonAlloc(origin + flat * (d.meleeRange * 0.4f), d.meleeRange, Overlap, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                Collider c = Overlap[i];
+                if (c.transform.IsChildOf(ownerRoot)) continue;
+                IDamageable target = Hitbox.Resolve(c, out Hitbox hb);
+                if (target == null || !target.IsAlive || target.Team == team || target.Team == Team.Neutral) continue;
+                Vector3 p = c.ClosestPoint(origin);
+                Vector3 to = p - origin;
+                float dist = to.magnitude;
+                if (dist > d.meleeRange) continue;
+                if (dist > 0.7f)
+                {
+                    Vector3 toFlat = Vector3.ProjectOnPlane(to, Vector3.up);
+                    if (Vector3.Angle(flat, toFlat) > d.meleeArc * 0.5f) continue;
+                    if (Vector3.Angle(toFlat, to) > 70f) continue; // 너무 위/아래
+                }
+                if (Physics.Linecast(origin, p, Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                bool head = hb != null && hb.isHead;
+                BodyPart part = hb != null ? hb.Part : BodyPart.None;
+                // 한 대상의 여러 부위가 닿으면 머리 > 가장 가까운 부위
+                if (MeleeFound.TryGetValue(target, out var prev))
+                {
+                    if (head && !prev.head) MeleeFound[target] = (p, Mathf.Min(dist, prev.dist), true, part);
+                    else if (!prev.head && dist < prev.dist) MeleeFound[target] = (p, dist, false, part);
+                    continue;
+                }
+                MeleeFound[target] = (p, dist, head, part);
+            }
+            MeleeSorted.Clear();
+            MeleeSorted.AddRange(MeleeFound);
+            MeleeSorted.Sort((a, b) => a.Value.dist.CompareTo(b.Value.dist));
+
+            Impacts.Clear();
+            int count = Mathf.Min(MeleeSorted.Count, Mathf.Max(1, d.meleeMaxTargets));
+            for (int i = 0; i < count; i++)
+            {
+                IDamageable target = MeleeSorted[i].Key;
+                Vector3 p = MeleeSorted[i].Value.point;
+                bool head = MeleeSorted[i].Value.head;
+                BodyPart part = MeleeSorted[i].Value.part;
+                Vector3 dir = (p - origin).sqrMagnitude > 1e-4f ? (p - origin).normalized : flat;
+                var info = new DamageInfo
+                {
+                    amount = d.damage * (head ? 1.25f : 1f), type = DamageType.Melee, point = p, direction = dir,
+                    attacker = ownerRoot.gameObject, attackerTeam = team, headshot = head, part = part, stagger = d.stagger,
+                };
+                bool killed;
+                if (Auth)
+                {
+                    target.TakeDamage(info);
+                    killed = !target.IsAlive;
+                }
+                else killed = target is Health th && th.Current - info.amount <= 0f;
+                FX.Impact(p, -dir, Surface.Flesh);
+                Sfx.Play(Sfx.Bank.meleeFlesh, p, 1f, 1f, LocalSound);
+                AddImpact(ShotImpact.Kind.Flesh, p, -dir, target, info.amount, head, part);
+                InfectedVisual.React(target as Component, part, dir, info.amount);
+                HitConfirmed?.Invoke(head, killed);
+            }
+            // 아무도 못 맞히면 앞의 벽/바닥을 친다
+            if (count == 0 && PhysicsUtil.Raycast(origin, aim, d.meleeRange * 0.9f, Layers.EnvironmentMask, ownerRoot, out RaycastHit wall))
+            {
+                FX.Impact(wall.point, wall.normal, Surface.Environment);
+                Sfx.Play(Sfx.Bank.meleeWall, wall.point + wall.normal * 0.05f, 1f, 1f, LocalSound);
+                AddImpact(ShotImpact.Kind.Environment, wall.point, wall.normal, null, 0f, false);
+            }
+            if (Auth) Noise.Emit(ownerRoot.position, MeleeNoiseRadius, _survivor);
+            if (IsSpawned && Net.IsOnline) MeleeRpc((sbyte)Db.IndexOf(d), origin, _swingLeft, Impacts.ToArray());
+        }
+
+        // 다른 피어: 휘두르는 모션(판정 시점 기준으로 맞춤)/소리/타격 재현. 서버: 보고된 피해 적용
+        [Rpc(SendTo.NotMe)]
+        void MeleeRpc(sbyte weapon, Vector3 origin, bool left, ShotImpact[] impacts)
+        {
+            WeaponData d = Db.WeaponAt(weapon);
+            if (d == null) return;
+            _swingLeft = left;
+            _swingStart = Time.time - d.meleeHitDelay;
+            Sfx.Play(d.sounds.fire, origin);
+            foreach (ShotImpact im in impacts)
+            {
+                if (im.kind == ShotImpact.Kind.Flesh)
+                {
+                    FX.Impact(im.point, im.normal, Surface.Flesh);
+                    Sfx.Play(Sfx.Bank.meleeFlesh, im.point);
+                    if (im.target != Net.NoClient) InfectedVisual.React(Net.Find(im.target), im.part, -im.normal, im.damage);
+                }
+                else if (im.kind == ShotImpact.Kind.Environment)
+                {
+                    FX.Impact(im.point, im.normal, Surface.Environment);
+                    Sfx.Play(Sfx.Bank.meleeWall, im.point + im.normal * 0.05f);
+                }
+            }
+
+            if (!IsServer) return;
+            Noise.Emit(ownerRoot.position, MeleeNoiseRadius, _survivor);
+            float reach = d.meleeRange + 2.5f; // 지연 여유
+            foreach (ShotImpact im in impacts)
+            {
+                if (im.kind != ShotImpact.Kind.Flesh || im.target == Net.NoClient) continue;
+                NetworkObject no = Net.Find(im.target);
+                var target = no != null ? no.GetComponent<IDamageable>() : null;
+                if (target == null || !target.IsAlive || target.Team == team) continue;
+                if ((no.transform.position - ownerRoot.position).sqrMagnitude > reach * reach) continue;
+                target.TakeDamage(new DamageInfo
+                {
+                    amount = Mathf.Min(im.damage, d.damage * 1.5f), type = DamageType.Melee, point = im.point,
+                    direction = -im.normal, attacker = ownerRoot.gameObject, attackerTeam = team, headshot = im.headshot, part = im.part, stagger = d.stagger,
+                });
+            }
+        }
+
+        // 다운되면 근접무기 대신 권총을 쥐고(L4D2), 일어서면 되돌린다. 소유자만 (슬롯 변화는 LoadoutNet 으로 복제)
+        void UpdateDownedSidearm()
+        {
+            bool incap = _health != null && _health.IsIncapacitated;
+            WeaponInstance s = _slots[1];
+            if (incap && s != null && s.data.melee && Db.pistol != null)
+            {
+                _stowedMelee = s.data;
+                _slots[1] = new WeaponInstance(Db.pistol);
+                if (_current == 1)
+                {
+                    _current = -1;
+                    Equip(WeaponSlot.Secondary);
+                }
+            }
+            else if (!incap && _stowedMelee != null)
+            {
+                WeaponData melee = _stowedMelee;
+                _stowedMelee = null;
+                if (s == null || s.data == Db.pistol)
+                {
+                    _slots[1] = new WeaponInstance(melee);
+                    if (_current == 1)
+                    {
+                        _current = -1;
+                        Equip(WeaponSlot.Secondary);
+                    }
+                }
             }
         }
 
@@ -507,6 +768,7 @@ namespace L4D
             _reloadEnd = Time.time + (w.data.shellReload ? w.data.shellReloadTime : w.data.reloadTime);
             _reloadMidPlayed = false;
             PlayWeaponSound(w.data.sounds.reloadStart);
+            if (_model != null && !w.data.shellReload) _model.ReloadStart();
         }
 
         public void CancelReload() => _reloading = false;
@@ -521,6 +783,7 @@ namespace L4D
             {
                 _reloadMidPlayed = true;
                 PlayWeaponSound(w.data.sounds.reloadMid);
+                if (_model != null) _model.ReloadMid();
             }
             if (Time.time < _reloadEnd) return;
             if (w == null)
@@ -553,6 +816,7 @@ namespace L4D
             if (!w.data.infiniteReserve) w.reserve -= take;
             _reloading = false;
             PlayWeaponSound(w.data.sounds.reloadEnd);
+            if (_model != null) _model.ReloadEnd();
         }
 
         // ---------------- Inventory ----------------
@@ -625,12 +889,15 @@ namespace L4D
         {
             if (!Owner) return;
             int i = (int)slot;
+            if (i == 1) UpdateDownedSidearm(); // 다운 순간 보조 무기를 꺼내면 근접무기 대신 권총
             if (_slots[i] == null || i == _current) return;
             CancelReload();
             if (_current >= 0) _previous = _current;
             _current = i;
             SpawnModel();
             _drawEnd = Time.time + Current.data.drawTime;
+            _hitAt = -1f;
+            _swingStart = -9f;
             if (Time.timeSinceLevelLoad > 0.5f) PlayWeaponSound(Current.data.sounds.draw); // 시작 시 기본 무기 지급은 조용히
             WeaponChanged?.Invoke();
         }
@@ -752,11 +1019,24 @@ namespace L4D
                 {
                     if (l.reloading && !prev.reloading)
                     {
+                        // 원격 재장전 진행도 (팔 클립·총 기울기): 소유자와 같은 길이로 이 피어에서 잰다
+                        _reloadStart = Time.time;
+                        _reloadEnd = Time.time + (d.shellReload ? d.shellReloadTime : d.reloadTime);
                         PlayWeaponSound(d.sounds.reloadStart);
                         _remoteMidAt = d.shellReload ? -1f : Time.time + d.reloadTime * 0.6f;
+                        if (_model != null && !d.shellReload) _model.ReloadStart();
                     }
-                    if (prev.reloading && mag > prevMag && d.shellReload) PlayWeaponSound(d.sounds.shellInsert);
-                    if (prev.reloading && !l.reloading && mag > prevMag) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
+                    if (prev.reloading && mag > prevMag && d.shellReload)
+                    {
+                        PlayWeaponSound(d.sounds.shellInsert);
+                        _reloadStart = Time.time;
+                        _reloadEnd = Time.time + d.shellReloadTime;
+                    }
+                    if (prev.reloading && !l.reloading && mag > prevMag)
+                    {
+                        PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
+                        if (_model != null && !d.shellReload) _model.ReloadEnd();
+                    }
                 }
                 if (!l.reloading) _remoteMidAt = -1f;
             }
@@ -764,6 +1044,7 @@ namespace L4D
             {
                 _remoteMidAt = -1f;
                 if (Current != null) PlayWeaponSound(Current.data.sounds.reloadMid);
+                if (_model != null) _model.ReloadMid();
             }
 
             AimNet a = _aimNet.Value;
@@ -807,11 +1088,13 @@ namespace L4D
                 Collider c = Overlap[i];
                 if (c.transform.IsChildOf(ownerRoot)) continue;
                 var s = c.GetComponentInParent<IShoveable>();
-                if (s == null || !ShovedSet.Add(s)) continue;
+                if (s == null || ShovedSet.Contains(s)) continue;
 
-                Vector3 to = c.transform.position - ownerRoot.position;
+                // 각도는 대상 루트 기준 (좀비는 팔다리 콜라이더가 여러 개라 첫 콜라이더로 판단하면 들쭉날쭉)
+                Vector3 to = (s is Component sr ? sr.transform.position : c.transform.position) - ownerRoot.position;
                 to.y = 0f;
                 if (to.magnitude > 0.8f && Vector3.Angle(forward, to) > shoveAngle) continue;
+                ShovedSet.Add(s);
                 Vector3 dir = to.sqrMagnitude > 0.01f ? to.normalized : forward;
                 if (Auth) ApplyShove(s, dir, c.bounds.center);
                 else if (s is Component sc && Net.IdOf(sc) != Net.NoClient)

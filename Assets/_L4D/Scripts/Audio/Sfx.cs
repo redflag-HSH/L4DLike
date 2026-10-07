@@ -38,6 +38,7 @@ namespace L4D
             public float startTime, endTime;
             public float fade;     // >0: 초당 이만큼 볼륨을 줄여 정지
             public float occlusion, occlusionTarget, nextOcclusion;
+            public GameSettings.Bus bus; // 설정의 볼륨 배율 (효과음 / 환경음)
             public bool loop, local, ui;
             public bool Busy => def != null;
         }
@@ -158,12 +159,20 @@ namespace L4D
             return s == null ? 0 : s.Begin(def, Vector3.zero, null, Vector3.zero, volume, pitch, 0f, false, true, true, false);
         }
 
-        // 반복음. Stop 으로 끈다. follow 가 파괴되면 자동 정지
-        public static int Loop(SoundDef def, Transform follow, float volume = 1f, bool local = false, bool randomStart = true)
+        // 반복음. Stop 으로 끈다. follow 가 파괴되면 자동 정지. bus = 환경음이면 설정의 환경음 볼륨을 따른다 (AmbientSound)
+        public static int Loop(SoundDef def, Transform follow, float volume = 1f, bool local = false, bool randomStart = true,
+                               GameSettings.Bus bus = GameSettings.Bus.Sfx)
         {
             Sfx s = I;
             if (s == null || follow == null) return 0;
-            return s.Begin(def, follow.position, follow, Vector3.zero, volume, 1f, 0f, true, local, false, randomStart);
+            int id = s.Begin(def, follow.position, follow, Vector3.zero, volume, 1f, 0f, true, local, false, randomStart);
+            Voice v = s.Find(id);
+            if (v != null && v.bus != bus)
+            {
+                v.bus = bus;
+                s.Apply(v);
+            }
+            return id;
         }
 
         public static void Stop(int handle, float fadeTime = 0.15f)
@@ -275,6 +284,7 @@ namespace L4D
             v.offset = offset;
             v.id = _nextId++;
             v.volume = def.volume * volume;
+            v.bus = GameSettings.Bus.Sfx;
             v.loop = loop;
             v.local = local;
             v.ui = ui;
@@ -481,7 +491,7 @@ namespace L4D
             bool filtered = cutoff < 20000f;
             if (v.filter.enabled != filtered) v.filter.enabled = filtered;
             if (filtered) v.filter.cutoffFrequency = cutoff;
-            v.source.volume = v.volume * Mathf.Lerp(1f, OccludedVolume, v.occlusion) * Mathf.Lerp(1f, MuffledVolume, muffle);
+            v.source.volume = v.volume * Mathf.Lerp(1f, OccludedVolume, v.occlusion) * Mathf.Lerp(1f, MuffledVolume, muffle) * GameSettings.BusVolume(v.bus);
         }
     }
 }

@@ -22,7 +22,7 @@ namespace L4D.EditorTools
             Block(c.level, "SR1_Upper", -9f, -12f, 9f, -1.7f, 3.45f, 9f, m.beige);
             Transform props = new GameObject("SR1_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.fireAxe);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
 

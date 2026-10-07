@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0d0208a35bff96458a217c135468809, type: 3}
+  m_Name: CMU_Walk
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.SurvivorAnimSet
+  displayName: "\uBAA8\uC158\uCEA1\uCC98 \xB7 35\uBC88"
+  credit: "CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, NSF EIA-0196217) \u2014 cgspeed BVH / RancidMilk FBX \uBCC0\uD658\n\uC549\uC544 \uB300\uAE30\xB7\uC810\uD504 \uB4F1 \uBE60\uC9C4 \uB3D9\uC791\uC740 Quaternius UAL"
+  idle:
+    clip: {fileID: 4925837963642883786, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  walk:
+    clip: {fileID: 5992271090000582441, guid: 081f1ad9bdca25e45969101e0ec6e8a3, type: 3}
+    speed: 1.3019861
+    phaseOffset: 0.47761193
+    cycles: 1
+  jog:
+    clip: {fileID: -8518440205106494127, guid: 2c2e20655eb75cd4bbbdbeadb603e245, type: 3}
+    speed: 2.8033338
+    phaseOffset: 0.5531915
+    cycles: 1
+  sprint:
+    clip: {fileID: -6044470484101371732, guid: 4e1e75c085711c34f9f30700f617ead5, type: 3}
+    speed: 3.4004679
+    phaseOffset: 0.7777778
+    cycles: 1
+  crouchIdle:
+    clip: {fileID: -359718019515549578, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+    speed: 0
+    phaseOffset: 0
+    cycles: 1
+  crouchWalk:
+    clip: {fileID: 1214610646009696486, guid: 5861c6b59bec2524085b1c1e03e83d79, type: 3}
+    speed: 0.7729282
+    phaseOffset: 0.53205127
+    cycles: 2
+  walkDirs: []
+  jogDirs: []
+  jumpLoop: {fileID: 4681931746348046975, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+  jumpLand: {fileID: -6520880558266426542, guid: 2d67741dcf7c3e94cbea553bc8d2aca7, type: 3}
+  referenceLegLength: 0.84999996
+  overrideGait: 0
+  gait:
+    grounded: 1
+    hipBobKeep: 0.2
+    hipDipKeep: 0.5
+    movingCrouch: 0.08
+    footLiftKeep: 0.35
+    upperBodyCalm: 0.8
+    gunSteady: 0.75

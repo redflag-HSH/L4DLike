@@ -1,4 +1,5 @@
 #if UNITY_EDITOR || DEBUG
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEngine;
@@ -46,6 +47,24 @@ namespace L4D
             return "ok";
         }
 
+        // 카메라를 가려 반투명해진 캐릭터 목록 (OcclusionFader)
+        public static string Occlusion()
+        {
+            var cam = Object.FindAnyObjectByType<ThirdPersonCamera>();
+            if (cam == null) return "no camera";
+            var sb = new StringBuilder(cam.OcclusionState + " | sphere:");
+            foreach (Collider c in Physics.OverlapSphere(cam.transform.position, cam.nearFadeRadius, Layers.CharacterMask, QueryTriggerInteraction.Ignore))
+                sb.Append($" {c.name}({c.GetType().Name})");
+            Survivor me = Survivor.Local;
+            if (me != null)
+            {
+                sb.Append(" | capsule:");
+                foreach (Collider c in Physics.OverlapCapsule(cam.transform.position, me.HeadPosition, cam.occluderRadius, Layers.CharacterMask, QueryTriggerInteraction.Ignore))
+                    sb.Append($" {c.name}({c.GetType().Name})");
+            }
+            return sb.ToString();
+        }
+
         public static string SetYaw(string arg)
         {
             var cam = Object.FindAnyObjectByType<ThirdPersonCamera>();
@@ -87,6 +106,18 @@ namespace L4D
                    $"weapHit={(wh.collider != null ? wh.collider.name : "none")}@{wh.point:F2} aimErr={w.AimError:F2} spread={w.CurrentSpread:F2}";
         }
 
+        // "x,y,z,dx,dy,dz[,거리]": 환경+캐릭터 레이캐스트 결과 (레벨 지오메트리 확인용)
+        public static string Ray(string arg)
+        {
+            float[] v = System.Array.ConvertAll(arg.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
+            var o = new Vector3(v[0], v[1], v[2]);
+            var d = new Vector3(v[3], v[4], v[5]).normalized;
+            float len = v.Length > 6 ? v[6] : 10f;
+            return Physics.Raycast(o, d, out RaycastHit h, len, Layers.ShootMask, QueryTriggerInteraction.Ignore)
+                ? $"{h.collider.name} layer={LayerMask.LayerToName(h.collider.gameObject.layer)} point={h.point:F3} dist={h.distance:F3} bounds={h.collider.bounds.min:F2}~{h.collider.bounds.max:F2}"
+                : "none";
+        }
+
         public static string Teleport(string arg)
         {
             var player = PC();
@@ -105,6 +136,7 @@ namespace L4D
                 sb.Append($"pos={player.transform.position:F2} vel={m.Velocity:F2} speed={m.PlanarVelocity.magnitude:F2} ");
                 sb.Append($"grounded={m.IsGrounded} crouch={m.CrouchAmount:F2} sprint={m.IsSprinting} aim={player.IsAiming} ");
                 sb.Append($"bodyYaw={player.transform.eulerAngles.y:F1} light={(player.Flashlight != null && player.Flashlight.IsOn ? "on" : "off")} ");
+                sb.Append($"pk={m.ParkourKind}:{m.ParkourProgress:F2} pkFail={m.ParkourFail} ccH={m.Controller.height:F2} cc={(m.Controller.enabled ? "on" : "off")} ");
                 Interactor it = player.Interactor;
                 if (it != null)
                 {
@@ -145,7 +177,8 @@ namespace L4D
             WeaponData d = weaponName switch
             {
                 "pistol" => db.pistol, "smg" => db.smg, "shotgun" => db.pumpShotgun,
-                "rifle" => db.assaultRifle, "hunting" => db.huntingRifle, _ => null,
+                "rifle" => db.assaultRifle, "hunting" => db.huntingRifle,
+                "axe" => db.fireAxe, "bat" => db.baseballBat, "machete" => db.machete, _ => null,
             };
             if (d == null) return "unknown weapon";
             player.Weapons.Give(d);
@@ -187,7 +220,7 @@ namespace L4D
 
         public static string Zombies()
         {
-            int idle = 0, chase = 0, attack = 0, stagger = 0;
+            int idle = 0, chase = 0, attack = 0, stagger = 0, limp = 0, crawl = 0, oneArm = 0, noArms = 0;
             float nearest = float.MaxValue;
             var player = PC();
             foreach (CommonInfected z in CommonInfected.All)
@@ -200,9 +233,82 @@ namespace L4D
                     case CommonInfected.State.Attack: attack++; break;
                     case CommonInfected.State.Stagger: stagger++; break;
                 }
+                if (z.IsCrawling) crawl++;
+                else if (z.IsLimping) limp++;
+                if (z.ArmsLost == 1) oneArm++;
+                else if (z.ArmsLost == 2) noArms++;
                 if (player != null) nearest = Mathf.Min(nearest, Vector3.Distance(z.transform.position, player.transform.position));
             }
-            return $"alive={CommonInfected.All.Count} calm={idle} chase={chase} attack={attack} stagger={stagger} nearest={nearest:F1}";
+            return $"alive={CommonInfected.All.Count} calm={idle} chase={chase} attack={attack} stagger={stagger} nearest={nearest:F1} " +
+                   $"limp={limp} crawl={crawl} oneArm={oneArm} noArms={noArms}";
+        }
+
+        // 가까운 순 n 마리 (살아 있는 커먼)
+        static List<CommonInfected> NearestCommons(int n, int skip = 0)
+        {
+            var player = PC();
+            Vector3 from = player != null ? player.transform.position : Vector3.zero;
+            var list = new List<CommonInfected>(CommonInfected.All);
+            list.RemoveAll(z => z.IsDead);
+            list.Sort((a, b) => (a.transform.position - from).sqrMagnitude.CompareTo((b.transform.position - from).sqrMagnitude));
+            list.RemoveRange(0, Mathf.Min(skip, list.Count));
+            if (list.Count > n) list.RemoveRange(n, list.Count - n);
+            return list;
+        }
+
+        static CommonInfected.Limb ParseLimbs(string s) => s.Trim().ToLowerInvariant() switch
+        {
+            "arml" => CommonInfected.Limb.ArmL, "armr" => CommonInfected.Limb.ArmR, "legl" => CommonInfected.Limb.LegL, "legr" => CommonInfected.Limb.LegR,
+            "arms" => CommonInfected.Limb.Arms, "legs" => CommonInfected.Limb.Legs, "all" => CommonInfected.Limb.Arms | CommonInfected.Limb.Legs,
+            _ => CommonInfected.Limb.None,
+        };
+
+        // 가까운 n 마리(기본 3): 체력, 잘린 부위, 부위별 누적 피해(왼팔/오른팔/왼다리/오른다리), 상태
+        public static string Limbs(string arg)
+        {
+            int n = string.IsNullOrEmpty(arg) ? 3 : int.Parse(arg);
+            var sb = new StringBuilder();
+            foreach (CommonInfected z in NearestCommons(n))
+                sb.Append($"[id={Net.IdOf(z.transform)} hp={z.GetComponent<Health>().Current:F1} severed={z.Severed} limbDmg={z.DebugLimbDamage} state={z.CurrentState}] ");
+            return sb.ToString();
+        }
+
+        // "armL|armR|legL|legR|arms|legs|all[,n[,skip]]" — 가까운 순으로 skip 마리를 건너뛰고 n 마리(기본 1)의 부위를 바로 뗀다 (호스트)
+        public static string Dismember(string arg)
+        {
+            string[] p = arg.Split(',');
+            CommonInfected.Limb limbs = ParseLimbs(p[0]);
+            if (limbs == CommonInfected.Limb.None) return "unknown limb";
+            int n = p.Length > 1 ? int.Parse(p[1]) : 1;
+            var list = NearestCommons(n, p.Length > 2 ? int.Parse(p[2]) : 0);
+            foreach (CommonInfected z in list) z.DevSever(limbs);
+            return $"severed {limbs} on {list.Count}";
+        }
+
+        // "부위,원래피해[,n]" — 가까운 n 마리에 그 부위 총알 피해 (부위 배율 적용해서 넣음 → 부위 체력/본체 체력 계산 확인)
+        public static string HurtPart(string arg)
+        {
+            string[] p = arg.Split(',');
+            BodyPart part = p[0].Trim().ToLowerInvariant() switch
+            {
+                "head" => BodyPart.Head, "torso" => BodyPart.Torso, "arml" => BodyPart.ArmL, "armr" => BodyPart.ArmR,
+                "legl" => BodyPart.LegL, "legr" => BodyPart.LegR, _ => BodyPart.None,
+            };
+            float raw = float.Parse(p[1], CultureInfo.InvariantCulture);
+            int n = p.Length > 2 ? int.Parse(p[2]) : 1;
+            float scale = part == BodyPart.Head ? CommonInfected.HeadDamageScale : part == BodyPart.Torso || part == BodyPart.None ? 1f : CommonInfected.LimbDamageScale;
+            var sb = new StringBuilder();
+            foreach (CommonInfected z in NearestCommons(n))
+            {
+                var h = z.GetComponent<Health>();
+                h.TakeDamage(new DamageInfo
+                {
+                    amount = raw * scale, type = DamageType.Bullet, part = part, headshot = part == BodyPart.Head,
+                    point = z.transform.position + Vector3.up, direction = -z.transform.forward, attackerTeam = Team.Survivor,
+                });
+                sb.Append($"hp={h.Current:F1} severed={z.Severed} state={z.CurrentState}; ");
+            }
+            return sb.ToString();
         }
 
         public static string KillSpecials()
@@ -289,7 +395,8 @@ namespace L4D
                 WeaponInstance w = s.Weapons.Current;
                 float toPlayer = Survivor.Local != null ? Vector3.Distance(Survivor.Local.Position, s.Position) : -1f;
                 sb.Append($"[{s.displayName} {b.CurrentActivity} pos={s.Position:F1} hp={s.SurvivorHealth.Total:F0}{(s.IsIncapacitated ? "(down)" : "")} " +
-                          $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} d={toPlayer:F1} aimErr={s.Weapons.AimError:F1}] ");
+                          $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} d={toPlayer:F1} aimErr={s.Weapons.AimError:F1} " +
+                          $"body={s.transform.eulerAngles.y:F0} gun={PlayerController.GunYaw(s.Weapons, 0f):F0} twist={Mathf.DeltaAngle(PlayerController.GunYaw(s.Weapons, 0f), s.transform.eulerAngles.y):F0}] ");
             }
             return sb.ToString();
         }
@@ -432,6 +539,252 @@ namespace L4D
             return "ok";
         }
 
+        // "초[,스크린샷 경로 접두어|frames[,진행도;진행도…[,생존자 이름]]]": 매 프레임 위치·파쿠르 상태 기록 + 파쿠르 진행도가 넘을 때 화면 저장 → TraceDump
+        //   frames = 스크린샷 없이 매 프레임 기록, 이름을 주면 내 생존자 대신 그 생존자(원격 표현 확인용)
+        public static string Trace(string arg)
+        {
+            string[] p = arg.Split(',');
+            float seconds = float.Parse(p[0], CultureInfo.InvariantCulture);
+            string prefix = p.Length > 1 ? p[1] : null;
+            float[] at = p.Length > 2 && p[2].Length > 0 ? System.Array.ConvertAll(p[2].Split(';'), x => float.Parse(x, CultureInfo.InvariantCulture)) : null;
+            DevTrace.Begin(seconds, prefix, at, p.Length > 3 ? p[3] : null);
+            return "tracing";
+        }
+
+        public static string TraceDump() => DevTrace.Dump();
+
+        // "초": 내 생존자 디딘 발의 수평 미끄러짐을 잰다 → FootSlipResult
+        public static string FootSlip(string arg)
+        {
+            DevTrace.BeginFootSlip(float.Parse(arg, CultureInfo.InvariantCulture));
+            return "measuring";
+        }
+
+        public static string FootSlipResult() => DevTrace.FootSlip();
+
+        // "초": 렌더링 통계를 그 시간 동안 평균 → RenderStatsResult (배치·드로우콜·SetPass·삼각형·프레임·메인 스레드, GPU Resident Drawer 여부)
+        public static string RenderStats(string arg)
+        {
+            DevTrace.BeginRenderStats(string.IsNullOrEmpty(arg) ? 2f : float.Parse(arg, CultureInfo.InvariantCulture));
+            return "measuring";
+        }
+
+        public static string RenderStatsResult() => DevTrace.RenderStats();
+
+        // "x,z[,yaw,pitch]": 그 지점의 땅(위에서 아래로 레이) 위로 순간이동 + 카메라 방향 (고정 시점 측정용)
+        public static string TeleportGround(string arg)
+        {
+            float[] v = System.Array.ConvertAll(arg.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
+            var player = PC();
+            if (player == null) return "no player";
+            if (!Physics.Raycast(new Vector3(v[0], 300f, v[1]), Vector3.down, out RaycastHit hit, 600f, Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return "no ground";
+            player.Motor.Teleport(hit.point + Vector3.up * 0.05f);
+            if (v.Length >= 3) SetYaw($"{v[2].ToString(CultureInfo.InvariantCulture)},{(v.Length > 3 ? v[3] : 5f).ToString(CultureInfo.InvariantCulture)}");
+            return $"ok {hit.point:F1}";
+        }
+
+        // 감염자를 모두 지운다 (시체 없이, 측정용 — 무작위 배치가 숫자를 흔들지 않게). 호스트
+        public static string DespawnInfected()
+        {
+            int n = 0;
+            foreach (CommonInfected z in new List<CommonInfected>(CommonInfected.All)) { Net.Despawn(z.gameObject); n++; }
+            foreach (SpecialInfected s in new List<SpecialInfected>(SpecialInfected.All)) { Net.Despawn(s.gameObject); n++; }
+            return $"despawned {n}";
+        }
+
+        // 감염자 개체 수: 미리 깐 / 디렉터가 띄운, 평온 / 추적, 미리 깔기 목표
+        public static string Population()
+        {
+            int placed = 0, dyn = 0, calm = 0, chase = 0;
+            foreach (CommonInfected z in CommonInfected.All)
+            {
+                if (z.IsDead) continue;
+                if (z.Placed) placed++; else dyn++;
+                if (z.IsCalm) calm++; else chase++;
+            }
+            AIDirector d = AIDirector.I;
+            return $"placed={placed} dynamic={dyn} calm={calm} chasing={chase} prePopulated={(d != null ? d.PrePopulated : 0)}/{(d != null ? d.PrePopulationTarget : 0)} director={(d != null && d.IsActive ? d.CurrentTempo.ToString() : "inactive")}";
+        }
+
+        // 내 생존자 주변 좀비의 경계도 (가까운 순 n개): 거리, 경계도, 상태, 미리 깐 것 여부
+        public static string Awareness(string arg)
+        {
+            Survivor me = Survivor.Local;
+            if (me == null) return "no local survivor";
+            int n = string.IsNullOrEmpty(arg) ? 6 : int.Parse(arg);
+            var list = new List<CommonInfected>(CommonInfected.All);
+            list.RemoveAll(z => z.IsDead);
+            list.Sort((a, b) => (a.transform.position - me.Position).sqrMagnitude.CompareTo((b.transform.position - me.Position).sqrMagnitude));
+            var sb = new StringBuilder($"crouch={me.Motor.IsCrouching} speed={me.Motor.PlanarVelocity.magnitude:F1} ");
+            for (int i = 0; i < Mathf.Min(n, list.Count); i++)
+            {
+                CommonInfected z = list[i];
+                Vector3 zp = z.transform.position;
+                sb.Append($"[{Vector3.Distance(zp, me.Position):F1}m @({zp.x:F0},{zp.y:F1},{zp.z:F0}) aware={z.Awareness:F2}{(z.Suspect == me ? "*" : "")} {z.CurrentState}{(z.Placed ? " placed" : "")}] ");
+            }
+            return sb.ToString();
+        }
+
+        // 상호작용 하이라이트: 포커스, 근처 줍는 물건 수, 그려지는 대상(세기·자식 렌더러 수)
+        public static string Highlight() => InteractHighlight.Describe();
+        public static string FootLog() => DevTrace.FootLog();
+
+        // "[hands,]front|back|left|right|x,y,z[,바라볼 높이[,바라볼 점 오른쪽,앞]][,생존자 이름]" | "off" (hands = 두 손 가운데를 x,y,z 만큼 떨어져서): 생존자 몸 기준 위치에서 찍는 자세 확인 카메라 (스크린샷이 이 시점)
+        public static string View(string arg)
+        {
+            if (arg == "off") { DevTrace.ViewOff(); return "off"; }
+            DevTrace.ViewHands = arg.StartsWith("hands,");
+            if (DevTrace.ViewHands) arg = arg.Substring(6);
+            string[] p = arg.Split(',');
+            Vector3 o;
+            int next = 1;
+            switch (p[0])
+            {
+                case "front": o = new Vector3(0.4f, 0.25f, 2.6f); break;
+                case "back": o = new Vector3(-0.3f, 0.35f, -2.6f); break;
+                case "left": o = new Vector3(-2.6f, 0.2f, 0.3f); break;
+                case "right": o = new Vector3(2.6f, 0.2f, 0.3f); break;
+                default:
+                    o = new Vector3(float.Parse(p[0], CultureInfo.InvariantCulture), float.Parse(p[1], CultureInfo.InvariantCulture), float.Parse(p[2], CultureInfo.InvariantCulture));
+                    next = 3;
+                    break;
+            }
+            float h = 0.95f;
+            var look = Vector2.zero;
+            if (p.Length > next && float.TryParse(p[next], NumberStyles.Float, CultureInfo.InvariantCulture, out float hv)) { h = hv; next++; }
+            if (p.Length > next + 1 && float.TryParse(p[next], NumberStyles.Float, CultureInfo.InvariantCulture, out float lr) &&
+                float.TryParse(p[next + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out float lf)) { look = new Vector2(lr, lf); next += 2; }
+            DevTrace.View(p.Length > next ? p[next] : null, o, h, look);
+            return "view " + o;
+        }
+
+        // "clip|raw|procedural": 생존자 애니메이션 방식 전환 (비교 측정용). raw = 클립 그대로 (차분한 걸음 보정 끔)
+        public static string AnimMode(string arg)
+        {
+            SurvivorModel.ForceProcedural = arg == "procedural";
+            SurvivorModel.RawClips = arg == "raw";
+            return SurvivorModel.ForceProcedural ? "procedural" : SurvivorModel.RawClips ? "raw" : "clip";
+        }
+
+        // "[번호(1부터)|이름 일부|next|prev|default]": 이동 클립 세트 비교 후보 전환 (내 화면의 모든 생존자, F8 과 같음). 인자 없으면 목록
+        public static string AnimSet(string arg)
+        {
+            GameDatabase db = GameDatabase.I;
+            SurvivorAnimSet[] list = db != null && db.survivorAnimCandidates != null ? db.survivorAnimCandidates : new SurvivorAnimSet[0];
+            if (arg == "next" || arg == "prev") SurvivorAnimSet.Cycle(arg == "next" ? 1 : -1);
+            else if (arg == "default") SurvivorAnimSet.SetOverride(null);
+            else if (!string.IsNullOrEmpty(arg))
+            {
+                SurvivorAnimSet pick = int.TryParse(arg, out int n) && n >= 1 && n <= list.Length ? list[n - 1]
+                    : System.Array.Find(list, x => x != null && (x.name.IndexOf(arg, System.StringComparison.OrdinalIgnoreCase) >= 0 || x.Label.Contains(arg)));
+                if (pick == null) return "no such set: " + arg;
+                SurvivorAnimSet.SetOverride(pick);
+            }
+            var sb = new StringBuilder();
+            for (int i = 0; i < list.Length; i++)
+                sb.Append($"{(list[i] == SurvivorAnimSet.Active ? "*" : " ")}{i + 1} {list[i].name} '{list[i].Label}' walk={list[i].walk.speed:F2}x{list[i].walk.Cycles} jog={list[i].jog.speed:F2}x{list[i].jog.Cycles} sprint={list[i].sprint.speed:F2}x{list[i].sprint.Cycles}\n");
+            return sb.ToString();
+        }
+
+        // "폴더,프레임수,x,y,z,yaw[,세트 번호들(1;3;4)][,동작들(idle;walk;run;sprint;crouch)][,카메라 x;y;z]": 세트 × 동작마다 같은 직선을 걸어 화면 가운데를 JPG 로 저장 (+ stats.txt 발 미끄러짐/골반 흔들림).
+        // 게임 시각은 30fps 고정. 진행은 AnimDemoStatus
+        public static string AnimDemo(string arg)
+        {
+            string[] p = arg.Split(',');
+            GameDatabase db = GameDatabase.I;
+            if (db == null || db.survivorAnimCandidates == null || db.survivorAnimCandidates.Length == 0) return "no candidates";
+            float F(int i) => float.Parse(p[i], CultureInfo.InvariantCulture);
+            SurvivorAnimSet[] sets = db.survivorAnimCandidates;
+            if (p.Length > 6 && p[6].Length > 0) sets = System.Array.ConvertAll(p[6].Split(';'), x => db.survivorAnimCandidates[int.Parse(x) - 1]);
+            string[] modes = p.Length > 7 && p[7].Length > 0 ? p[7].Split(';') : new[] { "idle", "walk", "run", "sprint", "crouch" };
+            Vector3 view = new Vector3(-2.3f, 0.3f, 1.5f);
+            if (p.Length > 8) { string[] v = p[8].Split(';'); view = new Vector3(float.Parse(v[0], CultureInfo.InvariantCulture), float.Parse(v[1], CultureInfo.InvariantCulture), float.Parse(v[2], CultureInfo.InvariantCulture)); }
+            DevTrace.BeginAnimDemo(p[0], sets, modes, int.Parse(p[1]), new Vector3(F(2), F(3), F(4)), F(5), view);
+            return $"demo {sets.Length} sets x {modes.Length} modes";
+        }
+
+        public static string AnimDemoStatus() => DevTrace.DemoStatus;
+
+        // 동작 클립 굽기 (플레이 중, 내 생존자): 절차 자세(뛰어들기·엎드림 8방향·일어서기 / 뛰어넘기·올라서기·슬라이딩 / 다운·사망·제압)를 휴머노이드 포즈로 기록
+        // → 끝나면 BakeActionStatus 가 done, 그다음 invoke L4D.EditorTools.SurvivorAnimationBuilder.WriteActionClips 가 Animations/Survivor/Actions/*.anim 으로 저장(덮어씀)하고 DB 에 넣는다
+        public static string BakeActionClips()
+        {
+            DevTrace.BeginBakeActions();
+            return "baking";
+        }
+
+        public static string BakeActionStatus() => DevTrace.BakeStatus;
+
+        // "경로.png": 카메라(View 가 있으면 그것)를 텍스처로 렌더해 저장 — Game 창이 가려져 있어도 된다 (브릿지 shot 은 Game 창이 그려질 때만)
+        public static string Shot(string arg) => DevTrace.RenderShot(arg) ? "saved " + arg : "no camera";
+
+        public static string TimeInfo() => $"timeScale={Time.timeScale} time={Time.time:F1} frame={Time.frameCount} captureFramerate={Time.captureFramerate} paused={PauseMenu.BlocksInput}";
+
+        // "1|0": 테스트용 — 그 자리에서 엎드리기 / 해제
+        public static string Prone(string arg)
+        {
+            Survivor me = Survivor.Local;
+            if (me == null) return "no local survivor";
+            me.Motor.DevForceProne(arg != "0");
+            return "prone " + (arg != "0");
+        }
+
+        // "grounded,hipBobKeep,movingCrouch,footLiftKeep,upperBodyCalm[,hipDipKeep,gunSteady]" | "set": 모든 생존자의 차분한 걸음 값 (튜닝/비교용).
+        // 값을 주면 세트 값 대신 이 값(컴포넌트)을 쓰고, "set" 이면 다시 세트 값. 인자 없으면 지금 쓰는 값
+        public static string Gait(string arg)
+        {
+            if (arg == "set") SurvivorModel.UseComponentGait = false;
+            else if (!string.IsNullOrEmpty(arg))
+            {
+                float[] v = System.Array.ConvertAll(arg.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
+                foreach (Survivor s in Survivor.All)
+                {
+                    var m = s.GetComponent<SurvivorModel>();
+                    if (m == null) continue;
+                    m.groundedGait = v[0]; m.hipBobKeep = v[1]; m.movingCrouch = v[2]; m.footLiftKeep = v[3]; m.upperBodyCalm = v[4];
+                    if (v.Length > 6) { m.hipDipKeep = v[5]; m.gunSteady = v[6]; }
+                }
+                SurvivorModel.UseComponentGait = true;
+            }
+            Survivor me = Survivor.Local;
+            SurvivorModel model = me != null ? me.GetComponent<SurvivorModel>() : null;
+            if (model == null) return "no local model";
+            SurvivorAnimSet.Gait g = model.CurrentGait;
+            return $"{(SurvivorModel.UseComponentGait ? "component" : "set")} grounded={g.grounded} hipBobKeep={g.hipBobKeep} movingCrouch={g.movingCrouch} footLiftKeep={g.footLiftKeep} upperBodyCalm={g.upperBodyCalm} hipDipKeep={g.hipDipKeep} gunSteady={g.gunSteady}";
+        }
+
+        // "[생존자 이름]": 클립 재생 상태 (가중치·위상·다리 방향·절차 비율·무기 팔·발 지면 보정)
+        public static string Anim(string arg)
+        {
+            var sb = new StringBuilder();
+            foreach (Survivor s in Survivor.All)
+            {
+                if (!string.IsNullOrEmpty(arg) ? s.displayName != arg : !s.IsMine) continue;
+                var m = s.GetComponent<SurvivorModel>();
+                sb.Append($"[{s.displayName} {(m != null ? m.AnimInfo : "-")}] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
+        // "초,Hold|Release|Press|Move,인자" : 게임 시각으로 그만큼 뒤에 입력 (짧은 타이밍이 필요한 테스트용, 예: After 0.5,Hold,Crouch / After 1,Move,0;1)
+        public static string After(string arg)
+        {
+            string[] p = arg.Split(new[] { ',' }, 3);
+            float delay = float.Parse(p[0], CultureInfo.InvariantCulture);
+            string what = p[1], value = p.Length > 2 ? p[2] : "";
+            System.Action a = what switch
+            {
+                "Hold" => () => Hold(value),
+                "Release" => () => Release(value),
+                "Press" => () => Press(value),
+                "Move" => () => Move(value.Replace(';', ',')),
+                _ => null
+            };
+            if (a == null) return "unknown " + what;
+            DevTrace.Schedule(delay, a);
+            return "scheduled";
+        }
+
         // 오디오 상태: 재생 중 보이스 + 음악 레이어 + 실제 출력 레벨(RMS dBFS)
         public static string Audio()
         {
@@ -453,7 +806,7 @@ namespace L4D
         // 챕터 씬 로드 (이어받은 상태 유지). "1"~"5"
         public static string Chapter(string arg)
         {
-            NetSession.LoadScene($"L4D_Chapter{arg.Trim()}");
+            NetSession.LoadScene(GameScenes.ForIndex(int.Parse(arg.Trim())));
             return "loading chapter " + arg;
         }
 
@@ -528,6 +881,38 @@ namespace L4D
             return $"phase={f.CurrentPhase} remain={f.PhaseRemaining:F0} arrived={f.RescueArrived} panic={(AIDirector.I != null && AIDirector.I.PanicActive)} tank={(AIDirector.I != null && AIDirector.I.TankAlive)}";
         }
 
+        // 오픈 미션 상태: 목표별 상태/진행도, 탈출 단계, 둥지
+        public static string Mission()
+        {
+            OpenMission m = OpenMission.I;
+            if (m == null) return "no mission";
+            var sb = new StringBuilder($"done={m.DoneCount}/{m.objectives.Length} ");
+            for (int i = 0; i < m.objectives.Length; i++)
+            {
+                MissionObjective o = m.objectives[i];
+                sb.Append($"[{i} {o.name} {o.CurrentState} {o.Progress01:P0}{(o.Stalled ? " stalled" : "")}] ");
+            }
+            int fired = 0, nests = 0;
+            foreach (ZombieNest n in Object.FindObjectsByType<ZombieNest>(FindObjectsInactive.Exclude))
+            {
+                nests++;
+                if (n.Fired) fired++;
+            }
+            sb.Append($"nests={fired}/{nests} director={(AIDirector.I != null && AIDirector.I.IsActive)} ");
+            if (m.extraction != null) sb.Append(Finale());
+            return sb.ToString();
+        }
+
+        // "n|all" — 목표 강제 완료 (호스트)
+        public static string MissionDone(string arg)
+        {
+            OpenMission m = OpenMission.I;
+            if (m == null) return "no mission";
+            for (int i = 0; i < m.objectives.Length; i++)
+                if (arg.Trim() == "all" || arg.Trim() == i.ToString()) m.objectives[i].DebugComplete();
+            return Mission();
+        }
+
         public static string FinaleSkip()
         {
             FinaleController f = FinaleController.I;
@@ -567,6 +952,92 @@ namespace L4D
             return "ok " + clip.name;
         }
 
+        // ---------------- 메뉴 / 설정 ----------------
+
+        public static string MenuOpen()
+        {
+            var m = Object.FindAnyObjectByType<PauseMenu>();
+            if (m == null) return "no PauseMenu";
+            m.Open();
+            return $"open={PauseMenu.IsOpen} timeScale={Time.timeScale}";
+        }
+
+        public static string MenuClose()
+        {
+            var m = Object.FindAnyObjectByType<PauseMenu>();
+            if (m == null) return "no PauseMenu";
+            m.Close();
+            return $"open={PauseMenu.IsOpen} timeScale={Time.timeScale}";
+        }
+
+        // "sound" | "controls"
+        public static string MenuSettings(string arg)
+        {
+            var m = Object.FindAnyObjectByType<PauseMenu>();
+            if (m != null && !PauseMenu.IsOpen) m.Open();
+            if (m != null) m.OpenSettings();
+            var panel = Object.FindAnyObjectByType<SettingsPanel>(FindObjectsInactive.Include);
+            if (panel == null) return "no SettingsPanel";
+            if (m == null) panel.Open();
+            if (arg.Trim() == "controls") panel.ShowControls();
+            return "ok";
+        }
+
+        // "master|sfx|amb|music,0~1"
+        public static string Volume(string arg)
+        {
+            string[] p = arg.Split(',');
+            float v = float.Parse(p[1], CultureInfo.InvariantCulture);
+            switch (p[0].Trim())
+            {
+                case "master": GameSettings.Master = v; break;
+                case "sfx": GameSettings.Sfx = v; break;
+                case "amb": GameSettings.Ambience = v; break;
+                case "music": GameSettings.Music = v; break;
+                default: return "unknown bus";
+            }
+            return GameSettings.Describe() + $" listener={AudioListener.volume:F2}";
+        }
+
+        public static string Settings() => $"{GameSettings.Describe()} listener={AudioListener.volume:F2} | {GameInput.I.Describe()}";
+
+        // 키 설정 화면의 n 번째 항목을 키 입력 대기로 (실제 리바인딩 경로 그대로)
+        public static string Rebind(string arg)
+        {
+            var panel = Object.FindAnyObjectByType<SettingsPanel>(FindObjectsInactive.Include);
+            if (panel == null || !panel.gameObject.activeInHierarchy) return "settings not open (MenuSettings controls)";
+            int i = int.Parse(arg.Trim());
+            panel.StartRebind(i);
+            return $"waiting key for {GameInput.I.Rebindables[i].label} rebinding={SettingsPanel.IsRebinding}";
+        }
+
+        // 가상 키보드 이벤트 (예: "g", "escape"). KeyUp 으로 뗀다
+        public static string KeyDown(string arg)
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return "no keyboard";
+            var key = (UnityEngine.InputSystem.Key)System.Enum.Parse(typeof(UnityEngine.InputSystem.Key), arg.Trim(), true);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+            return "down " + key;
+        }
+
+        public static string KeyUp()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null) return "no keyboard";
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            return $"up rebinding={SettingsPanel.IsRebinding}";
+        }
+
+        public static string ResetSettings()
+        {
+            GameSettings.ResetAudio();
+            GameSettings.Sensitivity = 1f;
+            GameSettings.InvertY = false;
+            GameInput.I.ResetBindings();
+            return Settings();
+        }
+
         // ---------------- 네트워크 ----------------
 
         // 접속 상태 + 생존자 조종자
@@ -592,7 +1063,8 @@ namespace L4D
                 var fl = s.GetComponent<Flashlight>();
                 sb.Append($"[{s.displayName} {(s.IsBot ? "bot" : $"c{s.ControllerId}")}{(s.IsMine ? "*" : "")} owner={(s.IsSpawned ? s.OwnerClientId.ToString() : "-")} light={(fl != null && fl.IsOn ? "on" : "off")} " +
                           $"pos={s.Position:F1} yaw={s.transform.eulerAngles.y:F0} hp={(h != null ? h.Total : 0f):F0}{(s.IsIncapacitated ? "(down)" : "")} " +
-                          $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} aim={s.Weapons.AimForward:F2}] ");
+                          $"{(w != null ? $"{w.data.name} {w.magazine}/{w.reserve}" : "-")} aim={s.Weapons.AimForward:F2} " +
+                          $"pk={s.Motor.ParkourKind}:{s.Motor.ParkourProgress:F2} ccH={s.Motor.Controller.height:F2}] ");
             }
             return sb.ToString();
         }
@@ -656,7 +1128,7 @@ namespace L4D
             int n = string.IsNullOrEmpty(arg) ? 1 : int.Parse(arg.Trim());
             NetBootstrap.Ensure();
             if (NetSession.I == null) return "no NetSession";
-            return NetSession.I.StartHost($"L4D_Chapter{n}") ? $"hosting chapter {n}" : "failed: " + NetSession.LastMessage;
+            return NetSession.I.StartHost(GameScenes.ForIndex(n)) ? $"hosting {GameScenes.ForIndex(n)}" : "failed: " + NetSession.LastMessage;
         }
 
         public static string Leave()

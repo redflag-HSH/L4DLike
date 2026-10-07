@@ -44,8 +44,12 @@ namespace L4D
         public float collisionPadding = 0.05f;
 
         [Header("Occluders")]
-        [Tooltip("카메라와 플레이어 사이에 낀 캐릭터(좀비/팀원)는 그 프레임 동안 렌더링을 끈다")]
+        [Tooltip("카메라와 플레이어 사이에 낀 캐릭터(좀비/팀원)는 디더 반투명으로 (셰이더 그래프 L4D/CharacterOcclusionFade)")]
         public float occluderRadius = 0.35f;
+        [Tooltip("카메라에서 이 거리 안에 들어온 캐릭터도 반투명으로 (바짝 붙어 화면을 덮거나 근평면에 잘리는 팀원)")]
+        public float nearFadeRadius = 1.1f;
+        [Tooltip("가릴 때 남기는 불투명도: 카메라에 붙을수록 x, 2m 이상 떨어지면 y")]
+        public Vector2 occluderAlpha = new Vector2(0.18f, 0.5f);
 
         [Header("Kick / Shake")]
         public float kickReturnSpeed = 12f;
@@ -108,7 +112,11 @@ namespace L4D
 
             if (LookEnabled && (Cursor.lockState == CursorLockMode.Locked || GameInput.I.SimActive))
             {
-                Vector2 look = GameInput.I.LookDelta * sensitivity * Mathf.Lerp(1f, aimSensitivityMultiplier, _blend);
+                // 설정: 감도 배율, Y축 반전 (가상 입력은 테스트 재현성을 위해 설정을 무시)
+                bool sim = GameInput.I.SimActive;
+                float sens = sensitivity * (sim ? 1f : GameSettings.Sensitivity);
+                Vector2 look = GameInput.I.LookDelta * sens * Mathf.Lerp(1f, aimSensitivityMultiplier, _blend);
+                if (!sim && GameSettings.InvertY) look.y = -look.y;
                 Yaw += look.x;
                 Pitch = Mathf.Clamp(Pitch - look.y, minPitch, maxPitch);
             }
@@ -145,45 +153,52 @@ namespace L4D
             _currentDistance = allowed < _currentDistance ? allowed : Mathf.Lerp(_currentDistance, allowed, 1f - Mathf.Exp(-8f * dt));
 
             transform.SetPositionAndRotation(pivot + back * _currentDistance, rot);
-            HideOccluders(transform.position, anchor);
+            FadeOccluders(transform.position, anchor);
         }
 
-        readonly HashSet<Renderer> _hidden = new HashSet<Renderer>();
-        readonly HashSet<Renderer> _hideNow = new HashSet<Renderer>();
-        readonly Dictionary<Transform, Renderer[]> _rendererCache = new Dictionary<Transform, Renderer[]>();
-        static readonly Collider[] OccluderBuffer = new Collider[32];
+        static readonly Collider[] OccluderBuffer = new Collider[96];
+        OcclusionFader _fader;
+        public string OcclusionState => _fader != null ? _fader.Describe() : "none";
 
-        void HideOccluders(Vector3 camPos, Vector3 anchor)
+        void OnDestroy()
         {
-            _hideNow.Clear();
-            Vector3 toAnchor = anchor - camPos;
-            float len = toAnchor.magnitude;
-            if (len > 0.6f)
-            {
-                Vector3 end = camPos + toAnchor * ((len - 0.5f) / len);
-                int n = Physics.OverlapCapsuleNonAlloc(camPos, end, occluderRadius, OccluderBuffer, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < n; i++)
-                {
-                    Collider c = OccluderBuffer[i];
-                    Transform root = c.attachedRigidbody != null ? c.attachedRigidbody.transform : c.transform;
-                    if (ignoreRoot != null && root.IsChildOf(ignoreRoot)) continue;
-                    // 무기 교체 등으로 렌더러가 파괴됐으면 다시 수집
-                    if (!_rendererCache.TryGetValue(root, out Renderer[] rs) || System.Array.Exists(rs, r => r == null))
-                    {
-                        rs = root.GetComponentsInChildren<Renderer>();
-                        _rendererCache[root] = rs;
-                    }
-                    foreach (Renderer r in rs) _hideNow.Add(r);
-                }
-            }
+            if (_fader != null) _fader.Clear();
+        }
 
-            foreach (Renderer r in _hidden)
-                if (r != null && !_hideNow.Contains(r)) r.forceRenderingOff = false;
-            foreach (Renderer r in _hideNow)
-                if (r != null) r.forceRenderingOff = true;
-            _hidden.Clear();
-            _hidden.UnionWith(_hideNow);
-            if (_rendererCache.Count > 256) _rendererCache.Clear();
+        // 카메라 → 플레이어의 머리/가슴/발 세 줄(캡슐)과 카메라 바로 앞(구)에 있는 캐릭터를 거리에 따라 반투명하게. 빠지면 서서히 원래대로.
+        // 캐릭터 콜라이더(CharacterController)가 모델보다 작아 머리 한 줄로는 다리/몸을 가리는 팀원을 놓친다
+        void FadeOccluders(Vector3 camPos, Vector3 anchor)
+        {
+            if (_fader == null) _fader = new OcclusionFader(GameDatabase.I != null ? GameDatabase.I.occlusionFadeShader : null);
+            FadeAlong(camPos, anchor);
+            if (ignoreRoot != null)
+            {
+                FadeAlong(camPos, ignoreRoot.position + Vector3.up * 1.0f);
+                FadeAlong(camPos, ignoreRoot.position + Vector3.up * 0.3f);
+            }
+            int m = Physics.OverlapSphereNonAlloc(camPos, nearFadeRadius, OccluderBuffer, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < m; i++) Occlude(OccluderBuffer[i], camPos);
+            _fader.Tick(Time.deltaTime);
+        }
+
+        void FadeAlong(Vector3 camPos, Vector3 point)
+        {
+            Vector3 to = point - camPos;
+            float len = to.magnitude;
+            if (len <= 0.6f) return;
+            Vector3 end = camPos + to * ((len - 0.5f) / len);
+            int n = Physics.OverlapCapsuleNonAlloc(camPos, end, occluderRadius, OccluderBuffer, Layers.CharacterMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) Occlude(OccluderBuffer[i], camPos);
+        }
+
+        void Occlude(Collider c, Vector3 camPos)
+        {
+            // 캐릭터 루트 = 체력 컴포넌트가 있는 오브젝트 (생존자/커먼/특수/표적). 레벨 아래 표적이 레벨 전체를 잡지 않게
+            Health h = c.GetComponentInParent<Health>();
+            Transform root = h != null ? h.transform : c.attachedRigidbody != null ? c.attachedRigidbody.transform : c.transform;
+            if (ignoreRoot != null && root.IsChildOf(ignoreRoot)) return;
+            float d = Vector3.Distance(camPos, c.bounds.ClosestPoint(camPos));
+            _fader.Request(root, Mathf.Lerp(occluderAlpha.x, occluderAlpha.y, Mathf.InverseLerp(0.25f, 2.2f, d)));
         }
 
         Vector3 CastClamp(Vector3 from, Vector3 offset)

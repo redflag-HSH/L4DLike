@@ -17,8 +17,16 @@ namespace L4D
         public float sprintDistance = 15f;
         public float teleportDistance = 60f;
 
+        [Header("Body Rotation")]
+        [Tooltip("이동/목표 방향으로 도는 속도 (지수 스무딩)")]
+        public float turnSharpness = 10f;
+        [Tooltip("총-몸 각도 한계를 넘어 몸을 돌릴 때의 속도")]
+        public float combatTurnSharpness = 20f;
+
         [Header("Combat")]
         public float engageRange = 30f;
+
+        static bool Sneaking(Survivor leader) => leader != null && leader.Motor != null && leader.Motor.IsCrouching;
         public float aimRange = 12f;
         public float shoveRange = 1.3f;
         [Tooltip("조준 오차 초기값 (m) → 시간에 따라 줄어듦")]
@@ -39,6 +47,7 @@ namespace L4D
 
         SurvivorMotor _motor;
         WeaponHandler _weapons;
+        PlayerController _pc; // 꺼져 있어도 총-몸 각도 한계값만 읽는다
         SurvivorHealth _health;
         SurvivorItems _items;
         Interactor _interactor;
@@ -54,6 +63,7 @@ namespace L4D
         Transform _target;
         Health _targetHealth;
         SpecialInfected _targetSpecial;
+        CommonInfected _targetCommon;
         bool _aimHead;
         Vector3 _aimError;
         float _nextTargetScan, _nextSemiShot;
@@ -67,6 +77,7 @@ namespace L4D
         {
             _motor = GetComponent<SurvivorMotor>();
             _weapons = GetComponent<WeaponHandler>();
+            _pc = GetComponent<PlayerController>();
             _health = GetComponent<SurvivorHealth>();
             _items = GetComponent<SurvivorItems>();
             _interactor = GetComponent<Interactor>();
@@ -130,8 +141,11 @@ namespace L4D
 
             wantFire = !busy && HasTarget;
             if (wantFire) sprint = false;
+            // 은신: 리더가 앉아 있으면 따라 앉는다 (앉은 생존자는 좀비 경계도가 늦게 찬다)
+            bool sneak = Sneaking(leader) && !wantFire;
+            if (sneak) sprint = false;
             DriveWeapons(now, dt, wantFire, sprint, leader);
-            _motor.SetMoveInput(move, sprint, false);
+            _motor.SetMoveInput(move, sprint, sneak);
             UpdateFacing(move, dt);
             CheckStuck(move, dt, leader);
         }
@@ -156,6 +170,7 @@ namespace L4D
             Transform best = null;
             Health bestHealth = null;
             SpecialInfected bestSpecial = null;
+            CommonInfected bestCommon = null;
             float bestScore = float.MaxValue;
             float range2 = engageRange * engageRange;
 
@@ -174,6 +189,7 @@ namespace L4D
                     best = sp.transform;
                     bestHealth = sp.Health;
                     bestSpecial = sp;
+                    bestCommon = null;
                 }
             }
 
@@ -182,9 +198,9 @@ namespace L4D
                 Vector3 zp = z.transform.position;
                 float d2 = (zp - transform.position).sqrMagnitude;
                 if (d2 > range2) continue;
-                // 추적 중이거나 가까운 좀비를 우선 (배회 좀비는 가까울 때만)
-                if (z.IsCalm && d2 > 100f) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, zp + Vector3.up * 1.2f)) continue;
+                // 추적 중이거나 가까운 좀비를 우선 (배회 좀비는 가까울 때만 — 리더가 몰래 다가가는 중이면 바로 붙었을 때만)
+                if (z.IsCalm && d2 > (Sneaking(Survivor.Leader) ? 4f : 36f)) continue;
+                if (!PhysicsUtil.HasLineOfSight(eye, z.AimPoint(false))) continue;
                 float score = d2 * (z.CurrentState == CommonInfected.State.Attack ? 0.3f : 1f);
                 if (score < bestScore)
                 {
@@ -192,6 +208,7 @@ namespace L4D
                     best = z.transform;
                     bestHealth = z.GetComponent<Health>();
                     bestSpecial = null;
+                    bestCommon = z;
                 }
             }
 
@@ -200,6 +217,7 @@ namespace L4D
                 _target = best;
                 _targetHealth = bestHealth;
                 _targetSpecial = bestSpecial;
+                _targetCommon = bestCommon;
                 _aimHead = bestSpecial == null && Random.value < headshotChance;
                 _aimError = Random.insideUnitSphere * aimErrorStart;
             }
@@ -208,6 +226,7 @@ namespace L4D
         // 조준점: 헌터가 누군가를 깔고 있으면 낮게, 큰 탱크는 체격에 맞춰
         Vector3 TargetAimPoint()
         {
+            if (_targetCommon != null && _targetCommon.transform == _target) return _targetCommon.AimPoint(_aimHead);
             float scale = _target.lossyScale.y;
             float height = _aimHead ? 1.62f : 1.15f;
             if (_targetSpecial != null && _targetSpecial.Type == SpecialType.Hunter && _targetSpecial.Pinned != null) height = 0.8f;
@@ -242,6 +261,13 @@ namespace L4D
             w.IsAiming = dist > aimRange && !sprint;
 
             if (!wantFire) return;
+            // 근접무기(플레이어 슬롯을 넘겨받은 경우): 주무기가 있으면 바꾸고, 없으면 붙었을 때만 휘두른다
+            if (w.Current != null && w.Current.data.melee)
+            {
+                if (w.GetSlot(WeaponSlot.Primary) != null && (_health == null || !_health.IsIncapacitated)) w.Equip(WeaponSlot.Primary);
+                else if (dist <= w.Current.data.meleeRange + 0.4f) w.TriggerHeld = true;
+                return;
+            }
             if (dist < shoveRange && Vector3.Angle(transform.forward, _target.position - transform.position) < 60f)
             {
                 w.TryShove();
@@ -534,20 +560,42 @@ namespace L4D
             return Vector3.Distance(a, b);
         }
 
+        // 몸 방향: 소생 대상 > 목표 > 이동 방향. 총은 조준점(목표/리더 시선)을 드래그로 따라가므로
+        // 플레이어와 같은 총-몸 각도 제한을 적용해 팔만 비틀리지 않게 몸이 따라 돈다 (한계값은 같은 프리팹의 PlayerController)
         void UpdateFacing(Vector3 move, float dt)
         {
             if (_health != null && _health.IsIncapacitated && (!HasTarget || _health.DraggedBy != null)) return; // 끌려가는 중엔 끄는 쪽이 방향을 정한다
-            Vector3 look;
+            float bodyYaw = transform.eulerAngles.y;
+            float targetYaw = bodyYaw;
+            float sharpness = turnSharpness;
+            Vector3 look = Vector3.zero;
             // 소생 중엔 붙잡은 팀원을 본다 (두 손으로 붙잡는 자세)
             if (_interactor != null && _interactor.HoldTarget is ReviveTarget revive && revive.owner != null)
                 look = revive.owner.transform.position - transform.position;
             else if (HasTarget) look = _target.position - transform.position;
             else if (move.sqrMagnitude > 0.01f) look = move;
-            else return;
             look.y = 0f;
-            if (look.sqrMagnitude < 0.001f) return;
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look), 1f - Mathf.Exp(-10f * dt));
+            if (look.sqrMagnitude > 0.001f) targetYaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+
+            // 스프린트/꺼내는 중(총이 몸 방향으로 내려감)·총을 집어넣은 동안(소생/치료)은 제한하지 않는다
+            WeaponHandler w = _weapons;
+            bool gunRaised = w != null && w.Current != null && !w.Lowered && !w.IsDrawing && !w.Holstered;
+            float aimYaw = 0f;
+            if (gunRaised)
+            {
+                aimYaw = PlayerController.GunYaw(w, bodyYaw);
+                float limited = PlayerController.LimitTwist(aimYaw, targetYaw, TwistRight, TwistLeft);
+                if (Mathf.Abs(Mathf.DeltaAngle(limited, targetYaw)) > 0.5f) sharpness = Mathf.Max(sharpness, combatTurnSharpness);
+                targetYaw = limited;
+            }
+            bodyYaw = Mathf.LerpAngle(bodyYaw, targetYaw, 1f - Mathf.Exp(-sharpness * dt));
+            if (gunRaised) bodyYaw = PlayerController.ClampTwist(aimYaw, bodyYaw, TwistRight, TwistLeft, TwistMargin);
+            transform.rotation = Quaternion.Euler(0f, bodyYaw, 0f);
         }
+
+        float TwistRight => _pc != null ? _pc.maxAimTwistRight : 60f;
+        float TwistLeft => _pc != null ? _pc.maxAimTwistLeft : 45f;
+        float TwistMargin => _pc != null ? _pc.aimTwistHardMargin : 20f;
 
         void CheckStuck(Vector3 move, float dt, Survivor leader)
         {

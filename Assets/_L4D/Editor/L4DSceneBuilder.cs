@@ -22,8 +22,47 @@ namespace L4D.EditorTools
             // 에디터 포커스를 잃어도 플레이 모드가 계속 돌도록 (자동 테스트/멀티 모니터 작업용)
             PlayerSettings.runInBackground = true;
             SetupAudio();
+            SetupRendering(true, true, 0.5f);
             AssetDatabase.SaveAssets();
         }
+
+        // GPU 인스턴싱: URP GPU Resident Drawer (같은 메시 + 같은 머티리얼을 BatchRendererGroup 로 자동 인스턴싱 — Forward+ 필요, 이미 Forward+)
+        //   + BatchRendererGroup 셰이더 변형 유지(빌드에서 빠지면 GPU 기반 렌더링이 꺼진다) + 정적 배칭 끔(메시를 합치면 인스턴싱이 안 된다)
+        //   + GPU 오클루전 컬링 + 작은 메시 컬링(화면 0.5%). 측정(개발 빌드, 오픈 미션 가장 무거운 시점): 정적 배칭 6.3ms → GRD 만 8.0ms(느려짐)
+        //   → GRD + 오클루전 4.7ms. 다른 시점·챕터 1 은 ±0.4ms 로 비슷. 첫 플레이어 빌드는 셰이더 변형 때문에 ~24분
+        public static string SetupRendering(bool gpuDriven, bool occlusion = false, float smallMeshPercent = 0f)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
+            {
+                var urp = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(guid));
+                if (urp == null) continue;
+                urp.gpuResidentDrawerMode = gpuDriven ? UnityEngine.Rendering.GPUResidentDrawerMode.InstancedDrawing : UnityEngine.Rendering.GPUResidentDrawerMode.Disabled;
+                urp.gpuResidentDrawerEnableOcclusionCullingInCameras = gpuDriven && occlusion;
+                urp.smallMeshScreenPercentage = gpuDriven ? smallMeshPercent : 0f;
+                EditorUtility.SetDirty(urp);
+                sb.Append($"{urp.name}={urp.gpuResidentDrawerMode}/occ={urp.gpuResidentDrawerEnableOcclusionCullingInCameras}/small={urp.smallMeshScreenPercentage} ");
+            }
+            // BatchRendererGroup 셰이더 변형: 모두 유지 (읽기 전용 프로퍼티라 GraphicsSettings 에셋의 직렬화 값을 바꾼다)
+            Object[] graphics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (graphics.Length > 0)
+            {
+                var so = new SerializedObject(graphics[0]);
+                SerializedProperty brg = so.FindProperty("m_BrgStripping");
+                if (brg != null && brg.intValue != (int)UnityEditor.Rendering.BatchRendererGroupStrippingMode.KeepAll)
+                {
+                    brg.intValue = (int)UnityEditor.Rendering.BatchRendererGroupStrippingMode.KeepAll;
+                    so.ApplyModifiedProperties();
+                }
+            }
+            PlayerSettings.SetStaticBatchingForPlatform(BuildTarget.StandaloneWindows64, !gpuDriven);
+            AssetDatabase.SaveAssets();
+            sb.Append($"brg={UnityEditor.Rendering.EditorGraphicsSettings.batchRendererGroupShaderStrippingMode} staticBatching={PlayerSettings.GetStaticBatchingForPlatform(BuildTarget.StandaloneWindows64)}");
+            return sb.ToString();
+        }
+
+        // 비교 측정용 (invoke L4D.EditorTools.L4DSceneBuilder.SetupRenderingNow occ|on|off)  occ = 기본값(GRD + 오클루전 + 작은 메시 컬링), on = GRD 만, off = 정적 배칭
+        public static string SetupRenderingNow(string arg) => SetupRendering(arg != "off", arg != "on", arg != "on" ? 0.5f : 0f);
 
         // 효과음 풀(48) + 음악 레이어 + 환경음이 동시에 실제로 믹스되도록 실제 보이스 수를 늘린다 (기본 32)
         static void SetupAudio()
@@ -40,6 +79,7 @@ namespace L4D.EditorTools
         public const int ChapterCount = 5;
         public static string ChapterScene(int n) => $"L4D_Chapter{n}";
         public static string ChapterPath(int n) => $"{SceneDir}/{ChapterScene(n)}.unity";
+        public const string OpenFieldPath = SceneDir + "/" + GameScenes.OpenField + ".unity";
 
         [MenuItem("L4DLike/Build Test Yard", priority = 2)]
         public static void BuildScene()
@@ -61,11 +101,37 @@ namespace L4D.EditorTools
             // NewScene 이 미사용 에셋을 언로드하므로 데이터 생성은 씬 생성 뒤에
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             GameDatabase db = WeaponFactory.BuildAll();
+            AssignShaders(db);
             InfectedFactory.BuildAll(db);
             NetBuildUtil.BuildAll(db);
             AudioFactory.BuildAll(db);
             SetupLighting();
             return db;
+        }
+
+        public const string OcclusionFadeShaderPath = Root + "/Shaders/CharacterOcclusionFade.shadergraph";
+        public const string HighlightOutlineShaderPath = Root + "/Shaders/InteractHighlightOutline.shadergraph";
+        public const string HighlightRimShaderPath = Root + "/Shaders/InteractHighlightRim.shadergraph";
+
+        // 런타임에 머티리얼을 만들어 쓰는 셰이더 (빌드에 포함되도록 DB 에서 참조)
+        public static void AssignShaders(GameDatabase db)
+        {
+            db.occlusionFadeShader = AssetDatabase.LoadAssetAtPath<Shader>(OcclusionFadeShaderPath);
+            if (db.occlusionFadeShader == null) Debug.LogError("[L4D] 셰이더 그래프가 없습니다: " + OcclusionFadeShaderPath);
+            db.highlightOutlineShader = AssetDatabase.LoadAssetAtPath<Shader>(HighlightOutlineShaderPath);
+            db.highlightRimShader = AssetDatabase.LoadAssetAtPath<Shader>(HighlightRimShaderPath);
+            if (db.highlightOutlineShader == null || db.highlightRimShader == null) Debug.LogError("[L4D] 하이라이트 셰이더 그래프가 없습니다");
+            EditorUtility.SetDirty(db);
+        }
+
+        // 씬 재빌드 없이 DB 에만 반영 (invoke L4D.EditorTools.L4DSceneBuilder.AssignShadersNow)
+        public static string AssignShadersNow()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(Root + "/Resources/L4DDatabase.asset");
+            AssignShaders(db);
+            AssetDatabase.SaveAssets();
+            string D(Shader s) => s == null ? "missing" : $"{s.name} supported={s.isSupported} passes={s.passCount} props={s.GetPropertyCount()}";
+            return $"{D(db.occlusionFadeShader)} | {D(db.highlightOutlineShader)} | {D(db.highlightRimShader)}";
         }
 
         // 생존자 시작 위치 4 + 로컬 표현(카메라/리스너/음악/HUD/포스트) + 네트워크 매니저 오브젝트(게임 흐름/통계/이벤트, 디렉터).
@@ -98,6 +164,7 @@ namespace L4D.EditorTools
             hud.cam = cam;
             var survivorHud = hud.gameObject.AddComponent<SurvivorHUD>();
             survivorHud.cam = cam;
+            hud.gameObject.AddComponent<PauseMenu>();
 
             var effects = BuildPostProcess().gameObject.AddComponent<ScreenEffects>();
             effects.volume = effects.GetComponent<Volume>();
@@ -109,7 +176,7 @@ namespace L4D.EditorTools
             game.AddComponent<NetEvents>();
         }
 
-        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 순).
+        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 → 오픈 미션 순).
         // 네트워크: NetworkBehaviour 에 NetworkObject 를 붙이고, 빌드 목록에 오른 뒤 저장된 씬 기준으로 GlobalObjectIdHash 를 생성해 다시 저장
         public static void SaveScene(Scene scene, string path)
         {
@@ -130,6 +197,7 @@ namespace L4D.EditorTools
             for (int n = 1; n <= ChapterCount; n++)
                 if (System.IO.File.Exists(ChapterPath(n))) list.Add(new EditorBuildSettingsScene(ChapterPath(n), true));
             if (System.IO.File.Exists(ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
+            if (System.IO.File.Exists(OpenFieldPath)) list.Add(new EditorBuildSettingsScene(OpenFieldPath, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
 
@@ -166,12 +234,18 @@ namespace L4D.EditorTools
         }
 
         // 환경(Default 레이어) 콜라이더로 NavMesh 를 굽고 에셋으로 저장
-        public static void BakeNavMesh(GameObject level, string assetName)
+        // voxelSize > 0: 넓은 맵(오픈 필드)에서 굽는 시간을 줄이려고 복셀을 키운다
+        public static void BakeNavMesh(GameObject level, string assetName, float voxelSize = 0f)
         {
             var surface = level.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;
             surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
             surface.layerMask = Layers.EnvironmentMask;
+            if (voxelSize > 0f)
+            {
+                surface.overrideVoxelSize = true;
+                surface.voxelSize = voxelSize;
+            }
             surface.BuildNavMesh();
 
             string dir = Generated + "/NavMesh";
@@ -278,6 +352,17 @@ namespace L4D.EditorTools
             for (int i = 0; i < 4; i++)
                 Box(level, $"Pillar{i}", new Vector3(-8f + i * 5.5f, 2f, 22f), new Vector3(1f, 4f, 1f), concrete);
 
+            // 파쿠르 코스 (+x 로 달린다, z=4 줄): 난간 0.9 → 벽 1.25 → 넓은 탁자 1.0×1.6 (뛰어넘기) → 블록 1.9 (올라서기) → 턱 2.5 (점프 후 공중에서 붙잡기)
+            //   z=10 줄: 1.15m 높이 틈 (스프린트 중 앉기 = 슬라이딩으로만 통과, 앉은 키 1.2)
+            Box(level, "PkRail", new Vector3(20.5f, 0.45f, 4f), new Vector3(0.3f, 0.9f, 3f), metal);
+            Box(level, "PkWall", new Vector3(25f, 0.625f, 4f), new Vector3(0.6f, 1.25f, 3f), concrete);
+            Box(level, "PkTable", new Vector3(29.5f, 0.5f, 4f), new Vector3(1.6f, 1f, 3f), crate);
+            Box(level, "PkBlock", new Vector3(34.5f, 0.95f, 4f), new Vector3(2f, 1.9f, 3f), concrete);
+            Box(level, "PkLedge", new Vector3(41f, 1.25f, 4f), new Vector3(3f, 2.5f, 3f), concrete);
+            Box(level, "PkSlidePostL", new Vector3(27f, 0.775f, 8.4f), new Vector3(1.2f, 1.55f, 0.3f), metal);
+            Box(level, "PkSlidePostR", new Vector3(27f, 0.775f, 11.6f), new Vector3(1.2f, 1.55f, 0.3f), metal);
+            Box(level, "PkSlideBar", new Vector3(27f, 1.35f, 10f), new Vector3(1.2f, 0.4f, 3.5f), metal);
+
             Car(level, "CarRed", new Vector3(10f, 0f, 2f), 70f, carRed, glass, true);
             Car(level, "CarBlue", new Vector3(-12f, 0f, 12f), -20f, carBlue, glass, false);
 
@@ -308,6 +393,11 @@ namespace L4D.EditorTools
             WeaponData[] rack = { db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle };
             for (int i = 0; i < rack.Length; i++)
                 Pickup(range, rack[i], new Vector3(-3.2f, 0.97f, -27.3f + i * 0.9f));
+            // 근접무기 테이블 (무기 테이블 왼쪽)
+            Box(range, "MeleeTable", new Vector3(-4.7f, 0.45f, -26.3f), new Vector3(1.2f, 0.9f, 2.8f), table);
+            WeaponData[] melee = { db.fireAxe, db.baseballBat, db.machete };
+            for (int i = 0; i < melee.Length; i++)
+                Pickup(range, melee[i], new Vector3(-4.7f, 0.97f, -27.3f + i * 0.95f));
 
             // 탄약 더미 (스폰 오른쪽 앞)
             var pile = new GameObject("AmmoPile") { layer = Layers.Interactable };

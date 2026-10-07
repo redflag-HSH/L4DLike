@@ -1,0 +1,123 @@
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+namespace L4D.EditorTools
+{
+    // 휴머노이드 머슬 보정용: 각 머슬을 +0.5 했을 때 손발/머리/어깨선이 어떻게 움직이는지 (루트 공간: x 오른쪽, y 위, z 앞)
+    // invoke L4D.EditorTools.HumanoidProbe.Probe "모델 프리팹" → Temp/HumanoidProbe.txt
+    public static class HumanoidProbe
+    {
+        static readonly string[] Test =
+        {
+            "Spine Front-Back", "Spine Left-Right", "Spine Twist Left-Right", "Chest Front-Back", "Chest Twist Left-Right", "UpperChest Twist Left-Right",
+            "Neck Nod Down-Up", "Neck Turn Left-Right", "Head Nod Down-Up", "Head Turn Left-Right",
+            "Left Upper Leg Front-Back", "Left Upper Leg In-Out", "Left Lower Leg Stretch", "Left Foot Up-Down",
+            "Left Shoulder Down-Up", "Left Arm Down-Up", "Left Arm Front-Back", "Left Forearm Stretch",
+            "Right Arm Down-Up", "Right Arm Front-Back", "Right Forearm Stretch",
+        };
+
+        public static string Probe(string prefabPath)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            GameObject go = Object.Instantiate(prefab);
+            var sb = new StringBuilder();
+            try
+            {
+                go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                var anim = go.GetComponent<Animator>();
+                var handler = new HumanPoseHandler(anim.avatar, go.transform);
+                var pose = new HumanPose();
+                handler.GetHumanPose(ref pose);
+                string[] names = HumanTrait.MuscleName;
+                sb.AppendLine($"humanScale {anim.humanScale:0.###} bodyPos {pose.bodyPosition} bodyRot {pose.bodyRotation.eulerAngles} muscles {names.Length}");
+                float[] baseM = (float[])pose.muscles.Clone();
+                Vector3 bodyPos = pose.bodyPosition;
+                Quaternion bodyRot = pose.bodyRotation;
+                foreach (string n in Test)
+                {
+                    int i = System.Array.IndexOf(names, n);
+                    if (i >= 0) sb.AppendLine($"base {n} = {baseM[i]:0.###}");
+                    else sb.AppendLine($"missing {n}");
+                }
+                sb.AppendLine("finger names: " + string.Join(" | ", names.Where(x => x.Contains("Left") && (x.Contains("Index") || x.Contains("Thumb")))));
+                Snapshot(anim, out var b0);
+                sb.AppendLine("bones(base): " + string.Join(" ", b0.Select(kv => $"{kv.Key}={F(kv.Value)}")));
+                foreach (string n in Test)
+                {
+                    int i = System.Array.IndexOf(names, n);
+                    if (i < 0) continue;
+                    pose.muscles = (float[])baseM.Clone();
+                    pose.bodyPosition = bodyPos;
+                    pose.bodyRotation = bodyRot;
+                    pose.muscles[i] = baseM[i] + 0.5f;
+                    handler.SetHumanPose(ref pose);
+                    Snapshot(anim, out var b1);
+                    sb.AppendLine($"{n} +0.5: " + string.Join(" ", b1.Where(kv => (kv.Value - b0[kv.Key]).sqrMagnitude > 1e-6f).Select(kv => $"{kv.Key}{F(kv.Value - b0[kv.Key])}")));
+                }
+                // 부위별 기본 좌표 (어깨 높이 등)
+            }
+            finally { Object.DestroyImmediate(go); }
+            string outPath = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp/HumanoidProbe.txt");
+            File.WriteAllText(outPath, sb.ToString());
+            return outPath;
+        }
+
+        // 플레이 중 생존자 모델의 주요 본 위치 (루트 공간): invoke L4D.EditorTools.HumanoidProbe.Bones "Survivor_도윤"
+        public static string Bones(string rootName)
+        {
+            GameObject root = GameObject.Find(rootName.Trim());
+            if (root == null) return "없음";
+            var a = root.GetComponentsInChildren<Animator>(true).FirstOrDefault(x => x.isHuman);
+            if (a == null) return "휴머노이드 없음";
+            Snapshot(a, out var d);
+            return string.Join(" ", d.Select(kv => $"{kv.Key}={F(root.transform.InverseTransformPoint(a.transform.TransformPoint(kv.Value)))}"));
+        }
+
+        // 플레이 중 총 애니메이션 상태: invoke L4D.EditorTools.HumanoidProbe.Gun "Survivor_하진"
+        public static string Gun(string rootName)
+        {
+            GameObject root = GameObject.Find(rootName.Trim());
+            if (root == null) return "없음";
+            GunAnimator g = root.GetComponentInChildren<GunAnimator>(false);
+            if (g == null || g.animator == null) return "총 애니메이터 없음";
+            Animator a = g.animator;
+            AnimatorStateInfo st = a.GetCurrentAnimatorStateInfo(0);
+            string state = new[] { "Idle", "Fire", "MagOut", "MagIn", "ChargePull", "ChargeClose" }.FirstOrDefault(n => st.IsName(n)) ?? "?";
+            Transform bolt = g.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "grytac_GSRbolt");
+            Transform mag = g.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "GMAG20rnAni");
+            string parts = string.Join(" ", g.GetComponentsInChildren<ParticleSystem>(true).Select(p => $"{p.name}:{p.particleCount}{(p.emission.enabled ? "*" : "")}"));
+            return $"state={state} t={st.normalizedTime:0.00} bolt={(bolt != null ? F(bolt.localPosition) : "-")} mag={(mag != null ? mag.gameObject.activeSelf.ToString() : "-")} {parts}";
+        }
+
+        // 프리팹 안 파티클 설정 요약: invoke L4D.EditorTools.HumanoidProbe.Particles "프리팹"
+        public static string Particles(string prefabPath)
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath.Trim());
+            return string.Join("\n", go.GetComponentsInChildren<ParticleSystem>(true).Select(p =>
+                $"{p.name}: rate={p.emission.rateOverTime.constant}/{p.emission.rateOverTime.constantMax} bursts={p.emission.burstCount} loop={p.main.loop} space={p.main.simulationSpace} life={p.main.startLifetime.constant}"));
+        }
+
+        static void Snapshot(Animator a, out System.Collections.Generic.Dictionary<string, Vector3> result)
+        {
+            var d = new System.Collections.Generic.Dictionary<string, Vector3>();
+            result = d;
+            void Add(string k, HumanBodyBones b) { Transform t = a.GetBoneTransform(b); if (t != null) d[k] = a.transform.InverseTransformPoint(t.position); }
+            Add("head", HumanBodyBones.Head);
+            Add("neck", HumanBodyBones.Neck);
+            Add("Lsh", HumanBodyBones.LeftUpperArm);
+            Add("Rsh", HumanBodyBones.RightUpperArm);
+            Add("Lel", HumanBodyBones.LeftLowerArm);
+            Add("Lhand", HumanBodyBones.LeftHand);
+            Add("Rhand", HumanBodyBones.RightHand);
+            Add("Lknee", HumanBodyBones.LeftLowerLeg);
+            Add("Lfoot", HumanBodyBones.LeftFoot);
+            Add("Ltoe", HumanBodyBones.LeftToes);
+            Add("hips", HumanBodyBones.Hips);
+        }
+
+        static string F(Vector3 v) => $"({v.x:0.00},{v.y:0.00},{v.z:0.00})";
+    }
+}

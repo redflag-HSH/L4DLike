@@ -194,6 +194,39 @@ namespace L4D.EditorTools
             return Finish(y);
         }
 
+        // 근접무기 휘두르기: weight 0 = 마체테(짧고 높은 휙) ~ 1 = 도끼(길고 낮은 휘잉)
+        public static float[] MeleeSwing(Rng rng, float weight)
+        {
+            float dur = Mathf.Lerp(0.22f, 0.42f, weight);
+            var y = Buffer(dur + 0.15f);
+            AddWhoosh(y, rng, 0f, dur, Mathf.Lerp(700f, 260f, weight), Mathf.Lerp(3200f, 1300f, weight), 1f);
+            Cloth(y, rng, 0f, dur * 0.8f, 0.25f);
+            return Finish(y);
+        }
+
+        // 근접 타격 (살): 둔탁한 쿵 + 젖은 퍽 + 뼈 딱
+        public static float[] MeleeFlesh(Rng rng)
+        {
+            var y = Buffer(0.45f);
+            AddMode(y, 0f, rng.Range(80f, 105f), 0.07f, 1f, 0.55f, 0.001f);
+            AddNoise(y, rng, 0f, 0.001f, 0.05f, F.Low, 900f, 0.8f, 0.9f);
+            AddNoise(y, rng, 0.003f, 0.0005f, 0.03f, F.BandNorm, 1600f, 1.2f, 0.6f);
+            AddClick(y, rng, 0.004f, rng.Range(2200f, 3000f), 0.35f, 0.002f, 0.01f);
+            Drive(y, 2f);
+            return Finish(y);
+        }
+
+        // 근접 타격 (벽/바닥): 딱딱한 충격 + 짧은 울림
+        public static float[] MeleeWall(Rng rng)
+        {
+            var y = Buffer(0.4f);
+            AddClick(y, rng, 0f, rng.Range(1800f, 2400f), 0.8f, 0.003f, 0.03f);
+            AddMode(y, 0f, rng.Range(300f, 420f), 0.05f, 0.5f, 0.9f, 0.0005f);
+            AddNoise(y, rng, 0f, 0.0005f, 0.04f, F.Band, 2500f, 1f, 0.6f);
+            Drive(y, 1.5f);
+            return Finish(y);
+        }
+
         // ================= Impacts =================
 
         public static float[] BulletFlesh(Rng rng)
@@ -279,6 +312,30 @@ namespace L4D.EditorTools
             AddRattle(y, rng, 0.02f, 0.12f, 6, 2000f, 5000f, 0.15f); // 장비 덜그럭
             Cloth(y, rng, 0f, 0.2f, 0.25f);
             return Finish(y);
+        }
+
+        // 뛰어넘기/올라서기: 손바닥으로 짚는 퍽 + 몸이 넘어가는 휙 + 옷/장비
+        public static float[] Vault(Rng rng)
+        {
+            var y = Buffer(0.6f);
+            AddNoise(y, rng, 0f, 0.0008f, 0.016f, F.BandNorm, rng.Range(1300f, 1800f), 0.9f, 0.8f); // 손바닥
+            AddMode(y, 0f, rng.Range(120f, 150f), 0.035f, 0.55f, 0.8f, 0.001f);                      // 짚은 면 쿵
+            AddWhoosh(y, rng, 0.05f, 0.32f, 280f, 1100f, 0.55f);
+            Cloth(y, rng, 0.03f, 0.32f, 0.45f);
+            AddRattle(y, rng, 0.1f, 0.22f, 5, 2000f, 5200f, 0.12f); // 장비 덜그럭
+            return Finish(y);
+        }
+
+        // 슬라이딩: 바닥을 긁는 마찰 (밝은 잡음이 어두워지며 잦아듦) + 자갈 튐 + 옷 쓸림
+        public static float[] Slide(Rng rng)
+        {
+            var y = Buffer(1.0f);
+            AddNoise(y, rng, 0f, 0.003f, 0.03f, F.Low, 700f, 0.7f, 0.6f);           // 주저앉는 쿵
+            AddSlide(y, rng, 0.01f, 0.85f, 3200f, 900f, 0.75f, 1.1f);
+            AddSlide(y, rng, 0.02f, 0.8f, 1400f, 400f, 0.45f, 0.8f);
+            AddRattle(y, rng, 0.05f, 0.6f, 12, 2500f, 6500f, 0.1f, 0.9f);       // 자갈
+            Cloth(y, rng, 0f, 0.7f, 0.35f, 1600f);
+            return Finish(FadeOut(y, 0.2f));
         }
 
         public static float[] EarRing()
@@ -1048,6 +1105,27 @@ namespace L4D.EditorTools
             }
             AddRattle(y, rng, 0f, 2.6f, 120, 1500f, 4500f, 0.25f, 0f);
             return Normalize(LoopCrossfade(Normalize(y), 2f, 0.6f), 0.8f);
+        }
+
+        // 헬기 로터 (루프 2초): 블레이드가 공기를 때리는 저역 퍽퍽(11Hz, 2초에 22번이라 이음새가 맞음) + 바람 + 터빈 윙
+        public static float[] HeliRotor(Rng rng)
+        {
+            var y = Buffer(2.6f);
+            var thump = new Svf(220f, 0.9f);
+            var wash = new Svf(900f, 0.6f);
+            var whine = new Svf(2400f, 4f);
+            var turbine = new Osc();
+            for (int i = 0; i < y.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float n = rng.Bi;
+                float blade = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(TwoPiF * 11f * t), 8f);
+                thump.Process(n);
+                wash.Process(n);
+                whine.Process(turbine.Next(Wave.Saw, 620f));
+                y[i] = thump.Low * (0.25f + 2.2f * blade) + wash.Band * 0.18f * (0.6f + 0.4f * blade) + whine.Band * 0.05f;
+            }
+            return Normalize(LoopCrossfade(Normalize(y), 2f, 0.6f), 0.85f);
         }
 
         public static float[] ShutterStop(Rng rng)

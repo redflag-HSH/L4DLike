@@ -41,6 +41,37 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 90
+  meleeFlesh:
+    id: MeleeFlesh
+    clips:
+    - {fileID: 8300000, guid: 16437d09d8f9afe48bd15f30e8313af2, type: 3}
+    - {fileID: 8300000, guid: 8d903c76aa3508e49a36bd9de4647230, type: 3}
+    - {fileID: 8300000, guid: 911476b70ae520044992a31a1dcc3238, type: 3}
+    - {fileID: 8300000, guid: 4e9e0e94b8619c842a1b270194ea65d7, type: 3}
+    volume: 0.85
+    pitch: {x: 0.9, y: 1.1}
+    minDistance: 1.5
+    maxDistance: 22
+    spatialBlend: 1
+    maxVoices: 6
+    stealOldest: 1
+    cooldown: 0.02
+    priority: 90
+  meleeWall:
+    id: MeleeWall
+    clips:
+    - {fileID: 8300000, guid: fc6d133a3d61f7f4db688381d7c64e44, type: 3}
+    - {fileID: 8300000, guid: 20b5c454463bfd54ab0d89cbe33d2007, type: 3}
+    - {fileID: 8300000, guid: 0082f0cb05a093147a8391175df14aaa, type: 3}
+    volume: 0.7
+    pitch: {x: 0.9, y: 1.1}
+    minDistance: 1.5
+    maxDistance: 25
+    spatialBlend: 1
+    maxVoices: 4
+    stealOldest: 1
+    cooldown: 0.03
+    priority: 120
   bulletFlesh:
     id: Flesh
     clips:
@@ -147,6 +178,35 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 120
+  vault:
+    id: Vault
+    clips:
+    - {fileID: 8300000, guid: c137d59d7505c20409d9e41516bfd7f8, type: 3}
+    - {fileID: 8300000, guid: a02a14a2a29788b4a89ca6c22c9d6069, type: 3}
+    - {fileID: 8300000, guid: 96d5416c127a62149bec3fb7d44aa064, type: 3}
+    volume: 0.7
+    pitch: {x: 0.94, y: 1.06}
+    minDistance: 1
+    maxDistance: 18
+    spatialBlend: 1
+    maxVoices: 4
+    stealOldest: 0
+    cooldown: 0
+    priority: 120
+  slide:
+    id: Slide
+    clips:
+    - {fileID: 8300000, guid: 4de1b510426d6424684cc63a4f275def, type: 3}
+    - {fileID: 8300000, guid: 05ffd4bd931965a4cbbe40930890ecbc, type: 3}
+    volume: 0.75
+    pitch: {x: 0.95, y: 1.05}
+    minDistance: 1
+    maxDistance: 22
+    spatialBlend: 1
+    maxVoices: 4
+    stealOldest: 0
+    cooldown: 0
+    priority: 115
   earRing:
     id: EarRing
     clips:
@@ -1075,6 +1135,19 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+  heliRotor:
+    id: HeliRotor
+    clips:
+    - {fileID: 8300000, guid: 37885be81cc74a845ad10ba3853d8b0e, type: 3}
+    volume: 1
+    pitch: {x: 1, y: 1}
+    minDistance: 15
+    maxDistance: 260
+    spatialBlend: 1
+    maxVoices: 1
+    stealOldest: 0
+    cooldown: 0
+    priority: 15
   ambience: {fileID: 8300000, guid: d3e40a0d3928c2746a9e860c7e048b32, type: 3}
   heartbeat: {fileID: 8300000, guid: ebc4b42699f9ef94084138f3657f6389, type: 3}
   musicCalm: {fileID: 8300000, guid: 21c8883baff32804ea58115b1ea69326, type: 3}

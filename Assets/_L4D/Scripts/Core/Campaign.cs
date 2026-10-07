@@ -17,6 +17,7 @@ namespace L4D
             public bool medkit, pills;
             public WeaponData primary;
             public int magazine, reserve;
+            public WeaponData melee; // 보조 슬롯의 근접무기 (권총이면 null)
         }
 
         static readonly Dictionary<string, SurvivorState> Carry = new Dictionary<string, SurvivorState>();
@@ -57,6 +58,8 @@ namespace L4D
                         st.medkit = s.Items.HasMedkit;
                         st.pills = s.Items.HasPills;
                     }
+                    WeaponData sec = s.Weapons != null ? s.Weapons.CarriedSecondary : null;
+                    if (sec != null && sec.melee) st.melee = sec;
                     WeaponInstance p = s.Weapons != null ? s.Weapons.GetSlot(WeaponSlot.Primary) : null;
                     if (p != null)
                     {
@@ -96,6 +99,8 @@ namespace L4D
                 if (st.medkit) s.Items.Give(ItemType.Medkit);
                 if (st.pills) s.Items.Give(ItemType.Pills);
             }
+            // 근접무기 먼저 (지급하면 그 슬롯을 꺼내므로 주무기를 나중에)
+            if (st.melee != null && s.Weapons != null) s.Weapons.Give(st.melee);
             if (st.primary != null && s.Weapons != null)
             {
                 s.Weapons.Give(st.primary);

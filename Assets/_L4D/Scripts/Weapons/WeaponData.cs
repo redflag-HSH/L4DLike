@@ -61,10 +61,26 @@ namespace L4D
         [Tooltip("카메라 자체의 작은 킥")]
         public float cameraKick = 0.25f;
 
+        [Header("Melee (근접무기: 보조 슬롯, 탄약 없음, roundsPerMinute = 휘두르는 주기)")]
+        public bool melee;
+        [Tooltip("휘두르는 반경 (가슴 높이에서)")]
+        public float meleeRange = 2f;
+        [Tooltip("휘두르는 수평 각도 (도)")]
+        public float meleeArc = 100f;
+        [Tooltip("휘두르기 시작 → 판정까지 (초)")]
+        public float meleeHitDelay = 0.16f;
+        [Tooltip("한 번에 맞히는 최대 대상 수")]
+        public int meleeMaxTargets = 5;
+
         [Header("Audio (AudioFactory 가 매 빌드 덮어씀)")]
         public WeaponSounds sounds = new WeaponSounds();
 
+        [Header("Arms (SurvivorAnimationBuilder: 클립 연결 + 손 자세 굽기)")]
+        public WeaponArmPose arms = new WeaponArmPose();
+
         public float FireInterval => 60f / Mathf.Max(1f, roundsPerMinute);
+        // 휘두르는 모션 길이 (다음 휘두르기보다 짧게)
+        public float SwingDuration => Mathf.Min(FireInterval * 0.9f, meleeHitDelay * 3.2f);
     }
 
     // 무기 소리 한 벌. 재장전은 시작(탄창 빼기) → 60% 지점(탄창 끼우기) → 완료(장전 손잡이/펌프) 3단계

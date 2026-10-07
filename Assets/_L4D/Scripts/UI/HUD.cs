@@ -22,7 +22,6 @@ namespace L4D
 
         RectTransform _reticle;
         Image _reticleImage, _reticleDot;
-        Image _centerDot;
         readonly Image[] _hitBars = new Image[4];
         float _hitAlpha;
         Color _hitColor = Color.white;
@@ -107,17 +106,7 @@ namespace L4D
             scaler.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)canvasGo.transform;
 
-            // 중앙 크로스헤어 (카메라)
-            _centerDot = Img("CenterDot", _root, Center, Vector2.zero, new Vector2(6f, 6f), new Color(1f, 1f, 1f, 0.9f), _dot);
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * 90f * Mathf.Deg2Rad;
-                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                Image tick = Img("Tick", _root, Center, dir * 11f, i % 2 == 0 ? new Vector2(7f, 2f) : new Vector2(2f, 7f), new Color(1f, 1f, 1f, 0.55f));
-                tick.raycastTarget = false;
-            }
-
-            // 총구 레티클
+            // 총구 레티클 (화면 중앙의 고정 크로스헤어는 없음: 총구가 실제로 향하는 곳만 표시)
             _reticleImage = Img("WeaponReticle", _root, Center, Vector2.zero, new Vector2(40f, 40f), new Color(1f, 1f, 1f, 0.75f), _ring);
             _reticle = _reticleImage.rectTransform;
             _reticleDot = Img("ReticleDot", _reticle, Center, Vector2.zero, new Vector2(4f, 4f), new Color(1f, 0.9f, 0.6f, 0.9f), _dot);
@@ -285,6 +274,13 @@ namespace L4D
             if (!has) return;
 
             _weaponName.text = w.data.displayName;
+            if (w.data.melee)
+            {
+                _ammoMag.text = "";
+                _ammoReserve.text = "근접";
+                _reloadFill.fillAmount = 0f;
+                return;
+            }
             _ammoMag.text = w.magazine.ToString();
             _ammoMag.color = w.magazine <= Mathf.Max(1, w.data.magazineSize / 5) ? new Color(1f, 0.35f, 0.3f) : Color.white;
             _ammoReserve.text = w.data.infiniteReserve ? "/ ∞" : $"/ {w.reserve}";
@@ -296,7 +292,7 @@ namespace L4D
             Interactable focus = interactor != null ? interactor.Focus : null;
             bool holding = interactor != null && interactor.IsHolding;
             _prompt.enabled = focus != null || holding;
-            if (focus != null) _prompt.text = $"[E] {focus.GetPrompt(interactor)}";
+            if (focus != null) _prompt.text = $"[{GameInput.KeyName(GameInput.I.Interact)}] {focus.GetPrompt(interactor)}";
             _holdBar.SetActive(holding);
             if (holding) _holdFill.fillAmount = interactor.HoldProgress;
         }
@@ -320,6 +316,12 @@ namespace L4D
                 float a = (45f + i * 90f) * Mathf.Deg2Rad;
                 _hitBars[i].rectTransform.anchoredPosition = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (14f + (1f - _hitAlpha) * 6f);
             }
+        }
+
+        // ESC 메뉴가 열려 있는 동안 HUD 를 숨긴다
+        public void SetVisible(bool visible)
+        {
+            if (_canvas != null && _canvas.enabled != visible) _canvas.enabled = visible;
         }
 
         public void Toast(string message, float seconds = 3f)

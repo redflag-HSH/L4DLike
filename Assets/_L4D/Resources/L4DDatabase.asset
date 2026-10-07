@@ -22,7 +22,13 @@ MonoBehaviour:
   pumpShotgun: {fileID: 11400000, guid: 1d4bcfb0e8b3c1240ae05cfcbc592789, type: 2}
   assaultRifle: {fileID: 11400000, guid: 52981f445da82344eb22dddcf97d58b1, type: 2}
   huntingRifle: {fileID: 11400000, guid: 3b429a6cd59222549afcb0a1cb37b92e, type: 2}
+  fireAxe: {fileID: 11400000, guid: c5b32a8a6321a0c47955f7cfb37d38d2, type: 2}
+  baseballBat: {fileID: 11400000, guid: dc22a27e23a334545bbb9e128dc9099d, type: 2}
+  machete: {fileID: 11400000, guid: 62852040f3ea8db40997fd9270e6db6c, type: 2}
   commonInfected: {fileID: 4380508762352743594, guid: d016fdc93cc56ca4b8c5a7ec86d733dd, type: 3}
+  occlusionFadeShader: {fileID: -6465566751694194690, guid: a3a4523cb102d614284344cd4a8e0fde, type: 3}
+  highlightOutlineShader: {fileID: -6465566751694194690, guid: 274de7e3ade849042bb564c4f946f634, type: 3}
+  highlightRimShader: {fileID: -6465566751694194690, guid: a17acb5abd07b194ba88f3286862a3f9, type: 3}
   hunter: {fileID: 2098238737106384114, guid: a2e7c814e5669b54eb1aeae2f2d4d5f0, type: 3}
   boomer: {fileID: 927461398691990157, guid: eed8ec2a6e176964294ae3f0c75f7fac, type: 3}
   smoker: {fileID: 4602945469311091310, guid: e4bdc3493a2fffa4aa2dda284305c5fc, type: 3}
@@ -30,6 +36,38 @@ MonoBehaviour:
   networkManager: {fileID: 61019791889998169, guid: b6046faa12b969e428f82185dbf3e740, type: 3}
   survivor: {fileID: 9216360739682060300, guid: 99fa2a09fc0b7394fbde999866c3e13b, type: 3}
   tankRock: {fileID: 5273965343271603353, guid: 41af82103dad9ab4bbe475ced845ca7f, type: 3}
+  survivorModels:
+  - {fileID: 5142011629753758950, guid: 5261a712ef0d21b4dae16f22bec5975f, type: 3}
+  - {fileID: 2901157382550834515, guid: fb3ac88cdb96e1e4b91fda1326f94fab, type: 3}
+  - {fileID: 1428488101504401544, guid: 2a37ee671bd981a4ca18af6d84d2995b, type: 3}
+  - {fileID: 2901157382550834515, guid: fb3ac88cdb96e1e4b91fda1326f94fab, type: 3}
+  survivorAnims: {fileID: 11400000, guid: 1bc336672632caa42b4fa0d7776be970, type: 2}
+  survivorAnimCandidates:
+  - {fileID: 11400000, guid: f70be47ea2046bf4d8972dae8508369c, type: 2}
+  - {fileID: 11400000, guid: 1bc336672632caa42b4fa0d7776be970, type: 2}
+  - {fileID: 11400000, guid: 4a1281fe00d89c14b81cde5c74573c82, type: 2}
+  - {fileID: 11400000, guid: 7d1853a2053f03b4e97331559c513d36, type: 2}
+  - {fileID: 11400000, guid: 836caf5f0989007409c7b5a6ade20513, type: 2}
+  - {fileID: 11400000, guid: 761b0ee9bbe15a24ab228de29472be41, type: 2}
+  - {fileID: 11400000, guid: 31ce82a8c3ac02a4499f2cbf89f71598, type: 2}
+  actionClips:
+    air: {fileID: 7400000, guid: 9cd312803aa643a4493b1b320b51f458, type: 2}
+    prone:
+    - {fileID: 7400000, guid: 4f6b5f5f497568746b0bbee9907adc14, type: 2}
+    - {fileID: 7400000, guid: 9a1dcbd6f307aa045b0164c33c120c52, type: 2}
+    - {fileID: 7400000, guid: 6e0661d9e15aecc488168a7953117ae9, type: 2}
+    - {fileID: 7400000, guid: dcc66690b419a2f42b1ce46be16bbddf, type: 2}
+    - {fileID: 7400000, guid: 39f1a7e8ee5055f4d9acb16df8f91950, type: 2}
+    - {fileID: 7400000, guid: 57e33c34d4026f24983f2c64afd467e6, type: 2}
+    - {fileID: 7400000, guid: 73c2dcc60e0c5a247969d267f62468db, type: 2}
+    - {fileID: 7400000, guid: 29c09b4b93047774fb97b5a1ba0d2288, type: 2}
+    getUp: {fileID: 7400000, guid: 7a6039219d265c64c82a0e18ab13cf52, type: 2}
+    vault: {fileID: 7400000, guid: ae2350a18abb42941aa0ea0cbc697140, type: 2}
+    mantle: {fileID: 7400000, guid: 943fc9b3fc16dba4b8452bd154cfb7b5, type: 2}
+    slide: {fileID: 7400000, guid: 1d55db6633c859a4cbfe10d90ad2b0d1, type: 2}
+    down: {fileID: 7400000, guid: cda500fa380cd234fb9f13541d7ed4a6, type: 2}
+    dead: {fileID: 7400000, guid: a37d4335e07d08a4d9df1d11fe146781, type: 2}
+    pinned: {fileID: 7400000, guid: ba5400a91ca3bde40a52bd2e25ed491d, type: 2}
   droppedWeapon: {fileID: 7554990272147309490, guid: bcf6aca17b787b64bbebb3b7b72707d0, type: 3}
   networkPrefabs:
   - {fileID: 9216360739682060300, guid: 99fa2a09fc0b7394fbde999866c3e13b, type: 3}

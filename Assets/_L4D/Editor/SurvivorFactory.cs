@@ -163,8 +163,17 @@ namespace L4D.EditorTools
             visual.legR = legR;
             visual.model = model;
 
-            root.AddComponent<Interactor>();
+            var interactor = root.AddComponent<Interactor>();
             root.AddComponent<SurvivorAudio>();
+
+            // 휴머노이드 모델 표현 (슬롯이 정해지면 Survivor 가 GameDatabase.survivorModels 에서 골라 입힌다)
+            var humanoid = root.AddComponent<SurvivorModel>();
+            humanoid.motor = motor;
+            humanoid.health = health;
+            humanoid.weapons = weapons;
+            humanoid.visual = visual;
+            humanoid.interactor = interactor;
+            humanoid.items = items;
 
             var flashlight = root.AddComponent<Flashlight>();
             flashlight.spot = spot;

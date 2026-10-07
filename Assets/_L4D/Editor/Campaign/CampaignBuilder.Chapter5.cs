@@ -45,7 +45,7 @@ namespace L4D.EditorTools
             Block(s, "SR_Upper", -18f, -16f, 18f, -1.7f, 3.45f, 8f, m.beige);
             Transform props = new GameObject("SR_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle, c.db.fireAxe);
             ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
 
