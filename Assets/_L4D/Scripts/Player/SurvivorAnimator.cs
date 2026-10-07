@@ -87,9 +87,9 @@ namespace L4D
             _actionStart = _count;
             if (_action != null && _action.HasDive)
             {
-                _air = _count;
-                _prone = _count + 1;
-                _getUp = _count + 1 + D;
+                _air = _count;          // 공중 8방향
+                _prone = _count + D;    // 엎드림 8방향
+                _getUp = _prone + D;
                 _count = _getUp + 1;
             }
             if (_action != null && _action.HasParkour)
@@ -143,7 +143,7 @@ namespace L4D
             for (int i = 0; i < _count; i++)
             {
                 AnimationClip clip = i == Air ? set.jumpLoop
-                    : i == _air ? _action.air
+                    : _air >= 0 && i >= _air && i < _air + D ? _action.AirDir(i - _air)
                     : i == _getUp ? _action.getUp
                     : _prone >= 0 && i >= _prone && i < _prone + D ? _action.prone[i - _prone]
                     : i == _vault ? _action.vault
@@ -316,15 +316,20 @@ namespace L4D
                 for (int i = 0; i < _actionStart; i++) _weights[i] *= rest;
                 if (_air >= 0)
                 {
-                    _weights[_air] = s.actionAir * k;
                     _weights[_getUp] = s.actionGetUp * k;
+                    // 공중·엎드림 모두 조준 각도(몸 기준)의 이웃한 두 방향 클립을 섞는다
                     float f = Mathf.Repeat(s.proneAngle, 360f) / (360f / D);
                     int p0 = Mathf.FloorToInt(f) % D, p1 = (p0 + 1) % D;
                     float pw = f - Mathf.Floor(f);
+                    _weights[_air + p0] += s.actionAir * k * (1f - pw);
+                    _weights[_air + p1] += s.actionAir * k * pw;
                     _weights[_prone + p0] += s.actionProne * k * (1f - pw);
                     _weights[_prone + p1] += s.actionProne * k * pw;
-                    _clips[_air].SetTime(0f);
-                    for (int d = 0; d < D; d++) _clips[_prone + d].SetTime(0f);
+                    for (int d = 0; d < D; d++)
+                    {
+                        _clips[_air + d].SetTime(0f);
+                        _clips[_prone + d].SetTime(0f);
+                    }
                     _clips[_getUp].SetTime(Mathf.Clamp01(s.getUpProgress) * _action.getUp.length);
                 }
                 if (_vault >= 0)
@@ -399,9 +404,9 @@ namespace L4D
             sb.Append($"cIdle={_weights[CrouchIdle]:F2} cWalk={_weights[CrouchWalk]:F2} air={_weights[Air]:F2} arms={_armWeight:F2} ");
             if (_air >= 0)
             {
-                float prone = 0f;
-                for (int d = 0; d < D; d++) prone += _weights[_prone + d];
-                sb.Append($"action(dive/prone/getUp)={_weights[_air]:F2}/{prone:F2}/{_weights[_getUp]:F2} ");
+                float prone = 0f, air = 0f;
+                for (int d = 0; d < D; d++) { prone += _weights[_prone + d]; air += _weights[_air + d]; }
+                sb.Append($"action(dive/prone/getUp)={air:F2}{(_action.HasAirDirs ? "(8dir)" : "")}/{prone:F2}/{_weights[_getUp]:F2} ");
             }
             if (_vault >= 0) sb.Append($"parkour(vault/mantle/slide)={_weights[_vault]:F2}/{_weights[_mantle]:F2}/{_weights[_slide]:F2} ");
             if (_down >= 0) sb.Append($"down(down/dead/pinned)={_weights[_down]:F2}/{_weights[_dead]:F2}/{_weights[_pinned]:F2} ");

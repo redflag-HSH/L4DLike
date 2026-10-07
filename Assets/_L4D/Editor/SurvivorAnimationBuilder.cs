@@ -901,6 +901,8 @@ namespace L4D.EditorTools
             AnimationClip L(string n) => AssetDatabase.LoadAssetAtPath<AnimationClip>($"{ActionDir}/{n}.anim");
             var c = db.actionClips ?? new SurvivorActionClips();
             c.air = L("Dive_Air");
+            c.airDirs = new AnimationClip[SurvivorAnimSet.Dirs];
+            for (int i = 0; i < SurvivorAnimSet.Dirs; i++) c.airDirs[i] = L($"Dive_Air_{i * 360 / SurvivorAnimSet.Dirs:000}");
             c.getUp = L("Prone_GetUp");
             c.prone = new AnimationClip[SurvivorAnimSet.Dirs];
             for (int i = 0; i < SurvivorAnimSet.Dirs; i++) c.prone[i] = L($"Prone_Aim_{i * 360 / SurvivorAnimSet.Dirs:000}");
@@ -912,7 +914,7 @@ namespace L4D.EditorTools
             c.pinned = L("Pinned_Hunter");
             db.actionClips = c;
             EditorUtility.SetDirty(db);
-            return $"action clips dive={c.HasDive} parkour={c.HasParkour} down={c.HasDown}";
+            return $"action clips dive={c.HasDive}(air8={c.HasAirDirs}) parkour={c.HasParkour} down={c.HasDown}";
         }
 
         static void WriteClip(string path, List<(float t, HumanPose pose)> keys, bool loop)

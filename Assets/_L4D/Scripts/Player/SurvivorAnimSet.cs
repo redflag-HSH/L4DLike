@@ -13,8 +13,10 @@ namespace L4D
     public class SurvivorActionClips
     {
         [Header("뛰어들기")]
-        [Tooltip("뛰어든 공중 자세 (슈퍼맨)")]
+        [Tooltip("뛰어든 공중 자세 (슈퍼맨) — 8방향(airDirs)이 없을 때")]
         public AnimationClip air;
+        [Tooltip("뛰어든 공중 8방향: 총구가 뛰어든 방향(몸)에서 돌아간 각도 0 = 앞으로 뛰어듦(배), 90 = 옆(모로), 180 = 뒤로 뛰어듦(등), 시계 방향 45°씩. 엎드림처럼 이웃한 두 클립을 섞는다")]
+        public AnimationClip[] airDirs = new AnimationClip[SurvivorAnimSet.Dirs];
         [Tooltip("엎드림 조준 8방향: 0 = 다리 반대쪽(머리 방향), 시계 방향 45°씩 (0·45·90·135·180·-135·-90·-45). 이웃한 두 클립을 조준 각도로 섞는다")]
         public AnimationClip[] prone = new AnimationClip[SurvivorAnimSet.Dirs];
         [Tooltip("일어서기 (진행도로 시각)")]
@@ -38,11 +40,24 @@ namespace L4D
         {
             get
             {
-                if (air == null || getUp == null || prone == null || prone.Length != SurvivorAnimSet.Dirs) return false;
+                if ((air == null && !HasAirDirs) || getUp == null || prone == null || prone.Length != SurvivorAnimSet.Dirs) return false;
                 foreach (AnimationClip c in prone) if (c == null) return false;
                 return true;
             }
         }
+
+        public bool HasAirDirs
+        {
+            get
+            {
+                if (airDirs == null || airDirs.Length != SurvivorAnimSet.Dirs) return false;
+                foreach (AnimationClip c in airDirs) if (c == null) return false;
+                return true;
+            }
+        }
+
+        // 공중 d 번 방향 클립 (8방향이 없으면 한 장을 모든 방향에)
+        public AnimationClip AirDir(int d) => HasAirDirs ? airDirs[d] : air;
         public bool HasParkour => vault != null && mantle != null && slide != null;
         public bool HasDown => down != null && dead != null && pinned != null;
     }

@@ -307,12 +307,16 @@ namespace L4D
         }
         public const int BakeProgressFrames = 16;
 
-        public static void BeginBakeActions()
+        // only = 이름 앞부분 (예: "Dive_Air_") 이면 그 클립만 굽는다
+        public static void BeginBakeActions(string only = null)
         {
             _ = I;
+            _bakeOnly = only;
             _i.StopAllCoroutines();
             _i.StartCoroutine(_i.BakeActionLoop());
         }
+
+        static string _bakeOnly;
 
         static SurvivorModel.BakePose Pose(float dive = 0f, float prone = 0f, float getUpT = -1f, float aimYaw = 0f, float vaultT = -1f, float mantleT = -1f,
             float slide = 0f, float down = 0f, float dead = 0f, float pinned = 0f) =>
@@ -359,29 +363,43 @@ namespace L4D
                 while (_capPending) yield return null;
             }
 
-            // 뛰어들기: 공중 (슈퍼맨)
+            bool Want(string clip) => string.IsNullOrEmpty(_bakeOnly) || clip.StartsWith(_bakeOnly, System.StringComparison.OrdinalIgnoreCase);
+
+            // 뛰어들기: 공중 (슈퍼맨, 8방향이 없을 때의 한 장)
             DevTools.SetYaw(Yaw(0f));
-            yield return Still("Dive_Air", Pose(dive: 1f));
+            if (Want("Dive_Air")) yield return Still("Dive_Air", Pose(dive: 1f));
+
+            // 공중 8방향: 총구가 뛰어든 방향(몸)에서 돌아간 각도 — 배 → 모로 → 등 (엎드림과 같은 구르기, 골반째)
+            for (int i = 0; i < SurvivorAnimSet.Dirs; i++)
+            {
+                string clip = $"Dive_Air_{i * 360 / SurvivorAnimSet.Dirs:000}";
+                if (!Want(clip)) continue;
+                float a = Mathf.DeltaAngle(0f, i * 360f / SurvivorAnimSet.Dirs);
+                DevTools.SetYaw(Yaw(a));
+                yield return Still(clip, Pose(dive: 1f, aimYaw: a), 1.0f);
+            }
 
             // 엎드림 조준 8방향 (총이 그 방향을 향할 때까지 기다렸다가)
             for (int i = 0; i < SurvivorAnimSet.Dirs; i++)
             {
+                string clip = $"Prone_Aim_{i * 360 / SurvivorAnimSet.Dirs:000}";
+                if (!Want(clip)) continue;
                 float a = Mathf.DeltaAngle(0f, i * 360f / SurvivorAnimSet.Dirs);
                 DevTools.SetYaw(Yaw(a));
-                yield return Still($"Prone_Aim_{i * 360 / SurvivorAnimSet.Dirs:000}", Pose(prone: 1f, aimYaw: a), 1.0f);
+                yield return Still(clip, Pose(prone: 1f, aimYaw: a), 1.0f);
             }
             DevTools.SetYaw(Yaw(0f));
 
             // 일어서기 / 파쿠르 진행도
-            yield return Progress("Prone_GetUp", s.Motor.getUpDuration, t => Pose(prone: 1f, getUpT: t));
-            yield return Progress("Parkour_Vault", s.Motor.vaultDuration, t => Pose(vaultT: t));
-            yield return Progress("Parkour_Mantle", s.Motor.mantleDuration + s.Motor.mantleDurationPerMeter * 1.5f, t => Pose(mantleT: t));
-            yield return Still("Parkour_Slide", Pose(slide: 1f));
+            if (Want("Prone_GetUp")) yield return Progress("Prone_GetUp", s.Motor.getUpDuration, t => Pose(prone: 1f, getUpT: t));
+            if (Want("Parkour_Vault")) yield return Progress("Parkour_Vault", s.Motor.vaultDuration, t => Pose(vaultT: t));
+            if (Want("Parkour_Mantle")) yield return Progress("Parkour_Mantle", s.Motor.mantleDuration + s.Motor.mantleDurationPerMeter * 1.5f, t => Pose(mantleT: t));
+            if (Want("Parkour_Slide")) yield return Still("Parkour_Slide", Pose(slide: 1f));
 
             // 다운 계열
-            yield return Still("Down_Idle", Pose(down: 1f));
-            yield return Still("Dead", Pose(down: 1f, dead: 1f));
-            yield return Still("Pinned_Hunter", Pose(pinned: 1f));
+            if (Want("Down_Idle")) yield return Still("Down_Idle", Pose(down: 1f));
+            if (Want("Dead")) yield return Still("Dead", Pose(down: 1f, dead: 1f));
+            if (Want("Pinned_Hunter")) yield return Still("Pinned_Hunter", Pose(pinned: 1f));
 
             SurvivorModel.Bake = default;
             s.Motor.DevForceProne(false);

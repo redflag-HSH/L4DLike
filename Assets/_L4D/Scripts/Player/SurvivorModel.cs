@@ -110,6 +110,7 @@ namespace L4D
 #endif
         // 엎드림 조준: 다리는 그대로 두고 상체가 몸 긴 축으로 구른다 (도, + = 오른쪽을 보며 모로 → ±180 = 등을 대고 발 쪽으로 겨눔)
         float _proneRoll, _pelvisRoll, _supine, _supineS;
+        float _airShare; // 누운 자세 중 공중(뛰어듦) 비율 — 구르기 축·골반 몫
         Vector3 _headFaceLocal;
         // 클립 재생 (SurvivorAnimator): 다리 방향 비틀기, 제자리 회전 속도, 무기 팔 클립, 발 지면 보정
         SurvivorAnimator _animator;
@@ -411,9 +412,10 @@ namespace L4D
             // 뛰어넘기 = 짚는 왼손 쪽으로 기울고 앞으로 숙임 / 올라서기 = 벽 쪽으로 숙임 / 슬라이딩 = 뒤로 젖힘
             hipTilt = Quaternion.AngleAxis(18f * _vault + 22f * _mantle - 32f * _slide, right) * Quaternion.AngleAxis(20f * _vault, fwd) * hipTilt;
             // 뛰어들기 = 앞으로 눕혀 날아감(72°) / 엎드림 = 배를 깔고(88°) / 무릎 꿇기 = 약간 숙임
-            hipTilt = Quaternion.AngleAxis(Mathf.Max(72f * _dive, 88f * _proneW) + 20f * _kneel * (1f - _proneW), right) * hipTilt;
-            // 엎드려 옆/뒤를 겨누면 골반도 몸 긴 축으로 함께 구른다 (나머지는 척추가)
-            hipTilt = Quaternion.AngleAxis(_pelvisRoll, fwd) * hipTilt;
+            Quaternion lieTilt = Quaternion.AngleAxis(Mathf.Max(72f * _dive, 88f * _proneW) + 20f * _kneel * (1f - _proneW), right);
+            hipTilt = lieTilt * hipTilt;
+            // 엎드려 옆/뒤를 겨누면 골반도 몸 긴 축으로 함께 구른다 (나머지는 척추가). 공중은 기울어진 몸 긴 축(머리 방향)으로 — 머리 높이가 구르기와 무관
+            hipTilt = Quaternion.AngleAxis(_pelvisRoll, Vector3.Slerp(fwd, lieTilt * up, _airShare)) * hipTilt;
             // 이동 관성 기울기 (가속도 방향으로) + 앉은 자세 숙임
             hipTilt = Quaternion.AngleAxis(_lean.x * Mathf.Lerp(0.5f, 1f, proc) + _crouch * 12f * proc, right) * Quaternion.AngleAxis(_lean.y * Mathf.Lerp(0.5f, 1f, proc), fwd) * hipTilt;
             _hips.rotation = hipTilt * _hips.rotation;
@@ -743,24 +745,29 @@ namespace L4D
 
         // 엎드림 조준 → 구르기 각: 35° 까지는 배를 깐 채 상체만 비틀고, 100° 에 모로(90°), 170° 에 등을 대고(180°) 발 쪽으로 겨눈다.
         // 골반은 그중 60% 만 구르다 등을 댈 때 다 따라간다(±180 을 넘어도 같은 자세라 튀지 않게)
+        // 뛰어든 공중도 같은 구르기 (2026-10-07, 8방향 공중 자세): 몸은 뛰어든 방향으로 날아가고, 총구가 그 방향에서 돌아간 만큼
+        // 배(앞) → 모로(옆) → 등(뒤로 뛰어듦)으로 구른다 — 착지하면 같은 엎드림 자세로 이어진다. 공중은 다리가 땅에 없으니 골반까지 통째로 구른다
         void UpdateProneRoll(float aimYawFull, float dt)
         {
             _proneAim = Baking ? aimYawFull : Mathf.DeltaAngle(0f, Mathf.LerpAngle(_proneAim, aimYawFull, 1f - Mathf.Exp(-9f * dt)));
+            float lieW = Lie;
+            _airShare = lieW > 0.001f ? _dive / Mathf.Max(1e-4f, _dive + _proneW) : 0f;
             float a = Mathf.Abs(aimYawFull);
             float r = a < 100f ? 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 100f, a))
                                : 90f + 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(100f, 170f, a));
             r *= Mathf.Sign(aimYawFull);
-            if (_proneW <= 0.01f) r = 0f;
+            if (lieW <= 0.01f) r = 0f;
             _proneRoll = Baking ? r : Mathf.LerpAngle(_proneRoll, r, 1f - Mathf.Exp(-9f * dt));
             _proneRoll = Mathf.DeltaAngle(0f, _proneRoll);
             float ar = Mathf.Abs(_proneRoll);
-            _pelvisRoll = _proneRoll * Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f, 178f, ar))) * _proneW;
-            _supine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, ar)) * _proneW;
+            float pelvisShare = Mathf.Lerp(Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f, 178f, ar))), 1f, _airShare);
+            _pelvisRoll = _proneRoll * pelvisShare * lieW;
+            _supine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, ar)) * lieW;
             // 상태 기준 (동작 클립 재생 중에도 — 총 들어 올리기용): 평활한 조준 각에서 같은 구르기 곡선
             float sa = Mathf.Abs(_proneAim);
             float sr = sa < 100f ? 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 100f, sa))
                                  : 90f + 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(100f, 170f, sa));
-            _supineS = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, sr)) * _proneS;
+            _supineS = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, sr)) * LieState;
         }
 
         // 엎드림 상체: ① 배를 깐 구간은 바닥 기준(월드 위축)으로 비틀기 ② 척추가 나머지 구르기(몸 긴 축) ③ 등을 대면 상체를 일으켜(크런치) 발 너머로
@@ -771,7 +778,7 @@ namespace L4D
             twist = Mathf.Clamp(twist, -60f, 60f);
             Twist(_spine, Vector3.up, bodyRight, twist * 0.35f, 0f);
             Twist(_chest, Vector3.up, bodyRight, twist * 0.45f, 0f);
-            float spineRoll = (_proneRoll * _proneW - _pelvisRoll) * lie;
+            float spineRoll = (_proneRoll * Lie - _pelvisRoll) * lie;
             if (Mathf.Abs(spineRoll) > 0.01f)
             {
                 Vector3 axis = (_neck.position - _hips.position).normalized;
@@ -780,7 +787,7 @@ namespace L4D
                 _chest.rotation = Quaternion.AngleAxis(spineRoll * 0.5f, axis) * _chest.rotation;
             }
             // 크런치: 구른 몸의 오른쪽 축으로 앞으로 숙인다 (등을 대면 상체가 들린다). 배를 깐 구간은 가슴을 살짝 젖힌다
-            Vector3 rolledRight = Quaternion.AngleAxis(_proneRoll * _proneW, transform.forward) * bodyRight;
+            Vector3 rolledRight = Quaternion.AngleAxis(_proneRoll * _proneW * (1f - _airShare), transform.forward) * bodyRight; // 공중은 골반째 굴러 bodyRight 가 이미 구른 축
             float crunch = supineCrunch * _supine - 12f * (1f - _supine) * lie;
             Twist(_spine, Vector3.up, rolledRight, 0f, crunch * 0.45f);
             Twist(_chest, Vector3.up, rolledRight, 0f, crunch * 0.55f);

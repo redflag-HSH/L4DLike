@@ -893,10 +893,11 @@ namespace L4D
 
         // 동작 클립 굽기 (플레이 중, 내 생존자): 절차 자세(뛰어들기·엎드림 8방향·일어서기 / 뛰어넘기·올라서기·슬라이딩 / 다운·사망·제압)를 휴머노이드 포즈로 기록
         // → 끝나면 BakeActionStatus 가 done, 그다음 invoke L4D.EditorTools.SurvivorAnimationBuilder.WriteActionClips 가 Animations/Survivor/Actions/*.anim 으로 저장(덮어씀)하고 DB 에 넣는다
-        public static string BakeActionClips()
+        // 인자 = 이름 앞부분이면 그 클립만 (예: "Dive_Air_" = 공중 8방향만 — 손으로 다듬은 다른 클립은 굽지도 쓰지도 않게)
+        public static string BakeActionClips(string only)
         {
-            DevTrace.BeginBakeActions();
-            return "baking";
+            DevTrace.BeginBakeActions(string.IsNullOrWhiteSpace(only) ? null : only.Trim());
+            return "baking" + (string.IsNullOrWhiteSpace(only) ? "" : " " + only.Trim());
         }
 
         public static string BakeActionStatus() => DevTrace.BakeStatus;
