@@ -815,6 +815,28 @@ namespace L4D
             return "prone " + (arg != "0");
         }
 
+        // "[crunch,lift,center]": 등을 대고 엎드린 자세(발 쪽 조준)의 상체 일으킴 각도·총 들어 올림 높이·가슴 가운데 비율 (모든 생존자, 튜닝용).
+        // 상체 각도는 절차 자세라 클립 모드에선 다시 구워야 보인다 (AnimMode procedural 로 확인)
+        public static string Supine(string arg)
+        {
+            if (!string.IsNullOrEmpty(arg))
+            {
+                float[] v = System.Array.ConvertAll(arg.Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
+                foreach (Survivor s in Survivor.All)
+                {
+                    var m = s.GetComponent<SurvivorModel>();
+                    if (m == null) continue;
+                    m.supineCrunch = v[0];
+                    if (v.Length > 1) m.supineGunLift = v[1];
+                    if (v.Length > 2) m.supineGunCenter = v[2];
+                }
+            }
+            Survivor me = Survivor.Local;
+            SurvivorModel model = me != null ? me.GetComponent<SurvivorModel>() : null;
+            if (model == null) return "no local model";
+            return $"crunch={model.supineCrunch} lift={model.supineGunLift} center={model.supineGunCenter}";
+        }
+
         // "grounded,hipBobKeep,movingCrouch,footLiftKeep,upperBodyCalm[,hipDipKeep,gunSteady]" | "set": 모든 생존자의 차분한 걸음 값 (튜닝/비교용).
         // 값을 주면 세트 값 대신 이 값(컴포넌트)을 쓰고, "set" 이면 다시 세트 값. 인자 없으면 지금 쓰는 값
         public static string Gait(string arg)

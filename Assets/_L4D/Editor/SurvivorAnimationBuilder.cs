@@ -788,14 +788,19 @@ namespace L4D.EditorTools
         static readonly string[] ProgressClips = { "Prone_GetUp", "Parkour_Vault", "Parkour_Mantle" };
 
         // 플레이 중 DevTools.BakeActionClips 로 기록한 포즈 → .anim (덮어씀) → DB. invoke L4D.EditorTools.SurvivorAnimationBuilder.WriteActionClips
-        public static string WriteActionClips()
+        // only = "이름;이름" 이면 그 클립만 쓴다 (손으로 다듬은 클립을 덮지 않게, 예: Parkour_Vault;Parkour_Mantle)
+        public static string WriteActionClips(string only = null)
         {
             var baked = DevTrace.BakedActions;
             if (baked.Count == 0) return "기록된 포즈 없음 (플레이 중 invoke L4D.DevTools.BakeActionClips 먼저)";
+            string[] names = string.IsNullOrWhiteSpace(only) ? null : only.Split(';').Select(s => s.Trim()).ToArray();
             MoveOldDiveFolder();
             L4DBuildUtil.EnsureFolder(ActionDir);
+            int written = 0;
             foreach (KeyValuePair<string, List<(float t, HumanPose pose)>> kv in baked)
             {
+                if (names != null && !names.Contains(kv.Key)) continue;
+                written++;
                 var keys = new List<(float t, HumanPose pose)>(kv.Value);
                 if (keys.Count == 1) keys.Add((1f / ClipFps, keys[0].pose)); // 한 자세 클립도 두 키 (루프)
                 WriteClip($"{ActionDir}/{kv.Key}.anim", keys, System.Array.IndexOf(ProgressClips, kv.Key) < 0);
@@ -805,7 +810,7 @@ namespace L4D.EditorTools
             string info = db != null ? AssignActionClips(db) : "no db";
             AssetDatabase.SaveAssets();
             if (Application.isPlaying) SurvivorAnimSet.SetOverride(null); // 지금 플레이 중인 생존자도 클립 그래프를 다시 만든다
-            return $"wrote {baked.Count} clips | {info}";
+            return $"wrote {written}/{baked.Count} clips | {info}";
         }
 
         // 처음엔 뛰어들기 클립만 Dive/ 에 있었다 → Actions/ 로 (GUID 유지라 DB 참조는 그대로)

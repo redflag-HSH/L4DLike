@@ -42,6 +42,14 @@ namespace L4D
         [Tooltip("조준 피벗의 오른쪽 어깨 관절 기준 위치 (몸통 좌표: x 오른쪽, y 위, z 앞). 0 = 모든 총의 정렬 기준이 오른쪽 어깨 관절 (GunAlignment)")]
         public Vector3 shoulderToPivot = Vector3.zero;
 
+        [Header("Prone (등을 대고 발 쪽 조준)")]
+        [Tooltip("등을 댔을 때 상체를 일으키는 각도 (작을수록 가슴이 바닥에 붙는다). 바꾸면 동작 클립을 다시 구울 것")]
+        public float supineCrunch = 20f;
+        [Tooltip("등을 댔을 때 총(조준 피벗)을 들어 올리는 높이 m — 손은 총을 따라 배 위로 올라온다")]
+        public float supineGunLift = 0.22f;
+        [Tooltip("등을 댔을 때 총을 오른쪽 어깨에서 가슴 가운데 쪽으로 옮기는 비율")]
+        [Range(0f, 1f)] public float supineGunCenter = 0.6f;
+
         // 카메라 가림 처리가 렌더러 목록을 다시 모으도록 (모델이 바뀌면 증가)
         public static int RendererVersion { get; private set; }
 
@@ -101,7 +109,7 @@ namespace L4D
         bool Baking => false;
 #endif
         // 엎드림 조준: 다리는 그대로 두고 상체가 몸 긴 축으로 구른다 (도, + = 오른쪽을 보며 모로 → ±180 = 등을 대고 발 쪽으로 겨눔)
-        float _proneRoll, _pelvisRoll, _supine;
+        float _proneRoll, _pelvisRoll, _supine, _supineS;
         Vector3 _headFaceLocal;
         // 클립 재생 (SurvivorAnimator): 다리 방향 비틀기, 제자리 회전 속도, 무기 팔 클립, 발 지면 보정
         SurvivorAnimator _animator;
@@ -412,6 +420,12 @@ namespace L4D
             {
                 Vector3 sh = _upperArm[1].position;
                 Vector3 pivot = sh + bodyRight * shoulderToPivot.x + bodyUp * shoulderToPivot.y + bodyFwd * shoulderToPivot.z;
+                // 등을 대고 발 쪽을 겨누면 총을 가슴 가운데 위로 들어 배 위로 겨눈다 (바닥 옆구리에 붙어 다리에 묻히지 않게)
+                if (_supineS > 0f)
+                {
+                    Vector3 mid = (_upperArm[0].position + _upperArm[1].position) * 0.5f;
+                    pivot = Vector3.Lerp(pivot, mid, supineGunCenter * _supineS) + Vector3.up * (supineGunLift * _supineS);
+                }
                 // 이동 중 총 높이 출렁임을 거른다 (몸 기준 높이의 0.15초 평균 쪽으로)
                 Vector3 lpv = transform.InverseTransformPoint(pivot);
                 _pivotAvgY = _pivotAvgY == 0f ? lpv.y : Mathf.Lerp(_pivotAvgY, lpv.y, 1f - Mathf.Exp(-dt / 0.15f));
@@ -725,6 +739,11 @@ namespace L4D
             float ar = Mathf.Abs(_proneRoll);
             _pelvisRoll = _proneRoll * Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f, 178f, ar))) * _proneW;
             _supine = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, ar)) * _proneW;
+            // 상태 기준 (동작 클립 재생 중에도 — 총 들어 올리기용): 평활한 조준 각에서 같은 구르기 곡선
+            float sa = Mathf.Abs(_proneAim);
+            float sr = sa < 100f ? 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(35f, 100f, sa))
+                                 : 90f + 90f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(100f, 170f, sa));
+            _supineS = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(110f, 170f, sr)) * _proneS;
         }
 
         // 엎드림 상체: ① 배를 깐 구간은 바닥 기준(월드 위축)으로 비틀기 ② 척추가 나머지 구르기(몸 긴 축) ③ 등을 대면 상체를 일으켜(크런치) 발 너머로
@@ -745,7 +764,7 @@ namespace L4D
             }
             // 크런치: 구른 몸의 오른쪽 축으로 앞으로 숙인다 (등을 대면 상체가 들린다). 배를 깐 구간은 가슴을 살짝 젖힌다
             Vector3 rolledRight = Quaternion.AngleAxis(_proneRoll * _proneW, transform.forward) * bodyRight;
-            float crunch = 55f * _supine - 12f * (1f - _supine) * lie;
+            float crunch = supineCrunch * _supine - 12f * (1f - _supine) * lie;
             Twist(_spine, Vector3.up, rolledRight, 0f, crunch * 0.45f);
             Twist(_chest, Vector3.up, rolledRight, 0f, crunch * 0.55f);
         }
