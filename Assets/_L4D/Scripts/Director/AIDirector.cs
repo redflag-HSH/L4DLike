@@ -79,11 +79,12 @@ namespace L4D
         public bool IsActive => CurrentTempo != Tempo.Inactive;
         public int PendingSpawns => _pending.Count;
         public int PrePopulated { get; private set; }
-        // 진단: 띄운 감염자가 스폰 구역 안 / 밖 / 거점 둥지(ZombieNest — 정해진 둥지 자리)에서
+        // 진단: 띄운 감염자가 스폰 구역 안 / 밖 / 거점 둥지(ZombieNest — 정해진 둥지 자리) / 정찰대(Patrol — 경로 위 대열 자리)에서
         public int SpawnedInZone { get; private set; }
         public int SpawnedOutsideZone { get; private set; }
         public int SpawnedFromNest { get; private set; }
-        bool _nestSpawn;
+        public int SpawnedFromPatrol { get; private set; }
+        bool _nestSpawn, _patrolSpawn;
         public int PrePopulationTarget => ResolvePrePopulation();
         bool _prePopulated;
         float _prePopulateAt;
@@ -431,13 +432,14 @@ namespace L4D
             return go.GetComponent<SpecialInfected>();
         }
 
-        // 오픈 미션 거점(ZombieNest): 정한 자리에 배회 좀비 (서버). placed = 미리 깐 좀비 (회수 안 함, 홈 주변만)
-        // nest = 거점 둥지(ZombieNest)가 정한 자리 (스폰 구역 밖이어도 되는 유일한 경우)
-        public CommonInfected SpawnCalm(Vector3 position, bool placed = false, bool nest = false)
+        // 오픈 미션 거점(ZombieNest)·정찰대(Patrol): 정한 자리에 배회 좀비 (서버). placed = 미리 깐 좀비 (회수 안 함, 홈 주변만)
+        // nest / patrol = 거점 둥지·정찰대가 정한 자리 (스폰 구역 밖이어도 되는 경우는 이 둘뿐)
+        public CommonInfected SpawnCalm(Vector3 position, bool placed = false, bool nest = false, bool patrol = false)
         {
             _nestSpawn = nest;
+            _patrolSpawn = patrol;
             CommonInfected z = Auth && _prefab != null ? Spawn(position) : null;
-            _nestSpawn = false;
+            _nestSpawn = _patrolSpawn = false;
             if (z != null && placed)
             {
                 z.Placed = true;
@@ -556,7 +558,8 @@ namespace L4D
             if (SpawnFinder.InNoSpawnZone(hit.position)) return null;
             GameObject go = Instantiate(_prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             Net.Spawn(go);
-            if (_nestSpawn) SpawnedFromNest++;
+            if (_patrolSpawn) SpawnedFromPatrol++;
+            else if (_nestSpawn) SpawnedFromNest++;
             else if (SpawnZone.AnyContains(hit.position)) SpawnedInZone++;
             else SpawnedOutsideZone++;
             return go.GetComponent<CommonInfected>();

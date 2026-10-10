@@ -125,6 +125,8 @@ namespace L4D.EditorTools
             var sb = new StringBuilder();
             var zones = Object.FindObjectsByType<SpawnZone>(FindObjectsInactive.Include);
             sb.Append($"scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} zones={zones.Length} active={System.Array.FindAll(zones, z => z.isActiveAndEnabled).Length}");
+            foreach (Patrol p in Object.FindObjectsByType<Patrol>(FindObjectsInactive.Include))
+                sb.Append($" | patrol {p.name} active={p.isActiveAndEnabled} route={(p.route != null ? p.route.Length : 0)} path={p.PreviewPath().Count}");
             foreach (SceneView v in SceneView.sceneViews)
                 sb.Append($" | sceneView drawGizmos={v.drawGizmos} cam={v.camera.transform.position:F0}");
             var au = typeof(Editor).Assembly.GetType("UnityEditor.AnnotationUtility");
@@ -135,7 +137,7 @@ namespace L4D.EditorTools
                 {
                     var t = a.GetType();
                     string cls = (string)t.GetField("scriptClass").GetValue(a);
-                    if (cls != "SpawnZone" && cls != "TeamSpawn" && cls != "ZombieNest" && cls != "HumanCamp") continue;
+                    if (cls != "SpawnZone" && cls != "TeamSpawn" && cls != "ZombieNest" && cls != "HumanCamp" && cls != "Patrol") continue;
                     sb.Append($" | {cls} gizmo={t.GetField("gizmoEnabled").GetValue(a)} icon={t.GetField("iconEnabled").GetValue(a)} flags={t.GetField("flags").GetValue(a)}");
                 }
             }

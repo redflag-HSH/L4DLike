@@ -100,6 +100,14 @@ namespace L4D.EditorTools
                 img.CircleWorld(XZ(nest.transform.position), nest.radius, new Color32(200, 255, 120, 255), 2);
             foreach (HumanCamp camp in Object.FindObjectsByType<HumanCamp>(FindObjectsInactive.Include))
                 img.CircleWorld(XZ(camp.transform.position), camp.radius, new Color32(255, 120, 200, 255), 2);
+            // 정찰대 경로 (NavMesh 길, 기즈모와 같은 색 + 출발 지점)
+            foreach (Patrol patrol in Object.FindObjectsByType<Patrol>(FindObjectsInactive.Include))
+            {
+                var route = patrol.PreviewPath();
+                Color32 col = patrol.GizmoColor;
+                for (int i = 0; i + 1 < route.Count; i++) img.LineWorld(XZ(route[i]), XZ(route[i + 1]), col, 2);
+                if (patrol.route != null && patrol.route.Length > 0) img.DiscWorld(XZ(patrol.route[0]), 1.6f, col);
+            }
 
             // 스폰 구역 (종류별 색 테두리 + 번호)
             SpawnZone[] zones = Object.FindObjectsByType<SpawnZone>(FindObjectsInactive.Include);

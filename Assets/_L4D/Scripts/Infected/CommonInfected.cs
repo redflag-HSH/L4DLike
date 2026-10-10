@@ -11,6 +11,7 @@ namespace L4D
     // 은신: 시야에 든 생존자는 바로 알아채지 않고 경계도가 찬다 (거리·앉기·정지·스프린트·손전등에 따라). 반쯤 차면 멈춰서 그쪽을 보고,
     //   가득 차면 발견 비명 + 주변 무리(groupAlertRadius)를 깨운다. 움직임 소리(hearRange)는 시야와 무관하게 바로 알아챈다.
     // 미리 깔린 좀비(Placed, 디렉터의 PrePopulate/거점 둥지): 회수되지 않고 홈 주변(homeRadius)만 서성인다.
+    // 정찰대 대원(Patrolling, Patrol): 평온할 때 서성이지 않고 정찰대가 계속 옮기는 대열 자리(Home)를 따라 걷는다.
     // 네트워크: AI 는 서버에서만 돈다 (NavMeshAgent 는 클라이언트에서 끈다). 위치/회전은 NetworkTransform(서버 권한),
     //   상태(배회/추적/공격/경직)와 그 시작·끝 시각, 진입 시 낼 소리를 하나의 NetworkVariable 로 복제해 절차 애니메이션과 목소리를 재현한다.
     //   사망은 DeathRpc 로 모두에게 (피 튀김, 머리 날아감, 쓰러지는 소리), 쓰러지는 몸은 서버 물리 → NetworkTransform 으로 동기화.
@@ -115,6 +116,9 @@ namespace L4D
         // 디렉터가 미리 깐 좀비 (서버): 회수 안 함, 홈 주변만 서성임
         [NonSerialized] public bool Placed;
         [NonSerialized] public Vector3 Home;
+        // 정찰대 대원 (서버): Home = 대열 자리, PatrolSpeed = 대열이 걷는 속도. 추적 중엔 무시하고 평온해지면 다시 따라간다
+        [NonSerialized] public bool Patrolling;
+        [NonSerialized] public float PatrolSpeed;
         // 경계도 0~1 과 그 대상 (서버, 테스트 표시용)
         public float Awareness => _awareness;
         public Survivor Suspect => _suspect;
@@ -411,6 +415,11 @@ namespace L4D
                 _lookUntil = now + 0.8f;
                 return;
             }
+            if (Patrolling)
+            {
+                FollowPatrol();
+                return;
+            }
 
             if (_state == State.Idle && Random.value < (Placed ? 0.05f : 0.08f))
             {
@@ -425,6 +434,19 @@ namespace L4D
             }
             else if (_state == State.Wander && !_agent.pathPending && _agent.remainingDistance < 0.5f)
                 SetState(State.Idle);
+        }
+
+        // 정찰대 대원: 대열 자리(Home)로 계속 걷는다. 처지면 조금 서둘러 따라잡는다 (자리에 닿으면 에이전트가 멈춤)
+        void FollowPatrol()
+        {
+            Vector3 d = Home - transform.position;
+            d.y = 0f;
+            float m = d.magnitude;
+            if (_state != State.Wander) SetState(State.Wander);
+            float limb = IsCrawling ? 0.6f : IsLimping ? 0.75f : 1f;
+            // 자리 근처에선 대열과 같은 속도 (더 빠르면 닿아서 섰다 가기를 반복한다)
+            _agent.speed = (PatrolSpeed > 0f ? PatrolSpeed : wanderSpeed) * limb * (m > 3f ? 1.6f : m > 1f ? 1.2f : 1f);
+            if ((_agent.destination - Home).sqrMagnitude > 0.04f || !_agent.hasPath) _agent.SetDestination(Home);
         }
 
         // 경계도 갱신. 발견한 생존자를 돌려준다 (움직임 소리 거리 안이면 즉시, 시야면 경계도가 1 이 될 때)

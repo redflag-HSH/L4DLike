@@ -558,6 +558,47 @@ namespace L4D
             return sb.Length > 0 ? $"{HumanNPC.All.Count}: {sb}" : "none";
         }
 
+        // 정찰대 (Patrol): 종류·살아 있는 대원/처음 수·멈춘 이유(교전/기다림/해산, 없으면 이동)·경로 진행·중심점·나와의 거리·대원 상태
+        public static string Patrols()
+        {
+            var sb = new StringBuilder();
+            Survivor me = Survivor.Local;
+            for (int i = 0; i < Patrol.All.Count; i++)
+            {
+                Patrol p = Patrol.All[i];
+                float d = me != null ? Vector3.Distance(me.Position, p.Anchor) : -1f;
+                sb.Append($"[{i} {p.name} {p.kind} {p.AliveCount}/{p.SpawnedCount} {(p.Hold.Length > 0 ? p.Hold : "이동")} {p.Progress * 100f:F0}%/{p.Length:F0}m " +
+                          $"anchor={p.Anchor.x:F1};{p.Anchor.y:F1};{p.Anchor.z:F1} d={d:F0} :");
+                foreach (Component m in p.Members)
+                {
+                    if (m == null) continue;
+                    float off = Vector3.Distance(m.transform.position, p.Anchor);
+                    string st = m is CommonInfected z ? z.CurrentState.ToString() : m is HumanNPC h ? h.CurrentMode.ToString() : "?";
+                    sb.Append($" {st}@{off:F1}");
+                }
+                sb.Append("] ");
+            }
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
+        // 정찰대 n 의 대열 중심점에서 거리 dist(기본 25m) 떨어진 곳으로 순간이동 (가는 쪽 앞, 정찰대를 바라봄). 호스트(대열은 서버에만)
+        public static string PatrolGo(string arg)
+        {
+            string[] a = string.IsNullOrEmpty(arg) ? new string[0] : arg.Split(',');
+            int n = a.Length > 0 ? int.Parse(a[0]) : 0;
+            float dist = a.Length > 1 ? float.Parse(a[1], CultureInfo.InvariantCulture) : 25f;
+            if (n < 0 || n >= Patrol.All.Count) return "no patrol";
+            Patrol p = Patrol.All[n];
+            if (!p.Spawned) return "not spawned";
+            Vector3 fwd = p.Members.Count > 0 && p.Members[0] != null ? p.Members[0].transform.forward : Vector3.forward;
+            fwd.y = 0f;
+            Vector3 at = p.Anchor + fwd.normalized * dist;
+            string r = TeleportGround($"{at.x.ToString(CultureInfo.InvariantCulture)},{at.z.ToString(CultureInfo.InvariantCulture)}");
+            Vector3 to = p.Anchor - at;
+            SetYaw($"{(Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg).ToString(CultureInfo.InvariantCulture)},8");
+            return $"{p.name} {r}";
+        }
+
         // 커먼 좀비별 상태·목표 (생존자 / 인간형 적) — 가까운 n 마리
         public static string ZombieTargets(string arg)
         {
@@ -800,7 +841,7 @@ namespace L4D
             }
             AIDirector d = AIDirector.I;
             return $"placed={placed} dynamic={dyn} calm={calm} chasing={chase} prePopulated={(d != null ? d.PrePopulated : 0)}/{(d != null ? d.PrePopulationTarget : 0)} director={(d != null && d.IsActive ? d.CurrentTempo.ToString() : "inactive")}" +
-                   (d != null ? $" spawnedInZone={d.SpawnedInZone} outsideZone={d.SpawnedOutsideZone} nest={d.SpawnedFromNest}" : "");
+                   (d != null ? $" spawnedInZone={d.SpawnedInZone} outsideZone={d.SpawnedOutsideZone} nest={d.SpawnedFromNest} patrol={d.SpawnedFromPatrol}" : "");
         }
 
         // 내 생존자 주변 좀비의 경계도 (가까운 순 n개): 거리, 경계도, 상태, 미리 깐 것 여부

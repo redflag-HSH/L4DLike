@@ -99,6 +99,11 @@ namespace L4D
                 return t >= 0f && t <= 1f ? t : -1f;
             }
         }
+        // 정찰대 대원 (서버, Patrol): 평소(Idle)엔 서성이지 않고 정찰대가 옮기는 대열 자리를 따라 걸으며 걷는 쪽을 본다.
+        // 교전·수색이 끝나면 그 자리로 돌아온다 (거점 = 대열 자리)
+        [System.NonSerialized] public bool Patrolling;
+        [System.NonSerialized] public Vector3 PatrolPoint;
+        [System.NonSerialized] public float PatrolSpeed;
         public string TargetName => _target == null ? "-" : _target.name;
         public float Awareness => _awareness;
         public int Ammo => _ammo;
@@ -358,12 +363,31 @@ namespace L4D
 
         void UpdateIdle(float now)
         {
+            if (Patrolling)
+            {
+                FollowPatrol();
+                return;
+            }
             if (now < _nextMove) return;
             _nextMove = now + Random.Range(3f, 7f);
             // 거점 주변을 서성인다
             Vector2 c = Random.insideUnitCircle * homeRadius;
             if (NavMesh.SamplePosition(_home + new Vector3(c.x, 0f, c.y), out NavMeshHit hit, 2f, NavMesh.AllAreas))
                 MoveTo(hit.position, walkSpeed);
+        }
+
+        // 정찰대 대원: 대열 자리로 (처지면 서둘러), 걷는 쪽을 본다
+        void FollowPatrol()
+        {
+            _home = PatrolPoint;
+            Vector3 d = PatrolPoint - transform.position;
+            d.y = 0f;
+            float m = d.magnitude;
+            float pace = PatrolSpeed > 0f ? PatrolSpeed : walkSpeed;
+            if (m > 0.3f) MoveTo(PatrolPoint, pace * (m > 4f ? 1.6f : m > 1.5f ? 1.2f : 1f));
+            Vector3 v = _agent.velocity;
+            v.y = 0f;
+            if (v.sqrMagnitude > 0.09f) Face(transform.position + v, Time.deltaTime);
         }
 
         void UpdateAlert(float now)

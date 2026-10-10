@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace L4D.EditorTools
 {
     // Scene 뷰의 Gizmos 토글이 꺼져 있어도 스폰 범위가 보이게: 감염자 스폰 구역(SpawnZone) · 생존자 시작(TeamSpawn) · 거점 둥지(ZombieNest) ·
-    // 인간형 캠프(HumanCamp)를 Handles 로 그린다 (각 컴포넌트의 OnDrawGizmos 와 같은 색·모양). Gizmos 가 켜진 Scene 뷰는 OnDrawGizmos 가 그리므로 건너뛴다.
+    // 인간형 캠프(HumanCamp) · 정찰대 경로(Patrol)를 Handles 로 그린다 (각 컴포넌트의 OnDrawGizmos 와 같은 색·모양). Gizmos 가 켜진 Scene 뷰는 OnDrawGizmos 가 그리므로 건너뛴다.
     // 가려진 부분은 흐리게, 구역 바닥 가운데 점을 클릭하면 그 구역 선택. 메뉴 L4DLike/Spawn Zone Overlay 로 끄고 켠다 (EditorPrefs)
     [InitializeOnLoad]
     public static class SpawnZoneSceneOverlay
@@ -19,6 +19,7 @@ namespace L4D.EditorTools
         static TeamSpawn[] _starts = new TeamSpawn[0];
         static ZombieNest[] _nests = new ZombieNest[0];
         static HumanCamp[] _camps = new HumanCamp[0];
+        static Patrol[] _patrols = new Patrol[0];
         static bool _dirty = true;
         static bool _savedView, _svOrtho;
         static Vector3 _svPivot;
@@ -54,6 +55,7 @@ namespace L4D.EditorTools
             _starts = Object.FindObjectsByType<TeamSpawn>(FindObjectsInactive.Exclude);
             _nests = Object.FindObjectsByType<ZombieNest>(FindObjectsInactive.Exclude);
             _camps = Object.FindObjectsByType<HumanCamp>(FindObjectsInactive.Exclude);
+            _patrols = Object.FindObjectsByType<Patrol>(FindObjectsInactive.Exclude);
         }
 
         static void OnScene(SceneView sv)
@@ -73,6 +75,12 @@ namespace L4D.EditorTools
                     if (z == null) continue;
                     if (repaint) DrawZone(z, camPos);
                     PickButton(z.gameObject, z.transform.position + Vector3.down * (z.size.y * 0.5f), z.GizmoColor);
+                }
+                foreach (Patrol pt in _patrols)
+                {
+                    if (pt == null || pt.route == null || pt.route.Length == 0) continue;
+                    if (repaint) DrawPatrol(pt);
+                    PickButton(pt.gameObject, pt.route[0], pt.GizmoColor);
                 }
                 if (!repaint) return;
                 foreach (TeamSpawn t in _starts) if (t != null) DrawStart(t);
@@ -130,6 +138,40 @@ namespace L4D.EditorTools
                 Handles.DrawWireCube(Vector3.zero, size);
                 Handles.DrawAAPolyLine(hidden ? 2f : 4f, f);
             }
+        }
+
+        // 정찰대: NavMesh 길(가려진 곳은 흐리게) + 25m 마다 방향 화살표(왕복이면 양쪽) + 경로 지점 + 이름. 플레이 중엔 대열 중심점과 대원까지 선
+        static void DrawPatrol(Patrol pt)
+        {
+            Color c = pt.GizmoColor;
+            bool sel = IsSelected(pt.gameObject);
+            var path = pt.PreviewPath();
+            var pts = new Vector3[path.Count];
+            for (int i = 0; i < pts.Length; i++) pts[i] = path[i] + Vector3.up * 0.3f;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool hidden = pass == 0;
+                Handles.zTest = hidden ? CompareFunction.Greater : CompareFunction.LessEqual;
+                Handles.color = new Color(c.r, c.g, c.b, hidden ? 0.3f : 1f);
+                if (pts.Length > 1) Handles.DrawAAPolyLine(hidden ? 2f : (sel ? 6f : 4f), pts);
+            }
+            Handles.zTest = CompareFunction.Always;
+            Handles.color = c;
+            foreach ((Vector3 at, Vector3 dir) in Patrol.Arrows(path, pt.PingPong))
+            {
+                Vector3 r = Vector3.Cross(Vector3.up, dir) * 1.1f;
+                Handles.DrawAAPolyLine(3f, at - dir * 2f + r, at, at - dir * 2f - r);
+            }
+            for (int i = 0; i < pt.route.Length; i++)
+                Handles.DrawWireDisc(pt.route[i] + Vector3.up * 0.3f, Vector3.up, i == 0 ? 1.2f : 0.6f, 2f);
+            if (Application.isPlaying && pt.Spawned && pt.AliveCount > 0)
+            {
+                Vector3 a = pt.Anchor + Vector3.up * 0.5f;
+                Handles.DrawWireDisc(a, Vector3.up, 0.8f, 3f);
+                foreach (Component m in pt.Members)
+                    if (m != null) Handles.DrawDottedLine(a, m.transform.position + Vector3.up * 0.5f, 3f);
+            }
+            Label(pt.route[0] + Vector3.up * 2.5f, pt.Label + (Application.isPlaying && pt.Spawned ? $"\n{pt.AliveCount}/{pt.SpawnedCount} {(pt.Hold.Length > 0 ? pt.Hold : "이동")}" : ""), c, Vector3.zero, null);
         }
 
         static void DrawStart(TeamSpawn ts)
