@@ -14,6 +14,7 @@ namespace L4D
         float _nextCheck;
 
         protected virtual bool BlocksSpawns => false;
+        public bool IsSpawnBlocker => BlocksSpawns;
         // true = 모든 피어가 각자 판정 (자기 화면 전용 효과)
         protected virtual bool LocalOnly => false;
 
