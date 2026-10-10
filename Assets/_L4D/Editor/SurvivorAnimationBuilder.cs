@@ -176,6 +176,57 @@ namespace L4D.EditorTools
 
         static string _regenTac;
 
+        // 한 무기의 팔 클립 셋(Hold · Reload · ReloadTac)을 코드 규칙으로 다시 만들고 손 자세를 다시 굽는다 (총 모델을 바꿨을 때, 원본은 AssetBackups/ArmClips/)
+        // invoke L4D.EditorTools.SurvivorAnimationBuilder.RegenerateArms Pistol
+        public static string RegenerateArms(string weapon)
+        {
+            weapon = (weapon ?? "").Trim();
+            string dir = "AssetBackups/ArmClips";
+            System.IO.Directory.CreateDirectory(dir);
+            foreach (string suffix in new[] { "Hold", "Reload", "ReloadTac" })
+            {
+                string path = $"{ArmsDir}/Arms_{weapon}_{suffix}.anim";
+                if (System.IO.File.Exists(path)) System.IO.File.Copy(path, $"{dir}/Arms_{weapon}_{suffix}_{System.DateTime.Now:yyyyMMdd_HHmmss}.anim", true);
+            }
+            _regenHold = _regenReload = _regenTac = weapon;
+            try { return BakeArmsOnly(); }
+            finally { _regenHold = _regenReload = _regenTac = null; }
+        }
+
+        static string _regenHold;
+
+        // 권총의 실제 부품 자리 (총 로컬): 탄창 축(밑면·윗면 가운데 — 손잡이 각도만큼 기울어 있다) + 슬라이드(블렌드 셰이프로 움직이는 정점)
+        //  → 탄창을 넣는 손은 탄창 밑면 아래에서 탄창 축을 따라 밀고, 슬라이드를 당기는 손은 슬라이드 뒤쪽 위를 덮어 잡아 슬라이드가 실제로 움직이는 거리만큼 당긴다
+        sealed class PistolGeo
+        {
+            public bool hasMag, hasSlide;
+            public Vector3 magBottom, magTop;
+            public Vector3 slideGrab; // 왼손바닥 가운데 (슬라이드 뒤쪽 윗면 위)
+            public float travel;      // 슬라이드가 뒤로 가는 거리 (m)
+        }
+
+        static PistolGeo MeasurePistol(WeaponModel g, GunReloadRig rig)
+        {
+            var pg = new PistolGeo();
+            Transform gt = g.transform;
+            if (g.magazine != null && g.magazine.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null)
+            {
+                Vector3[] v = mf.sharedMesh.vertices.Select(x => gt.InverseTransformPoint(mf.transform.TransformPoint(x))).ToArray();
+                float minY = v.Min(x => x.y), maxY = v.Max(x => x.y);
+                Vector3 Avg(IEnumerable<Vector3> pts) { Vector3 s0 = Vector3.zero; int n = 0; foreach (Vector3 q in pts) { s0 += q; n++; } return n > 0 ? s0 / n : Vector3.zero; }
+                pg.magBottom = Avg(v.Where(x => x.y < minY + 0.008f));
+                pg.magTop = Avg(v.Where(x => x.y > maxY - 0.008f));
+                pg.hasMag = (pg.magTop - pg.magBottom).sqrMagnitude > 1e-4f;
+            }
+            if (rig != null && CharacterModelFactory.BlendBounds(rig.blendTarget, rig.pullShape, gt, out Bounds slide, out Vector3 delta))
+            {
+                pg.slideGrab = new Vector3(slide.center.x - 0.004f, slide.max.y + 0.006f, slide.min.z + 0.025f); // 손바닥이 윗면에 닿게 (손가락은 오른쪽 옆면을 감쌈)
+                pg.travel = delta.magnitude;
+                pg.hasSlide = pg.travel > 0.005f;
+            }
+            return pg;
+        }
+
         // 진단: 무기의 손잡이·탄창(WeaponModel.magazine) 위치 (총 로컬). invoke L4D.EditorTools.SurvivorAnimationBuilder.GunInfo SMG
         public static string GunInfo(string weapon)
         {
@@ -589,21 +640,23 @@ namespace L4D.EditorTools
                     string holdPath = $"{ArmsDir}/Arms_{d.name}_Hold.anim";
                     string reloadPath = $"{ArmsDir}/Arms_{d.name}_Reload.anim";
                     bool hasReload = !d.melee;
-                    // 장전 손잡이 부품이 있는 소총(GSR) = 전술 재장전 + 손잡이 당김
-                    GunReloadRig rig = kind == Kind.Rifle ? gunGo.GetComponent<GunReloadRig>() : null;
-                    if (rig != null && (rig.handle == null || rig.slides == null || rig.slides.Length == 0 || rig.slides[0] == null)) rig = null;
-                    List<Key> keys = hasReload ? (rig != null ? TacticalChargeKeys(g, rig) : ReloadKeys(kind, g)) : null;
+                    // 장전 손잡이 부품이 있는 소총(GSR) = 전술 재장전 + 손잡이 당김 / 슬라이드 블렌드 셰이프가 있는 권총(GRAVE) = 슬라이드 당김
+                    GunReloadRig rig = kind == Kind.Rifle || kind == Kind.Pistol ? gunGo.GetComponent<GunReloadRig>() : null;
+                    if (rig != null && kind == Kind.Rifle && (rig.handle == null || rig.slides == null || rig.slides.Length == 0 || rig.slides[0] == null)) rig = null;
+                    if (rig != null && kind == Kind.Pistol && (rig.blendTarget == null || rig.pullShape < 0)) rig = null;
+                    PistolGeo pg = kind == Kind.Pistol ? MeasurePistol(g, rig) : null;
+                    List<Key> keys = hasReload ? (kind == Kind.Rifle && rig != null ? TacticalChargeKeys(g, rig) : ReloadKeys(kind, g, pg)) : null;
                     bool genReload = hasReload && (reset || d.name == _regenReload || AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) == null);
-                    if (genReload && rig != null) d.reloadTime = Mathf.Max(d.reloadTime, TacticalReloadTime);
+                    if (genReload && rig != null && kind == Kind.Rifle) d.reloadTime = Mathf.Max(d.reloadTime, TacticalReloadTime);
                     float reloadLength = d.shellReload ? d.shellReloadTime : d.reloadTime;
-                    if (reset || AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath) == null) GenerateHold(r, d, g, kind, holdPath);
+                    if (reset || d.name == _regenHold || AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath) == null) GenerateHold(r, d, g, kind, holdPath);
                     if (genReload) GenerateReload(r, d, g, kind, keys, reloadLength, reloadPath);
 
                     // 굽기: 클립(손으로 고쳤을 수 있음)을 기준 모델에 적용해 손 자세를 측정
                     WeaponArmPose arms = d.arms ?? new WeaponArmPose();
                     // 손잡이 당김 시점: 클립을 새로 만들었거나 비어 있을 때만 (인스펙터에서 맞춘 값 유지)
                     if (rig == null) arms.charge = new Vector4(-1f, 0f, 0f, 0f);
-                    else if (genReload || !arms.HasCharge) arms.charge = ChargeTiming;
+                    else if (genReload || !arms.HasCharge) arms.charge = kind == Kind.Pistol ? PistolSlideTiming : ChargeTiming;
                     arms.hold = AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath);
                     arms.reload = hasReload ? AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) : null;
                     float holdLeftGun = kind == Kind.OneHandMelee ? 0f : 1f;
@@ -620,7 +673,7 @@ namespace L4D.EditorTools
                     else arms.reloadSamples = new ArmSample[0];
                     arms.baked = arms.hold != null;
                     d.arms = arms;
-                    string tacInfo = BuildTactical(r, d, g, kind, rig, gunGo.transform, reset);
+                    string tacInfo = BuildTactical(r, d, g, kind, rig, pg, gunGo.transform, reset);
                     EditorUtility.SetDirty(d);
                     sb.Append($" {d.name}({kind}{(arms.reload != null ? "+reload" : "")}{tacInfo})");
                     Object.DestroyImmediate(gunGo);
@@ -631,7 +684,7 @@ namespace L4D.EditorTools
 
         // 전술 재장전 (탄 보존 벨트): 탄창 무기만. 클립이 없거나 reset/RegenerateTactical 이면 코드 규칙으로 만들고, 손 자세를 굽고,
         // 시점(끼움·숨김·손잡이·시간 배율)과 소품은 클립을 새로 만들었거나 비어 있을 때만 (인스펙터·편집기에서 고친 값 유지)
-        static string BuildTactical(Ref r, WeaponData d, WeaponModel g, Kind kind, GunReloadRig rig, Transform gun, bool reset)
+        static string BuildTactical(Ref r, WeaponData d, WeaponModel g, Kind kind, GunReloadRig rig, PistolGeo pg, Transform gun, bool reset)
         {
             WeaponArmPose arms = d.arms;
             if (arms.tactical == null) arms.tactical = new ReloadVariant();
@@ -642,7 +695,7 @@ namespace L4D.EditorTools
             }
             string path = $"{ArmsDir}/Arms_{d.name}_ReloadTac.anim";
             bool well = ReloadPropFactory.MagWell(d, out Bounds magBox, out Quaternion magRot);
-            TacPlan plan = TacticalKeys(kind, g, rig, MagSpacing(d), well ? magBox : (Bounds?)null, magRot);
+            TacPlan plan = TacticalKeys(kind, g, rig, MagSpacing(d), well ? magBox : (Bounds?)null, magRot, pg);
             bool fresh = arms.tactical.clip == null;
             bool gen = reset || _regenTac == "all" || _regenTac == d.name || AssetDatabase.LoadAssetAtPath<AnimationClip>(path) == null;
             if (gen || fresh) arms.tactical.timeScale = plan.timeScale;
@@ -778,7 +831,31 @@ namespace L4D.EditorTools
         }
 
         // 재장전 키 (왼손). 오른손은 내내 손잡이
-        static List<Key> ReloadKeys(Kind kind, WeaponModel g)
+        // 권총 슬라이드 당김 시점 (GunReloadRig, 재장전 진행도): x = 잡음, y = 당기기 시작(= 잡음), z = 다 당김·놓음(장전 끝 소리), w = 다 돌아감
+        static readonly Vector4 PistolSlideTiming = new Vector4(0.79f, 0.79f, 0.87f, 0.92f);
+        static readonly Vector4 PistolSlideTimingTac = new Vector4(0.84f, 0.84f, 0.91f, 0.95f);
+
+        // 권총 슬라이드 키: 위·뒤에서 손을 펴고 다가가 → 슬라이드 뒤쪽 윗면을 덮어 잡고(c.x) → 슬라이드가 실제로 움직이는 거리만큼 뒤로(c.x→c.z, GunReloadRig 와 같은 곡선) → 놓고 뒤·위로 빠짐
+        static void SlideKeys(List<Key> k, PistolGeo pg, Vector3 gR, Vector4 c, float approach)
+        {
+            Vector3 fwd = Vector3.forward, right = Vector3.right, up = Vector3.up;
+            Vector3 slide = pg != null && pg.hasSlide ? pg.slideGrab : new Vector3(-0.01f, gR.y + 0.085f, gR.z - 0.03f);
+            Vector3 pull = new Vector3(0f, 0f, -(pg != null && pg.hasSlide ? pg.travel : 0.06f));
+            Vector3 sF = right + fwd * 0.2f, sN = -up;
+            k.Add(new Key(approach, true, slide + new Vector3(0f, 0.04f, -0.02f), sF, sN, OpenHand)); // 위·뒤에서 다가감
+            k.Add(new Key(c.x, true, slide, sF, sN, HoldMag));                                         // 덮어 잡음
+            k.Add(new Key(c.z, true, slide + pull, sF, sN, HoldMag));                                  // 슬라이드와 같이 뒤로
+            k.Add(new Key(c.z + 0.03f, true, slide + pull + new Vector3(0f, 0.05f, -0.04f), sF, sN, OpenHand)); // 놓음 (슬라이드가 튀어 돌아감)
+        }
+
+        // 권총 탄창 축: 아래쪽(빼는 쪽) 방향과 손바닥 가운데 자리 (탄창 밑면 1.2cm 아래)
+        static void PistolMag(PistolGeo pg, Vector3 gR, out Vector3 down, out Vector3 mag)
+        {
+            down = pg != null && pg.hasMag ? (pg.magBottom - pg.magTop).normalized : Vector3.down;
+            mag = pg != null && pg.hasMag ? pg.magBottom + down * 0.012f : gR + new Vector3(-0.01f, -0.09f, -0.01f);
+        }
+
+        static List<Key> ReloadKeys(Kind kind, WeaponModel g, PistolGeo pg = null)
         {
             Vector3 gR = g.gripRight.localPosition;
             Vector3 gL = g.gripLeft != null ? g.gripLeft.localPosition : gR + new Vector3(0f, 0f, 0.15f);
@@ -792,18 +869,19 @@ namespace L4D.EditorTools
             {
                 case Kind.Pistol:
                 {
-                    Vector3 mag = gR + new Vector3(-0.01f, -0.09f, -0.01f), magLow = mag + new Vector3(0f, -0.12f, 0f);
-                    Vector3 slide = new Vector3(-0.01f, gR.y + 0.085f, gR.z - 0.03f);
+                    // 탄창 버림(0.05~, 장전 소품이 오른손에서 떨어뜨림) → 주머니 → 탄창 축을 따라 끼움(60%) → 슬라이드 당김
+                    PistolMag(pg, gR, out Vector3 down, out Vector3 mag);
+                    Vector3 magLow = mag + down * 0.12f;
                     Vector3 cupF = (fwd * 0.3f + right * 0.75f - up * 0.4f), cupN = (up * 0.4f + right * 0.6f);
+                    Vector3 magF = right * 0.3f + fwd, magN = -down;
                     k.Add(new Key(0f, true, gL, cupF, cupN, CupHand));
                     k.Add(new Key(0.1f, true, gL, cupF, cupN, CupHand));
                     k.Add(new Key(0.26f, false, pouch, pouchF, pouchN, OpenHand));
                     k.Add(new Key(0.38f, false, pouchUp, pouchF, pouchN, HoldMag));
-                    k.Add(new Key(0.5f, true, magLow, right * 0.3f + fwd, up, HoldMag));
-                    k.Add(new Key(0.6f, true, mag, right * 0.3f + fwd, up, HoldMag));
-                    k.Add(new Key(0.68f, true, mag + new Vector3(0f, -0.02f, 0f), fwd, up, OpenHand));
-                    k.Add(new Key(0.78f, true, slide, right + fwd * 0.2f, -up, HoldMag));
-                    k.Add(new Key(0.86f, true, slide + new Vector3(0f, 0f, -0.06f), right + fwd * 0.2f, -up, HoldMag));
+                    k.Add(new Key(0.5f, true, magLow, magF, magN, HoldMag));
+                    k.Add(new Key(0.6f, true, mag, magF, magN, HoldMag));
+                    k.Add(new Key(0.66f, true, mag + down * 0.02f, fwd, magN, OpenHand));
+                    SlideKeys(k, pg, gR, PistolSlideTiming, 0.74f);
                     k.Add(new Key(1f, true, gL, cupF, cupN, CupHand));
                     break;
                 }
@@ -905,7 +983,7 @@ namespace L4D.EditorTools
 
         // magBox = 총 탄창 부품의 바운즈 (총 로컬, 없으면 null): 손잡이보다 위에 있으면 위에 얹는 탄창(TKB-19) — 위에서 손바닥을 덮어 잡고 위로 빼고 눌러 끼운다
         // 권총: magBox = 탄창이 든 손잡이(축 = magRot) → 손바닥을 손잡이 밑면에
-        static TacPlan TacticalKeys(Kind kind, WeaponModel g, GunReloadRig rig, float spacing, Bounds? magBox, Quaternion magRot)
+        static TacPlan TacticalKeys(Kind kind, WeaponModel g, GunReloadRig rig, float spacing, Bounds? magBox, Quaternion magRot, PistolGeo pg = null)
         {
             Transform gt = g.transform;
             Vector3 gR = gt.InverseTransformPoint(g.gripRight.position);
@@ -921,28 +999,33 @@ namespace L4D.EditorTools
             List<Key> k = p.keys;
             if (kind == Kind.Pistol)
             {
-                Vector3 wellDown = magBox.HasValue ? magRot * Vector3.down : Vector3.down;
-                Vector3 mag = magBox.HasValue ? magBox.Value.center + wellDown * (magBox.Value.extents.y + 0.012f) : gR + new Vector3(-0.01f, -0.09f, -0.01f);
+                // 탄창 축: 실제 탄창 부품(손잡이 각도로 기운 축) → 없으면 탄창 자리(손잡이 부품)
+                Vector3 wellDown, mag;
+                if (pg != null && pg.hasMag) PistolMag(pg, gR, out wellDown, out mag);
+                else
+                {
+                    wellDown = magBox.HasValue ? magRot * Vector3.down : Vector3.down;
+                    mag = magBox.HasValue ? magBox.Value.center + wellDown * (magBox.Value.extents.y + 0.012f) : gR + new Vector3(-0.01f, -0.09f, -0.01f);
+                }
                 Vector3 magLow = mag + wellDown * 0.12f;
-                Vector3 slide = new Vector3(-0.01f, gR.y + 0.085f, gR.z - 0.03f);
                 Vector3 cupF = fwd * 0.3f + right * 0.75f - up * 0.4f, cupN = up * 0.4f + right * 0.6f;
-                Vector3 magF = right * 0.3f + fwd, grab = mag + side;
+                Vector3 magF = right * 0.3f + fwd, magN = -wellDown, grab = mag + side;
                 k.Add(new Key(0f, true, gL, cupF, cupN, CupHand));
                 k.Add(new Key(0.06f, true, gL, cupF, cupN, CupHand));
                 k.Add(new Key(0.16f, false, pouch2, pouchF, pouchN, OpenHand));                     // 1) 새 탄창 주머니
                 k.Add(new Key(0.24f, false, pouch2Up, pouchF, pouchN, HoldMag));                    // 꺼냄
-                k.Add(new Key(0.33f, true, grab + wellDown * 0.1f, magF, up, HoldMag));             // 손잡이 밑으로 (새 탄창은 옆에)
-                k.Add(new Key(0.39f, true, grab, magF, up, HoldMag));                               // 2) 끼운 탄창을 손가락으로 (두 탄창)
-                k.Add(new Key(0.45f, true, grab + wellDown * 0.12f, magF, up, HoldMag));            // 빼냄
-                k.Add(new Key(0.51f, true, magLow, magF, up, HoldMag));                             // 새 탄창을 손잡이 밑에
-                k.Add(new Key(0.57f, true, mag, magF, up, HoldMag));                                // 3) 끼움
-                k.Add(new Key(0.61f, true, mag - wellDown * 0.01f, magF, up, HoldMag));             // 밀어 넣음
+                k.Add(new Key(0.33f, true, grab + wellDown * 0.1f, magF, magN, HoldMag));             // 손잡이 밑으로 (새 탄창은 옆에)
+                k.Add(new Key(0.39f, true, grab, magF, magN, HoldMag));                               // 2) 끼운 탄창을 손가락으로 (두 탄창)
+                k.Add(new Key(0.45f, true, grab + wellDown * 0.12f, magF, magN, HoldMag));            // 빼냄
+                k.Add(new Key(0.51f, true, magLow, magF, magN, HoldMag));                             // 새 탄창을 손잡이 밑에
+                k.Add(new Key(0.57f, true, mag, magF, magN, HoldMag));                                // 3) 끼움
+                k.Add(new Key(0.61f, true, mag - wellDown * 0.01f, magF, magN, HoldMag));             // 밀어 넣음
                 k.Add(new Key(0.68f, false, pouchUp, pouchF, pouchN, HoldMag));                     // 4) 뺀 탄창을 주머니로
                 k.Add(new Key(0.74f, false, pouch, pouchF, pouchN, OpenHand));                      // 넣고 놓음
-                k.Add(new Key(0.83f, true, slide, right + fwd * 0.2f, -up, HoldMag));               // 슬라이드 (기본과 같음)
-                k.Add(new Key(0.9f, true, slide + new Vector3(0f, 0f, -0.06f), right + fwd * 0.2f, -up, HoldMag));
+                SlideKeys(k, pg, gR, PistolSlideTimingTac, 0.8f);                                  // 슬라이드 당김 (기본과 같은 동작, 시점만 뒤로)
                 k.Add(new Key(1f, true, gL, cupF, cupN, CupHand));
                 p.draw = 0.21f; p.grab = 0.39f; p.insert = 0.57f; p.stow = 0.74f; p.timeScale = 1.4f;
+                if (rig != null) p.charge = PistolSlideTimingTac;
                 return p;
             }
             bool top = magBox.HasValue && magBox.Value.center.y > Mathf.Max(gR.y, gL.y) + 0.03f;

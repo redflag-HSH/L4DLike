@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using static L4D.EditorTools.L4DBuildUtil;
@@ -39,7 +40,9 @@ namespace L4D.EditorTools
             Material tan = Mat("Gun_Tan", new Color(0.42f, 0.37f, 0.28f), 0.3f);
             Material flash = UnlitMat("MuzzleFlash", new Color(1f, 0.8f, 0.4f, 1f), false);
 
-            db.pistol = Weapon("Pistol", resetStats, BuildPistol(metal, polymer, flash), d =>
+            // 권총 = GRAVE 18 REV (외부 에셋, 없으면 프리미티브)
+            GameObject pistolModel = CharacterModelFactory.LoadOrBuildPistol(flash);
+            db.pistol = Weapon("Pistol", resetStats, pistolModel != null ? pistolModel : BuildPistol(metal, polymer, flash), d =>
             {
                 d.displayName = "권총";
                 d.slot = WeaponSlot.Secondary; d.fireMode = FireMode.Semi;
@@ -136,6 +139,14 @@ namespace L4D.EditorTools
             EditorUtility.SetDirty(db);
             AssetDatabase.SaveAssets();
             return db;
+        }
+
+        // 무기 데이터·모델 연결만 다시 (씬 빌드 없이, 스탯은 그대로). invoke L4D.EditorTools.WeaponFactory.BuildAllNow
+        public static string BuildAllNow()
+        {
+            GameDatabase db = BuildAll();
+            AssetDatabase.SaveAssets();
+            return string.Join(" ", db.Weapons.Where(d => d != null).Select(d => $"{d.name}={(d.modelPrefab != null ? d.modelPrefab.name : "-")}"));
         }
 
         // 탄약량 (2026-10-08 사용자 요청): 예비탄 = 탄창 3개분, 돌격소총 탄창 30발, 권총도 예비탄 유한

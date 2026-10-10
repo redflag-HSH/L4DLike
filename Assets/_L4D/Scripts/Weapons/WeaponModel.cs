@@ -43,6 +43,7 @@ namespace L4D
             }
             if (flashLight != null) flashLight.enabled = true;
             if (gunAnimator != null) gunAnimator.Shot();
+            if (reloadRig != null) reloadRig.Shot();
         }
 
         void LateUpdate()

@@ -71,7 +71,9 @@ namespace L4D.EditorTools
             if (rifleMag == null) rifleMag = BoxMag("ReloadProp_RifleMag", new Vector3(0.032f, 0.15f, 0.055f), polymer, brass);
             GameObject smgMag = BakeMag("ReloadProp_TKB19Mag", db.smg, "mag.001");
             if (smgMag == null) smgMag = BoxMag("ReloadProp_SMGMag", new Vector3(0.03f, 0.14f, 0.035f), polymer, brass);
-            GameObject pistolMag = BoxMag("ReloadProp_PistolMag", new Vector3(0.022f, 0.11f, 0.03f), metal, brass);
+            GameObject pistolMag = BakeMag("ReloadProp_GraveMag", db.pistol, CharacterModelFactory.GraveMag);
+            bool realPistolMag = pistolMag != null;
+            if (pistolMag == null) pistolMag = BoxMag("ReloadProp_PistolMag", new Vector3(0.022f, 0.11f, 0.03f), metal, brass);
             GameObject huntMag = BoxMag("ReloadProp_HuntingMag", new Vector3(0.03f, 0.065f, 0.075f), metal, brass);
             GameObject shell = Shell("ReloadProp_Shell", red, brass);
 
@@ -95,7 +97,8 @@ namespace L4D.EditorTools
             }
             else set += Defaults(db.assaultRifle, reset, MagProp(rifleMag, 0.62f), new Vector2(0.2f, 0.62f));
             set += Defaults(db.huntingRifle, reset, MagProp(huntMag, 0.66f), new Vector2(0.2f, 0.66f));
-            set += Defaults(db.pistol, reset, new ReloadProp
+            if (realPistolMag) set += PistolDefaults(db.pistol, reset, pistolMag);
+            else set += Defaults(db.pistol, reset, new ReloadProp
             {
                 prefab = pistolMag, hand = 0, windows = new[] { new Vector2(0.36f, 0.62f) },
                 position = new Vector3(0f, 0.06f, -0.005f), rotation = new Vector3(0f, -15f, 0f), dropWindow = -1,
@@ -124,6 +127,25 @@ namespace L4D.EditorTools
                 prefab = mag, hand = 0, windows = new[] { new Vector2(0.2f, 0.34f), new Vector2(0.54f, insert) }, // 새 탄창은 손이 주머니를 떠날 때부터
                 position = new Vector3(0f, half + 0.01f, -0.01f), rotation = new Vector3(0f, -75f, 0f), dropWindow = 0,
             };
+        }
+
+        // 권총(GRAVE, 실제 탄창 부품): 재장전을 시작하면 끼운 탄창이 빠져 떨어지고(오른손 기준 자리 0.04~0.07 → 물리로 떨어짐, 기본 재장전 = 남은 탄 버림),
+        // 주머니에서 꺼낸 새 탄창(0.36~)을 끼운다(0.6, 팔 클립의 끼움 키 = 소리). 총 탄창은 0.04~0.6 숨김
+        static int PistolDefaults(WeaponData d, bool reset, GameObject mag)
+        {
+            if (d == null || mag == null) return 0;
+            if (d.arms == null) d.arms = new WeaponArmPose();
+            reset |= _resetOnly != null && string.Equals(_resetOnly, d.name, System.StringComparison.OrdinalIgnoreCase);
+            if (!reset && d.arms.reloadProps != null && d.arms.reloadProps.Length > 0) return 0;
+            var fresh = new ReloadProp { prefab = mag, hand = 0, windows = new[] { new Vector2(0.36f, 0.6f) }, position = new Vector3(0f, 0.06f, 0f), dropWindow = -1 };
+            var dropped = new ReloadProp { prefab = mag, hand = 1, windows = new[] { new Vector2(0.04f, 0.07f) }, position = new Vector3(0f, 0f, -0.08f), dropWindow = 0, spent = true };
+            d.arms.reloadProps = new[] { fresh, dropped };
+            d.arms.hideMagazine = new Vector2(0.04f, 0.6f);
+            AlignMagProp(d, fresh);
+            // 빠지는 탄창: 손잡이를 쥔 오른손 기준으로 총의 탄창 자리
+            if (d.arms.HasReload && MagCenter(d, out Vector3 center)) AlignAt(d.arms.SampleReload(0.045f).right, center, dropped);
+            EditorUtility.SetDirty(d);
+            return 1;
         }
 
         static int Defaults(WeaponData d, bool reset, ReloadProp prop, Vector2 hide)
@@ -208,7 +230,7 @@ namespace L4D.EditorTools
         static bool MagCenter(WeaponData d, out Vector3 center)
         {
             center = default;
-            string name = d.name == "AssaultRifle" ? "GMAG20rnAni" : d.name == "SMG" ? "mag.001" : null;
+            string name = d.name == "AssaultRifle" ? "GMAG20rnAni" : d.name == "SMG" ? "mag.001" : d.name == "Pistol" ? CharacterModelFactory.GraveMag : null;
             if (name == null || !MagBounds(d, name, out Bounds b)) return false;
             center = b.center;
             return true;

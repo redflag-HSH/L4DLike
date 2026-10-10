@@ -13,10 +13,10 @@ namespace L4D.EditorTools
     // 외부 아바타/총 에셋 → 게임용 표현 프리팹 (Generated/Prefabs/Characters).
     //  - 생존자 모델: ENO(기본 검정 / ALTGEAR 멀티캠, 씬에 배치된 인스턴스를 복제해 씬의 머티리얼/옷 설정 유지), Rastachka
     //    손에 들 총·권총·슬링, VRChat/FinalIK 스크립트·오디오·카메라·콜라이더·파티클을 떼고 휴머노이드 Animator 만 남긴다 (SurvivorModel 이 머슬로 움직임)
-    //  - 총: GSR(ENO 의 소총, 원본 볼트/탄창/장전 손잡이 애니메이션 포함) → 돌격소총, TKB-19(Rastachka 의 총) → SMG
+    //  - 총: GSR(ENO 의 소총, 원본 볼트/탄창/장전 손잡이 애니메이션 포함) → 돌격소총, TKB-19(Rastachka 의 총) → SMG, GRAVE 18 REV(Tier6) → 권총 (.Pistol.cs)
     //    무기 규약에 맞춘다: +Z = 총구, 원점 = 개머리 끝(가장 뒤), y = 총열 높이
     // 원본 에셋이 없으면 null → 프리미티브 모델을 그대로 쓴다.
-    public static class CharacterModelFactory
+    public static partial class CharacterModelFactory
     {
         const string Dir = PrefabDir + "/Characters";
         const string EnoScene = "Assets/ENO3D/_ENO3D.unity";
@@ -34,10 +34,10 @@ namespace L4D.EditorTools
         {
             Material flash = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialDir}/MuzzleFlash.mat");
             GameObject[] m = BuildSurvivorModels();
-            GameObject rifle = BuildGsrRifle(flash), smg = BuildTkbSmg(flash);
+            GameObject rifle = BuildGsrRifle(flash), smg = BuildTkbSmg(flash), pistol = BuildGravePistol(flash);
             GameDatabase db = WeaponFactory.BuildAll();
             NetBuildUtil.BuildAll(db); // 생존자 네트워크 프리팹(SurvivorModel 포함) 갱신
-            Debug.Log($"[L4D] 생존자 모델 {m.Count(x => x != null)}/4, 돌격소총 {(rifle != null ? "GSR" : "없음")}, SMG {(smg != null ? "TKB-19" : "없음")}");
+            Debug.Log($"[L4D] 생존자 모델 {m.Count(x => x != null)}/4, 돌격소총 {(rifle != null ? "GSR" : "없음")}, SMG {(smg != null ? "TKB-19" : "없음")}, 권총 {(pistol != null ? "GRAVE" : "없음")}");
         }
 
         // 씬 빌드용: 이미 만든 프리팹이 있으면 그대로 (다시 만들려면 메뉴 Build Character Models)

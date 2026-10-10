@@ -6,6 +6,7 @@ namespace L4D
     // 재장전 진행도와 무기 팔 자세의 시점(WeaponArmPose.charge)으로 매 프레임 자세를 정한다 → 왼손 팔 클립(손잡이를 잡고 당김)과 같은 시점.
     // ReloadPropDriver 가 손 IK 뒤에 부른다 (총 Animator 뒤라 덮어씀). 이 부품이 있는 총은 총 애니메이터의 재장전 트리거(탄창 빼기/끼우기/손잡이 툭)를
     // 쓰지 않는다(WeaponModel.Reload*) — 탄창은 손이 들고 나가고(장전 소품), 손잡이는 여기서 움직인다
+    // 권총(GRAVE)은 슬라이드가 블렌드 셰이프(SLIDE)라 당김을 셰이프 무게로: 재장전 때 왼손이 잡아 당기고, 사격할 때마다 한 번 뒤로 갔다 온다(cycleOnFire) + 방아쇠 셰이프
     public class GunReloadRig : MonoBehaviour
     {
         [Tooltip("꺾이는 장전 손잡이 (로컬 y 축으로 foldAngle)")]
@@ -18,10 +19,23 @@ namespace L4D
         public Transform[] slides = new Transform[0];
         [Tooltip("당겼을 때 slides 의 로컬 위치 변화 (부모 로컬, m)")]
         public Vector3 pullLocal = new Vector3(0f, -0.0874f, 0f);
+        [Tooltip("당김·방아쇠를 블렌드 셰이프로 움직이는 렌더러 (권총 슬라이드)")]
+        public SkinnedMeshRenderer blendTarget;
+        [Tooltip("당김 블렌드 셰이프 번호 (무게 100 = 다 당김, -1 = 없음)")]
+        public int pullShape = -1;
+        [Tooltip("방아쇠 블렌드 셰이프 번호 (사격할 때 당김, -1 = 없음)")]
+        public int triggerShape = -1;
+        [Tooltip("다 당겼을 때 당김 부품이 뒤로 가는 거리 (총 로컬 m, 팔 클립의 손 키와 맞춘다)")]
+        public float travel;
+        [Tooltip("사격할 때마다 당김 부품이 뒤로 갔다 온다 (권총 슬라이드 블로백)")]
+        public bool cycleOnFire;
+        [Tooltip("사격 한 번의 슬라이드 왕복 시간 (초)")]
+        public float cycleTime = 0.09f;
 
         Quaternion _handleRest, _altRest;
         Vector3[] _slideRest;
         bool _init, _posed;
+        float _shotAt = -9f;
 
         public float Fold { get; private set; }
         public float Pull { get; private set; }
@@ -38,6 +52,9 @@ namespace L4D
 
         void Awake() => Init();
 
+        // 사격 (WeaponModel.PlayFlash — 원격 피어도 총성과 같은 시점)
+        public void Shot() => _shotAt = Time.time;
+
         // progress < 0 = 재장전 아님 (쉬는 자세로 한 번 되돌린 뒤엔 건드리지 않음 — 총 Animator 의 사격 볼트 등이 그대로)
         public void Apply(Vector4 charge, float progress)
         {
@@ -53,15 +70,28 @@ namespace L4D
                 float back = Mathf.InverseLerp(charge.z, Mathf.Lerp(charge.z, charge.w, 0.3f), progress);
                 pull = pullOut * (1f - back * back);
             }
+            // 사격: 슬라이드가 빠르게 뒤로(30%) → 스프링으로 돌아옴, 방아쇠는 그동안 당김
+            float shot = Time.time - _shotAt;
+            if (cycleOnFire && shot < cycleTime)
+            {
+                float u = shot / cycleTime;
+                pull = Mathf.Max(pull, u < 0.3f ? Smooth(u / 0.3f) : 1f - Smooth((u - 0.3f) / 0.7f));
+            }
+            float trigger = triggerShape >= 0 && shot < cycleTime ? 1f : 0f;
             Fold = fold;
             Pull = pull;
-            bool posed = fold > 0f || pull > 0f;
+            bool posed = fold > 0f || pull > 0f || trigger > 0f;
             if (!posed && !_posed) return;
             _posed = posed;
             if (handle != null) handle.localRotation = _handleRest * Quaternion.Euler(0f, foldAngle * fold, 0f);
             if (handleAlt != null) handleAlt.localRotation = _altRest * Quaternion.Euler(0f, altFoldAngle * fold, 0f);
             for (int i = 0; i < slides.Length; i++)
                 if (slides[i] != null) slides[i].localPosition = _slideRest[i] + pullLocal * pull;
+            if (blendTarget != null)
+            {
+                if (pullShape >= 0) blendTarget.SetBlendShapeWeight(pullShape, pull * 100f);
+                if (triggerShape >= 0) blendTarget.SetBlendShapeWeight(triggerShape, trigger * 100f);
+            }
         }
 
         static float Smooth(float t) => t * t * (3f - 2f * t);
