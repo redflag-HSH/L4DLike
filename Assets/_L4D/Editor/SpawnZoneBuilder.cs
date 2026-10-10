@@ -118,6 +118,31 @@ namespace L4D.EditorTools
             return sb.ToString();
         }
 
+        // 진단: 열린 씬의 구역 수 + 기즈모 표시 상태 (스크립트별 기즈모 켜짐 = Gizmos 메뉴, Scene 뷰 Gizmos 토글)
+        // invoke L4D.EditorTools.SpawnZoneBuilder.GizmoInfo
+        public static string GizmoInfo(string _)
+        {
+            var sb = new StringBuilder();
+            var zones = Object.FindObjectsByType<SpawnZone>(FindObjectsInactive.Include);
+            sb.Append($"scene={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} zones={zones.Length} active={System.Array.FindAll(zones, z => z.isActiveAndEnabled).Length}");
+            foreach (SceneView v in SceneView.sceneViews)
+                sb.Append($" | sceneView drawGizmos={v.drawGizmos} cam={v.camera.transform.position:F0}");
+            var au = typeof(Editor).Assembly.GetType("UnityEditor.AnnotationUtility");
+            var get = au?.GetMethod("GetAnnotations", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            if (get != null)
+            {
+                foreach (object a in (System.Array)get.Invoke(null, null))
+                {
+                    var t = a.GetType();
+                    string cls = (string)t.GetField("scriptClass").GetValue(a);
+                    if (cls != "SpawnZone" && cls != "TeamSpawn" && cls != "ZombieNest" && cls != "HumanCamp") continue;
+                    sb.Append($" | {cls} gizmo={t.GetField("gizmoEnabled").GetValue(a)} icon={t.GetField("iconEnabled").GetValue(a)} flags={t.GetField("flags").GetValue(a)}");
+                }
+            }
+            else sb.Append(" | AnnotationUtility 없음");
+            return sb.ToString();
+        }
+
         // 테스트 야드 (x,z ∈ [-44, 44], 시작 (0,-30)): 가장자리 네 곳
         public static void TestYard()
         {
