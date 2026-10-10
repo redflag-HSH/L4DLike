@@ -165,6 +165,14 @@ namespace L4D
                         m++;
                     }
                     return $"character shadows={on} ({m} renderers)";
+                case "far":
+                    // 시야 거리: 1 = 안개로 정한 값 (ThirdPersonCamera), 0 = 예전 300m
+                    Camera cam = Camera.main;
+                    if (cam == null) return "no camera";
+                    var tpc = cam.GetComponent<ThirdPersonCamera>();
+                    float cut = ThirdPersonCamera.FogCutoffDistance(tpc != null ? tpc.fogFarClipVisibility : 0.01f);
+                    cam.farClipPlane = on && cut > 0f ? Mathf.Clamp(cut, tpc != null ? tpc.minFarClip : 60f, 300f) : 300f;
+                    return $"camFar={cam.farClipPlane:F0}";
                 case "mpb":
                     // 감염자 렌더러의 MaterialPropertyBlock 을 잠시 지운다 (GPU Resident Drawer 인스턴싱에서 빠지는지 확인)
                     int k = 0;

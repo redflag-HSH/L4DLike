@@ -57,6 +57,14 @@ namespace L4D
         [Tooltip("카메라가 내 몸(가슴~머리)에서 이만큼 안으로 붙으면 내 캐릭터도 반투명으로 (벽에 밀린 어깨 너머 카메라)")]
         public float selfFadeDistance = 0.35f;
 
+        [Header("View Distance (안개)")]
+        [Tooltip("시야 거리(farClipPlane)를 안개가 거의 다 덮는 거리로 줄인다 — 카메라 배경이 안개 색이라 화면 차이 없이 먼 렌더러를 그리지 않는다. 끄면 카메라 값 그대로")]
+        public bool fogFarClip = true;
+        [Tooltip("안개를 지나 이 비율만큼만 보이는 거리에서 자른다 (0.01 = 1%)")]
+        public float fogFarClipVisibility = 0.01f;
+        [Tooltip("안개가 아주 짙어도 이보다 가깝게는 자르지 않는다 (m)")]
+        public float minFarClip = 60f;
+
         [Header("Kick / Shake")]
         public float kickReturnSpeed = 12f;
         public float shakeDecay = 6f;
@@ -98,6 +106,28 @@ namespace L4D
             _lookPos = transform.position;
             _lookRot = transform.rotation;
             if (GetComponent<ScopeView>() == null) gameObject.AddComponent<ScopeView>();
+            ApplyFogFarClip();
+        }
+
+        // 안개가 visibility 만큼만 남기는 거리 (m, 안개가 없으면 -1). URP 와 같은 식: 지수 = exp(-밀도·z), 지수 제곱 = exp(-(밀도·z)²), 선형 = 끝 거리
+        public static float FogCutoffDistance(float visibility)
+        {
+            if (!RenderSettings.fog) return -1f;
+            float d = RenderSettings.fogDensity;
+            switch (RenderSettings.fogMode)
+            {
+                case FogMode.Linear: return RenderSettings.fogEndDistance;
+                case FogMode.Exponential: return d > 0f ? -Mathf.Log(visibility) / d : -1f;
+                default: return d > 0f ? Mathf.Sqrt(-Mathf.Log(visibility)) / d : -1f;
+            }
+        }
+
+        // 시야 거리 = 씬 안개가 1% 만 남기는 거리 (최대 = 씬에 저장된 값 300m). 2026-10-10 성능: 오픈 미션 300 → 204m, 챕터 1 300 → 77m
+        void ApplyFogFarClip()
+        {
+            if (!fogFarClip) return;
+            float cut = FogCutoffDistance(fogFarClipVisibility);
+            if (cut > 0f) Cam.farClipPlane = Mathf.Min(Mathf.Max(cut, minFarClip), Cam.farClipPlane);
         }
 
         void Start()

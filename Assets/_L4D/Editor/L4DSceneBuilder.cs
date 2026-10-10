@@ -30,6 +30,8 @@ namespace L4D.EditorTools
         //   + BatchRendererGroup 셰이더 변형 유지(빌드에서 빠지면 GPU 기반 렌더링이 꺼진다) + 정적 배칭 끔(메시를 합치면 인스턴싱이 안 된다)
         //   + GPU 오클루전 컬링 + 작은 메시 컬링(화면 0.5%). 측정(개발 빌드, 오픈 미션 가장 무거운 시점): 정적 배칭 6.3ms → GRD 만 8.0ms(느려짐)
         //   → GRD + 오클루전 4.7ms. 다른 시점·챕터 1 은 ±0.4ms 로 비슷. 첫 플레이어 빌드는 셰이더 변형 때문에 ~24분
+        public const int ShadowCascades = 2;
+
         public static string SetupRendering(bool gpuDriven, bool occlusion = false, float smallMeshPercent = 0f)
         {
             var sb = new System.Text.StringBuilder();
@@ -40,8 +42,11 @@ namespace L4D.EditorTools
                 urp.gpuResidentDrawerMode = gpuDriven ? UnityEngine.Rendering.GPUResidentDrawerMode.InstancedDrawing : UnityEngine.Rendering.GPUResidentDrawerMode.Disabled;
                 urp.gpuResidentDrawerEnableOcclusionCullingInCameras = gpuDriven && occlusion;
                 urp.smallMeshScreenPercentage = gpuDriven ? smallMeshPercent : 0f;
+                // 해 그림자 단계 (2026-10-10 성능: 4단계는 캐릭터를 단계마다 다시 그려 드로우콜의 절반이 그림자 패스였다 → 2단계, 가까운 25% = 12.5m)
+                urp.shadowCascadeCount = Mathf.Min(urp.shadowCascadeCount, ShadowCascades); // 줄이기만 (모바일 에셋은 1단계 그대로)
+                urp.cascade2Split = 0.25f;
                 EditorUtility.SetDirty(urp);
-                sb.Append($"{urp.name}={urp.gpuResidentDrawerMode}/occ={urp.gpuResidentDrawerEnableOcclusionCullingInCameras}/small={urp.smallMeshScreenPercentage} ");
+                sb.Append($"{urp.name}={urp.gpuResidentDrawerMode}/occ={urp.gpuResidentDrawerEnableOcclusionCullingInCameras}/small={urp.smallMeshScreenPercentage}/cascades={urp.shadowCascadeCount} ");
             }
             // BatchRendererGroup 셰이더 변형: 모두 유지 (읽기 전용 프로퍼티라 GraphicsSettings 에셋의 직렬화 값을 바꾼다)
             Object[] graphics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
