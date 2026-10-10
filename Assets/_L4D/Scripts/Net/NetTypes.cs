@@ -34,6 +34,7 @@ namespace L4D
         public sbyte current;   // 슬롯 번호, -1 = 없음
         public short primaryMag, primaryReserve, secondaryMag, secondaryReserve; // 권총도 예비탄이 유한 (2026-10-08)
         public bool reloading;
+        public bool tactical;   // 전술 재장전 (탄 보존 벨트 — 재장전을 시작할 때 정함)
 
         public static LoadoutNet Empty => new LoadoutNet { primary = -1, secondary = -1, current = -1 };
     }

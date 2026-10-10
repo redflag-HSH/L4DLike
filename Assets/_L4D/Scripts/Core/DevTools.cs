@@ -216,7 +216,7 @@ namespace L4D
             WeaponModel m = w.Model;
             string rig = m != null && m.reloadRig != null ? $" fold={m.reloadRig.Fold:F2} pull={m.reloadRig.Pull:F2}" : "";
             string rounds = m != null && m.rounds != null ? $" magShown={m.rounds.Shown}" : "";
-            return $"reloading={w.IsReloading} p={w.ReloadProgress:F2}{rig}{rounds} mag={(w.Current != null ? w.Current.magazine : -1)}" +
+            return $"reloading={w.IsReloading} tac={w.TacticalReload} p={w.ReloadProgress:F2}{rig}{rounds} mag={(w.Current != null ? w.Current.magazine : -1)}" +
                    $" magObj={(m != null && m.magazine != null ? m.magazine.activeSelf.ToString() : "-")}";
         }
 

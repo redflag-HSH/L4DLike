@@ -288,8 +288,17 @@ namespace L4D.EditorTools
                 var so = new SerializedObject(pw);
                 so.Update();
                 EditorGUI.BeginChangeCheck();
-                EditorGUILayout.PropertyField(so.FindProperty("arms.reloadProps"), new GUIContent("소품"), true);
-                EditorGUILayout.PropertyField(so.FindProperty("arms.hideMagazine"), new GUIContent("총 탄창 숨김 구간"));
+                if (_rig.IsTacticalClip)
+                {
+                    // 전술 재장전 클립: 새 탄창 · 뺀 탄창(spent) 두 소품
+                    EditorGUILayout.PropertyField(so.FindProperty("arms.tactical.props"), new GUIContent("소품 (전술)"), true);
+                    EditorGUILayout.PropertyField(so.FindProperty("arms.tactical.hideMagazine"), new GUIContent("총 탄창 숨김 구간 (전술)"));
+                }
+                else
+                {
+                    EditorGUILayout.PropertyField(so.FindProperty("arms.reloadProps"), new GUIContent("소품"), true);
+                    EditorGUILayout.PropertyField(so.FindProperty("arms.hideMagazine"), new GUIContent("총 탄창 숨김 구간"));
+                }
                 if (EditorGUI.EndChangeCheck())
                 {
                     so.ApplyModifiedProperties();

@@ -26,6 +26,7 @@ namespace L4D
             public float armWeight;      // 무기 팔 레이어 목표 가중치
             public float reloadWeight;   // 0 = 유지, 1 = 재장전 클립
             public float reloadProgress; // 0~1
+            public bool reloadTactical;  // 전술 재장전 클립 (WeaponArmPose.tactical, 없으면 기본 재장전)
             public float grounded;       // 0~1: 달리기 속도에서도 걷기 클립을 섞어 체공 없이 낮게 (차분한 걸음)
             public bool sprinting;       // 스프린트 상태면 스프린트 클립 (차분한 걸음일 때)
             public float actionAir;      // 동작 클립 가중치: 뛰어든 공중
@@ -60,7 +61,7 @@ namespace L4D
         AnimationMixerPlayable _locoMixer, _arms;
         readonly AnimationClipPlayable[] _clips;
         readonly float[] _weights;
-        AnimationClipPlayable _hold, _reload;
+        AnimationClipPlayable _hold, _reload, _reloadTac;
         WeaponArmPose _armPose;
         float _phase, _idleTime, _airTime, _armWeight, _movingW, _sprintW, _dirAngle;
         int _steps;
@@ -158,7 +159,7 @@ namespace L4D
                 _graph.Connect(_clips[i], 0, _locoMixer, i);
             }
 
-            _arms = AnimationMixerPlayable.Create(_graph, 2);
+            _arms = AnimationMixerPlayable.Create(_graph, 3);
             _graph.Connect(_arms, 0, _layers, 1);
             var mask = new AvatarMask();
             for (var p = AvatarMaskBodyPart.Root; p < AvatarMaskBodyPart.LastBodyPart; p++)
@@ -220,6 +221,7 @@ namespace L4D
             _armPose = pose;
             if (_hold.IsValid()) { _graph.Disconnect(_arms, 0); _hold.Destroy(); }
             if (_reload.IsValid()) { _graph.Disconnect(_arms, 1); _reload.Destroy(); }
+            if (_reloadTac.IsValid()) { _graph.Disconnect(_arms, 2); _reloadTac.Destroy(); }
             if (pose == null || pose.hold == null) return;
             // 발 IK 끔: 팔 클립의 서 있는 다리 자세에서 나온 발 목표가 아바타 마스크와 상관없이 발을 끌어당긴다
             // (엎드림 클립에서 다리가 몸 쪽으로 접혔다)
@@ -231,6 +233,12 @@ namespace L4D
                 _reload = AnimationClipPlayable.Create(_graph, pose.reload);
                 _reload.SetApplyFootIK(false);
                 _graph.Connect(_reload, 0, _arms, 1);
+            }
+            if (pose.HasTactical)
+            {
+                _reloadTac = AnimationClipPlayable.Create(_graph, pose.tactical.clip);
+                _reloadTac.SetApplyFootIK(false);
+                _graph.Connect(_reloadTac, 0, _arms, 2);
             }
         }
 
@@ -386,11 +394,14 @@ namespace L4D
             _layers.SetInputWeight(1, _armWeight);
             if (_hold.IsValid())
             {
-                float rw = _reload.IsValid() ? s.reloadWeight : 0f;
+                bool tac = s.reloadTactical && _reloadTac.IsValid();
+                float rw = _reload.IsValid() || tac ? s.reloadWeight : 0f;
                 _arms.SetInputWeight(0, 1f - rw);
-                _arms.SetInputWeight(1, rw);
+                _arms.SetInputWeight(1, tac ? 0f : rw);
+                _arms.SetInputWeight(2, tac ? rw : 0f);
                 _hold.SetTime(0f);
                 if (_reload.IsValid()) _reload.SetTime(Mathf.Clamp01(s.reloadProgress) * _armPose.reload.length);
+                if (_reloadTac.IsValid()) _reloadTac.SetTime(Mathf.Clamp01(s.reloadProgress) * _armPose.tactical.clip.length);
             }
             _graph.Evaluate(0f);
         }

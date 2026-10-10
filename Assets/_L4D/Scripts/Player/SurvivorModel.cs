@@ -171,7 +171,7 @@ namespace L4D
         public float StepMoving => Animated ? _animator.Moving : 0f;
         public string AnimInfo => Animated
             ? $"{_animator.Describe()} warp={_warp:F0} back={_backward} proc={ProceduralWeight:F2} gunPose={_gunPose} reload={_reloadBlend:F2} foot=({_footOffset[0]:F2},{_footOffset[1]:F2}) pelvis={_pelvisDrop:F2} lock=({_lockW[0]:F1},{_lockW[1]:F1}) clipFootL={(_model != null ? transform.InverseTransformPoint(_clipFoot[0]) : Vector3.zero):F2} " +
-              $"reloadP={(weapons != null ? weapons.ReloadProgress : 0f):F2} leftGunW={_dbgLeftW:F2} leftInGun={_dbgLeftGun:F2} leftErr={_dbgLeftErr:F3}"
+              $"reloadP={(weapons != null ? weapons.ReloadProgress : 0f):F2} tac={(weapons != null && weapons.TacticalReload)} leftGunW={_dbgLeftW:F2} leftInGun={_dbgLeftGun:F2} leftErr={_dbgLeftErr:F3}"
             : "procedural";
         // 클립 대신 절차 자세를 쓰는 비율 (다운·사망·제압·파쿠르)
         float ProceduralWeight => Mathf.Max(Mathf.Max(Mathf.Max(_down, _pinned), Mathf.Max(_vault, Mathf.Max(_mantle, _slide))), Mathf.Max(Lie, _kneel));
@@ -240,7 +240,7 @@ namespace L4D
             WeaponData d = weapons.Current != null ? weapons.Current.data : null;
             bool reloading = weapons.IsReloading && !weapons.Holstered && _deadS < 0.5f;
             _props.Update(d != null ? d.arms : null, weapons.Model, reloading ? weapons.ReloadProgress : -1f, _hand, _middle, _index, _little, _palmLength, true,
-                weapons.Current != null ? weapons.Current.magazine : -1, d != null ? d.magazineSize : -1);
+                weapons.Current != null ? weapons.Current.magazine : -1, d != null ? d.magazineSize : -1, weapons.TacticalReload);
         }
 
         // 프리미티브 몸 렌더러 (조준 피벗 아래 = 아이템/손전등은 유지)
@@ -472,6 +472,7 @@ namespace L4D
             armWeight = _gunPose ? 1f : 0f,
             reloadWeight = _reloadBlend,
             reloadProgress = weapons != null ? weapons.ReloadProgress : 0f,
+            reloadTactical = weapons != null && weapons.TacticalReload,
             grounded = RawClips ? 0f : G.grounded,
             sprinting = motor.IsSprinting,
             actionAir = DiveClips ? _diveS : 0f,
@@ -983,7 +984,7 @@ namespace L4D
             {
                 // 무기 팔 클립에서 구운 손 자세 (총 기준 손은 총을 따라가고, 탄창 주머니 같은 몸 기준 손은 가슴을 따라간다). 손가락은 클립 그대로
                 WeaponArmPose ap = weapons.Current.data.arms;
-                ArmSample smp = _reloadBlend > 0.001f ? ArmSample.Lerp(ap.holdSample, ap.SampleReload(weapons.ReloadProgress), _reloadBlend) : ap.holdSample;
+                ArmSample smp = _reloadBlend > 0.001f ? ArmSample.Lerp(ap.holdSample, ap.SampleReload(weapons.ReloadProgress, weapons.TacticalReload), _reloadBlend) : ap.holdSample;
                 Quaternion bodyRot = _chest.rotation * Quaternion.Inverse(_chestBindRel);
                 PoseHand(smp.left, 0, gun.transform, bodyRot, out tl, out fl, out nl, out pl);
                 _dbgLeftW = smp.left.gunWeight;

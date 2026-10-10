@@ -54,6 +54,8 @@ namespace L4D
         public Vector3 rotation;
         [Tooltip("이 번호의 구간이 끝날 때 손에서 놓아 떨어뜨린다 (-1 = 없음, 빈 탄창 버리기)")]
         public int dropWindow = -1;
+        [Tooltip("모든 구간에서 뺀 탄창 (남은 탄 표시). 끄면 구간이 둘 이상일 때 첫 구간만 뺀 탄창, 나머지는 가득 찬 새 탄창")]
+        public bool spent;
     }
 
     [Serializable]
@@ -75,17 +77,58 @@ namespace L4D
         [Tooltip("장전 손잡이 당김 시점 (총에 GunReloadRig 가 있을 때, 재장전 진행도): x = 손잡이를 잡고 꺾기 시작, y = 다 꺾음·당기기 시작, " +
                  "z = 다 당김(놓음 — 커버가 튀어 돌아감, 장전 끝 소리), w = 손잡이 접힘. x < 0 = 없음. 왼손 팔 클립의 손잡이 키와 맞춘다")]
         public Vector4 charge = new Vector4(-1f, 0f, 0f, 0f);
+        [Tooltip("전술 재장전 (Tac) — 탄 보존 벨트(BeltAbility.AmmoRetention)를 찼을 때. 비어 있으면 기본 재장전")]
+        public ReloadVariant tactical = new ReloadVariant();
+
+        public const float DefaultInsert = 0.6f; // 기본 재장전의 탄창 끼움 시점 (소리·총 애니메이션)
 
         public bool HasHold => baked && hold != null;
         public bool HasCharge => charge.x >= 0f;
         public bool HasReload => baked && reload != null && reloadSamples != null && reloadSamples.Length >= 2;
+        public bool HasTactical => baked && tactical != null && tactical.clip != null && tactical.samples != null && tactical.samples.Length >= 2;
 
-        public ArmSample SampleReload(float t)
+        // tac = 전술 재장전을 원함 → 있으면 그 값, 없으면 기본 재장전 값
+        bool Tac(bool tac) => tac && HasTactical;
+        public AnimationClip ReloadClip(bool tac) => Tac(tac) ? tactical.clip : reload;
+        public ReloadProp[] Props(bool tac) => Tac(tac) ? tactical.props : reloadProps;
+        public Vector2 HideMagazine(bool tac) => Tac(tac) ? tactical.hideMagazine : hideMagazine;
+        public Vector4 Charge(bool tac) => Tac(tac) ? tactical.charge : charge;
+        public bool HasChargeFor(bool tac) => Charge(tac).x >= 0f;
+        public float Insert(bool tac) => Tac(tac) ? tactical.insert : DefaultInsert;
+        public float TimeScale(bool tac) => Tac(tac) ? Mathf.Max(0.1f, tactical.timeScale) : 1f;
+
+        public ArmSample SampleReload(float t) => SampleReload(t, false);
+
+        public ArmSample SampleReload(float t, bool tac)
         {
-            if (!HasReload) return holdSample;
-            float x = Mathf.Clamp01(t) * (reloadSamples.Length - 1);
-            int i = Mathf.Min((int)x, reloadSamples.Length - 2);
-            return ArmSample.Lerp(reloadSamples[i], reloadSamples[i + 1], x - i);
+            ArmSample[] s = Tac(tac) ? tactical.samples : HasReload ? reloadSamples : null;
+            if (s == null) return holdSample;
+            float x = Mathf.Clamp01(t) * (s.Length - 1);
+            int i = Mathf.Min((int)x, s.Length - 2);
+            return ArmSample.Lerp(s[i], s[i + 1], x - i);
         }
+    }
+
+    // 재장전 변형 (전술 재장전): 원본은 Arms_<무기>_ReloadTac.anim — 허리에서 새 탄창을 꺼내 쥔 채 끼운 탄창을 같은 손으로 잡아 빼고,
+    // 새 탄창을 끼운 뒤 뺀 탄창을 허리 주머니에 넣는다. 나머지(시작·끝, 소총의 장전 손잡이)는 기본 재장전과 같다
+    [Serializable]
+    public class ReloadVariant
+    {
+        [Tooltip("팔·손가락 휴머노이드 클립 (0~1 = 재장전 진행도)")]
+        public AnimationClip clip;
+        [Tooltip("빌더가 clip 에서 균등 간격으로 구운 손 자세")]
+        public ArmSample[] samples = new ArmSample[0];
+        [Tooltip("손에 드는 소품들 (새 탄창 · 뺀 탄창 — 둘 다 왼손)")]
+        public ReloadProp[] props = new ReloadProp[0];
+        [Tooltip("총 모델의 탄창을 숨기는 구간 (x < 0 = 안 숨김)")]
+        public Vector2 hideMagazine = new Vector2(-1f, -1f);
+        [Tooltip("장전 손잡이 당김 시점 (WeaponArmPose.charge 와 같은 뜻, x < 0 = 없음)")]
+        public Vector4 charge = new Vector4(-1f, 0f, 0f, 0f);
+        [Tooltip("새 탄창을 끼우는 순간 (재장전 진행도 — 끼움 소리·총 애니메이션)")]
+        public float insert = DefaultInsert;
+        [Tooltip("재장전 시간 배율 (WeaponData.reloadTime 기준) — 두 탄창을 다루는 만큼 길다")]
+        public float timeScale = 1.25f;
+
+        const float DefaultInsert = WeaponArmPose.DefaultInsert;
     }
 }

@@ -11,6 +11,7 @@ namespace L4D
 
         readonly Transform _parent;
         WeaponArmPose _pose;
+        ReloadProp[] _propSet; // 지금 쓰는 소품 목록 (기본 ↔ 전술 재장전이 바뀌면 다시 만든다)
         GameObject[] _inst = new GameObject[0];
         GameObject[] _source = new GameObject[0];
         MagazineRounds[] _rounds = new MagazineRounds[0];
@@ -32,16 +33,18 @@ namespace L4D
 
         // progress < 0 = 재장전 아님. hands/middle/index/little = [왼, 오른] 손 뼈, allowDrop = 실제 재장전(미리보기는 false)
         // rounds = 지금 탄창의 탄 수 (-1 = 모름/가득): 끼운 탄창·뺀 탄창 소품의 탄 표시(MagazineRounds), 새 탄창은 가득. capacity = 장탄수 (가득의 기준)
+        // tac = 전술 재장전 (WeaponArmPose.tactical 의 소품·숨김 구간·손잡이 시점, 없으면 기본)
         public void Update(WeaponArmPose pose, WeaponModel gun, float progress, Transform[] hand, Transform[] middle, Transform[] index, Transform[] little,
-                           float palmLength, bool allowDrop, int rounds = -1, int capacity = -1)
+                           float palmLength, bool allowDrop, int rounds = -1, int capacity = -1, bool tac = false)
         {
             if (gun != _gun) { ShowGunMag(true); _gun = gun; }
-            if (gun != null && gun.reloadRig != null) gun.reloadRig.Apply(pose != null ? pose.charge : new Vector4(-1f, 0f, 0f, 0f), progress);
+            if (gun != null && gun.reloadRig != null) gun.reloadRig.Apply(pose != null ? pose.Charge(tac) : new Vector4(-1f, 0f, 0f, 0f), progress);
+            Vector2 hideMag = pose != null ? pose.HideMagazine(tac) : new Vector2(-1f, -1f);
             // 끼운 탄창: 새 탄창을 끼운 뒤(숨김 구간 끝)부터는 가득
             if (gun != null && gun.rounds != null)
-                gun.rounds.Set(progress >= 0f && pose != null && pose.hideMagazine.x >= 0f && progress >= pose.hideMagazine.y ? -1 : rounds, capacity);
-            if (pose != _pose) { Clear(); _pose = pose; }
-            ReloadProp[] props = pose != null ? pose.reloadProps : null;
+                gun.rounds.Set(progress >= 0f && hideMag.x >= 0f && progress >= hideMag.y ? -1 : rounds, capacity);
+            ReloadProp[] props = pose != null ? pose.Props(tac) : null;
+            if (pose != _pose || props != _propSet) { Clear(); _pose = pose; _propSet = props; }
             int n = props != null ? props.Length : 0;
             if (_inst.Length != n) Resize(n);
             for (int i = 0; i < n; i++)
@@ -58,8 +61,8 @@ namespace L4D
                     continue;
                 }
                 if (_inst[i] == null || _source[i] != p.prefab) Spawn(i, p.prefab);
-                // 탄창 소품의 탄: 첫 구간(뺀 탄창) = 지금 남은 탄, 그 뒤(새 탄창) = 가득
-                if (_rounds[i] != null) _rounds[i].Set(w == 0 && p.windows.Length > 1 ? rounds : -1, capacity);
+                // 탄창 소품의 탄: 뺀 탄창(spent, 또는 구간이 둘 이상일 때 첫 구간) = 지금 남은 탄, 새 탄창 = 가득
+                if (_rounds[i] != null) _rounds[i].Set(p.spent || (w == 0 && p.windows.Length > 1) ? rounds : -1, capacity);
                 int s = Mathf.Clamp(p.hand, 0, 1);
                 if (hand == null || hand[s] == null || middle[s] == null) continue;
                 Vector3 f = HumanoidIK.FingerDir(hand[s], middle[s]);
@@ -70,7 +73,7 @@ namespace L4D
                 if (!_inst[i].activeSelf) _inst[i].SetActive(true);
             }
             // 총의 탄창: 빠져 있는 구간 동안 숨김
-            bool hide = pose != null && progress >= 0f && pose.hideMagazine.x >= 0f && progress >= pose.hideMagazine.x && progress < pose.hideMagazine.y;
+            bool hide = progress >= 0f && hideMag.x >= 0f && progress >= hideMag.x && progress < hideMag.y;
             ShowGunMag(!hide);
         }
 

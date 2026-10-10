@@ -89,7 +89,7 @@ namespace L4D
         float _aimYaw, _aimPitch, _yawVelocity, _pitchVelocity;
         float _bloom;
         float _nextFireTime;
-        bool _reloading;
+        bool _reloading, _reloadTac;
         float _reloadStart, _reloadEnd;
         float _drawEnd;
         float _lowered, _loweredVelocity;
@@ -116,8 +116,15 @@ namespace L4D
         bool _reloadChargePlayed;
 
         // 장전 손잡이 당김이 있는 총 (GunReloadRig + WeaponArmPose.charge): 장전 끝 소리는 손잡이를 놓는 순간
-        static bool HasCharge(WeaponData d) => d != null && d.arms != null && d.arms.HasCharge && d.modelPrefab != null &&
-                                               d.modelPrefab.TryGetComponent(out WeaponModel m) && m.reloadRig != null;
+        static bool HasCharge(WeaponData d, bool tac) => d != null && d.arms != null && d.arms.HasChargeFor(tac) && d.modelPrefab != null &&
+                                                         d.modelPrefab.TryGetComponent(out WeaponModel m) && m.reloadRig != null;
+
+        // 재장전 길이 / 탄창 끼움 시점 (전술 재장전은 무기 팔 자세의 tactical 값 — 두 탄창을 다루는 만큼 길다)
+        static float ReloadDuration(WeaponData d, bool tac) =>
+            d.shellReload ? d.shellReloadTime : d.reloadTime * (d.arms != null ? d.arms.TimeScale(tac) : 1f);
+        static float InsertAt(WeaponData d, bool tac) => d.arms != null ? d.arms.Insert(tac) : WeaponArmPose.DefaultInsert;
+        // 전술 재장전을 쓸 수 있는 무기 (탄창 무기 + Tac 클립)
+        static bool CanTactical(WeaponData d) => d != null && !d.shellReload && !d.melee && d.arms != null && d.arms.HasTactical;
 
         static readonly Collider[] Overlap = new Collider[128]; // 좀비 한 마리 = 콜라이더 ~10개
         static readonly HashSet<IShoveable> ShovedSet = new HashSet<IShoveable>();
@@ -149,6 +156,8 @@ namespace L4D
         public WeaponInstance GetSlot(WeaponSlot slot) => _slots[(int)slot];
         public WeaponModel Model => _model;
         public bool IsReloading => _reloading;
+        // 마지막(지금) 재장전이 전술 재장전인지 — 팔 클립·장전 소품 선택 (재장전이 끝난 뒤 섞여 돌아가는 동안도 유지)
+        public bool TacticalReload => _reloadTac;
         public float ReloadProgress => _reloading ? Mathf.InverseLerp(_reloadStart, _reloadEnd, Time.time) : 0f;
         public bool IsDrawing => Time.time < _drawEnd;
         public bool IsLowered => _lowered > 0.35f;
@@ -834,8 +843,10 @@ namespace L4D
             WeaponInstance w = Current;
             if (w == null || _reloading || !w.CanReload || IsDrawing) return;
             _reloading = true;
+            // 탄 보존 벨트를 찼으면 전술 재장전 (새 탄창을 먼저 꺼내 쥐고 뺀 탄창을 주머니에 넣는다)
+            _reloadTac = RetainsAmmo && CanTactical(w.data);
             _reloadStart = Time.time;
-            _reloadEnd = Time.time + (w.data.shellReload ? w.data.shellReloadTime : w.data.reloadTime);
+            _reloadEnd = Time.time + ReloadDuration(w.data, _reloadTac);
             _reloadMidPlayed = false;
             _reloadChargePlayed = false;
             PlayWeaponSound(w.data.sounds.reloadStart);
@@ -863,13 +874,13 @@ namespace L4D
             }
 #endif
             WeaponInstance w = Current;
-            if (w != null && !w.data.shellReload && !_reloadMidPlayed && ReloadProgress >= 0.6f)
+            if (w != null && !w.data.shellReload && !_reloadMidPlayed && ReloadProgress >= InsertAt(w.data, _reloadTac))
             {
                 _reloadMidPlayed = true;
                 PlayWeaponSound(w.data.sounds.reloadMid);
                 if (_model != null) _model.ReloadMid();
             }
-            if (w != null && !w.data.shellReload && !_reloadChargePlayed && HasCharge(w.data) && ReloadProgress >= w.data.arms.charge.z)
+            if (w != null && !w.data.shellReload && !_reloadChargePlayed && HasCharge(w.data, _reloadTac) && ReloadProgress >= w.data.arms.Charge(_reloadTac).z)
             {
                 _reloadChargePlayed = true;
                 PlayWeaponSound(w.data.sounds.reloadEnd);
@@ -915,7 +926,7 @@ namespace L4D
                 w.magazine = fresh;
             }
             _reloading = false;
-            if (!HasCharge(w.data)) PlayWeaponSound(w.data.sounds.reloadEnd);
+            if (!HasCharge(w.data, _reloadTac)) PlayWeaponSound(w.data.sounds.reloadEnd);
             if (_model != null) _model.ReloadEnd();
         }
 
@@ -1081,12 +1092,14 @@ namespace L4D
                 secondaryMag = (short)(s != null ? s.magazine : 0),
                 secondaryReserve = (short)(s != null ? s.reserve : 0),
                 reloading = _reloading,
+                tactical = _reloading && _reloadTac,
             };
         }
 
         static bool Same(in LoadoutNet a, in LoadoutNet b) =>
             a.primary == b.primary && a.secondary == b.secondary && a.current == b.current && a.primaryMag == b.primaryMag &&
-            a.primaryReserve == b.primaryReserve && a.secondaryMag == b.secondaryMag && a.secondaryReserve == b.secondaryReserve && a.reloading == b.reloading;
+            a.primaryReserve == b.primaryReserve && a.secondaryMag == b.secondaryMag && a.secondaryReserve == b.secondaryReserve && a.reloading == b.reloading &&
+            a.tactical == b.tactical;
 
         // 복제된 무기 상태를 로컬 슬롯/모델에 반영 (원격 피어, 그리고 소유권을 넘겨받을 때)
         void SyncFromNet(bool silent)
@@ -1103,6 +1116,7 @@ namespace L4D
                 if (!silent && Current != null && Time.timeSinceLevelLoad > 0.5f) PlayWeaponSound(Current.data.sounds.draw);
             }
             _reloading = l.reloading;
+            if (l.reloading) _reloadTac = l.tactical;
             _seenLoadout = l;
         }
 
@@ -1138,11 +1152,13 @@ namespace L4D
                     if (l.reloading && !prev.reloading)
                     {
                         // 원격 재장전 진행도 (팔 클립·총 기울기): 소유자와 같은 길이로 이 피어에서 잰다
+                        bool tac = l.tactical && CanTactical(d);
+                        float len = ReloadDuration(d, tac);
                         _reloadStart = Time.time;
-                        _reloadEnd = Time.time + (d.shellReload ? d.shellReloadTime : d.reloadTime);
+                        _reloadEnd = Time.time + len;
                         PlayWeaponSound(d.sounds.reloadStart);
-                        _remoteMidAt = d.shellReload ? -1f : Time.time + d.reloadTime * 0.6f;
-                        _remoteChargeAt = !d.shellReload && HasCharge(d) ? Time.time + d.reloadTime * d.arms.charge.z : -1f;
+                        _remoteMidAt = d.shellReload ? -1f : Time.time + len * InsertAt(d, tac);
+                        _remoteChargeAt = !d.shellReload && HasCharge(d, tac) ? Time.time + len * d.arms.Charge(tac).z : -1f;
                         if (_model != null && !d.shellReload) _model.ReloadStart();
                     }
                     if (prev.reloading && mag > prevMag && d.shellReload)
@@ -1154,7 +1170,7 @@ namespace L4D
                     // 탄창째 교체는 남은 탄보다 적어질 수도 있다 (예비탄이 모자랄 때) → 바뀌기만 하면 끝난 것
                     if (prev.reloading && !l.reloading && (d.shellReload ? mag > prevMag : mag != prevMag))
                     {
-                        if (!HasCharge(d)) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
+                        if (!HasCharge(d, _reloadTac)) PlayWeaponSound(d.sounds.reloadEnd, d.shellReload ? 0.12f : 0f);
                         if (_model != null && !d.shellReload) _model.ReloadEnd();
                     }
                 }

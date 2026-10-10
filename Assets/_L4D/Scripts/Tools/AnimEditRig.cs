@@ -752,7 +752,7 @@ namespace L4D
             _gun.SetPositionAndRotation(sh.position + r * stp + r * _gunData.holdOffset, r * (_gunData.melee ? WeaponHandler.MeleeIdleRot : Quaternion.identity));
         }
 
-        // 장전 소품 미리보기: 무기 재장전 클립(Arms_<무기>_Reload)이면 지금 시각 = 재장전 진행도로 소품을 손에 (떨어뜨리기는 안 함)
+        // 장전 소품 미리보기: 무기 재장전 클립(Arms_<무기>_Reload / _ReloadTac = 전술 재장전)이면 지금 시각 = 재장전 진행도로 소품을 손에 (떨어뜨리기는 안 함)
         [NonSerialized] ReloadPropDriver _props;
         readonly Transform[] _hands = new Transform[2], _mids = new Transform[2], _idx = new Transform[2], _lit = new Transform[2];
 
@@ -768,7 +768,8 @@ namespace L4D
                 RemoveStale("ReloadProp_"); // 스크립트 리로드 뒤 남은 소품
                 _props = new ReloadPropDriver(transform);
             }
-            bool reload = _clipName.StartsWith("Arms_") && _clipName.EndsWith("_Reload") && HasClip;
+            bool tac = IsTacticalClip;
+            bool reload = _clipName.StartsWith("Arms_") && (_clipName.EndsWith("_Reload") || tac) && HasClip;
             WeaponData d = gunPreview ? (previewWeapon != null ? previewWeapon : GuessWeapon(_clipName)) : null;
             _hands[0] = Bone(HumanBodyBones.LeftHand); _hands[1] = Bone(HumanBodyBones.RightHand);
             _mids[0] = Bone(HumanBodyBones.LeftMiddleProximal); _mids[1] = Bone(HumanBodyBones.RightMiddleProximal);
@@ -776,8 +777,11 @@ namespace L4D
             _lit[0] = Bone(HumanBodyBones.LeftLittleProximal); _lit[1] = Bone(HumanBodyBones.RightLittleProximal);
             float palm = _hands[1] != null && _mids[1] != null ? Vector3.Distance(_hands[1].position, _mids[1].position) * 0.85f : 0.07f;
             float progress = reload && d != null ? Mathf.Clamp01(time / Mathf.Max(Length, 1e-4f)) : -1f;
-            _props.Update(d != null ? d.arms : null, _gun != null ? _gun.GetComponent<WeaponModel>() : null, progress, _hands, _mids, _idx, _lit, palm, false);
+            _props.Update(d != null ? d.arms : null, _gun != null ? _gun.GetComponent<WeaponModel>() : null, progress, _hands, _mids, _idx, _lit, palm, false, -1, -1, tac);
         }
+
+        // 전술 재장전 클립 (Arms_<무기>_ReloadTac) — 장전 소품·숨김 구간은 WeaponArmPose.tactical
+        public bool IsTacticalClip => _clipName != null && _clipName.StartsWith("Arms_") && _clipName.EndsWith("_ReloadTac");
 
         // 인스펙터에서 장전 소품 값을 고친 뒤 미리보기 갱신
         public void RefreshProps()

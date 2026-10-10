@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEditor;
@@ -34,7 +35,18 @@ namespace L4D.EditorTools
             if (db == null) return "no database";
             _resetOnly = resetOnly;
             string r;
-            try { r = BuildAll(db, reset); }
+            try
+            {
+                r = BuildAll(db, reset);
+                // 전술 재장전 소품도 기본값으로: 비우고 손 자세를 다시 구우면 빌더가 새로 만든다
+                if (reset || resetOnly != null)
+                {
+                    foreach (WeaponData d in db.Weapons)
+                        if (d != null && d.arms != null && d.arms.tactical != null && (reset || string.Equals(resetOnly, d.name, System.StringComparison.OrdinalIgnoreCase)))
+                            d.arms.tactical.props = new ReloadProp[0];
+                    r += " | " + SurvivorAnimationBuilder.BakeArmsOnly();
+                }
+            }
             finally { _resetOnly = null; }
             AssetDatabase.SaveAssets();
             Debug.Log("[L4D] 장전 소품: " + r);
@@ -133,12 +145,63 @@ namespace L4D.EditorTools
         {
             if (d.arms == null || !d.arms.HasReload || d.arms.hideMagazine.x < 0f || prop.hand != 0 || prop.prefab == null) return;
             if (!MagCenter(d, out Vector3 center)) return;
-            HandSample h = d.arms.SampleReload(d.arms.hideMagazine.y - 0.001f).left;
-            if (h.gunFingers.sqrMagnitude < 1e-6f || h.gunPalm.sqrMagnitude < 1e-6f) return;
-            Quaternion r = Quaternion.LookRotation(h.gunFingers, h.gunPalm);
-            Quaternion inv = Quaternion.Inverse(r);
+            AlignAt(d.arms.SampleReload(d.arms.hideMagazine.y - 0.001f).left, center, prop);
+        }
+
+        // 구운 손 자세 h 에서 소품이 총 로컬 center 에 오도록 손바닥 기준 자리·회전 (소품 메시 축 = 총 축 × rot)
+        static bool AlignAt(HandSample h, Vector3 center, ReloadProp prop, Quaternion? rot = null)
+        {
+            if (h.gunFingers.sqrMagnitude < 1e-6f || h.gunPalm.sqrMagnitude < 1e-6f) return false;
+            Quaternion inv = Quaternion.Inverse(Quaternion.LookRotation(h.gunFingers, h.gunPalm));
             prop.position = inv * (center - h.gunPos);
-            prop.rotation = inv.eulerAngles; // 소품 메시 축 = 총 축
+            prop.rotation = (inv * (rot ?? Quaternion.identity)).eulerAngles;
+            return true;
+        }
+
+        // 탄창 자리 (총 로컬): 탄창 부품(WeaponModel.magazine)이 있으면 그 바운즈(축 = 총 축), 없으면 탄창이 들어 있는 손잡이 부품("Grip", 프리미티브 권총)의
+        // 가운데·크기(손잡이 축)와 기울기. 전술 재장전의 손 자리와 장전 소품 자리에 쓴다
+        public static bool MagWell(WeaponData d, out Bounds box, out Quaternion rot)
+        {
+            rot = Quaternion.identity;
+            if (MagBounds(d, null, out box)) return true;
+            if (d == null || d.modelPrefab == null) return false;
+            Transform root = d.modelPrefab.transform;
+            Transform grip = root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Grip" && t.GetComponent<MeshFilter>() != null);
+            if (grip == null) return false;
+            box = new Bounds(root.InverseTransformPoint(grip.position), grip.lossyScale);
+            rot = Quaternion.Inverse(root.rotation) * grip.rotation;
+            return true;
+        }
+
+        // 전술 재장전 소품 (WeaponArmPose.tactical.props, 둘 다 왼손): 새 탄창 = 주머니에서 꺼냄(draw) → 끼움(insert),
+        // 뺀 탄창(spent, 남은 탄 표시) = 끼운 탄창을 잡음(grab, 그때부터 총 탄창 숨김) → 주머니에 넣음(stow). 기본 재장전 소품의 프리팹을 쓴다.
+        // 총 탄창 메시가 있으면 각자 그 순간의 구운 손 자세에서 거꾸로 계산해 총 탄창 자리와 겹치게, 없으면 기본 소품 자리 + 두 탄창 간격(spacing, 총 로컬).
+        // reset 이 아니고 이미 있으면 그대로 (인스펙터·편집기에서 고친 값 유지). SurvivorAnimationBuilder 가 전술 클립을 구운 뒤 부른다
+        public static bool TacticalProps(WeaponData d, bool reset, float draw, float grab, float insert, float stow, Vector3 spacing)
+        {
+            WeaponArmPose a = d.arms;
+            if (a == null || !a.HasTactical) return false;
+            if (!reset && a.tactical.props != null && a.tactical.props.Length > 0) return false;
+            ReloadProp src = a.reloadProps != null && a.reloadProps.Length > 0 ? a.reloadProps[0] : null;
+            if (src == null || src.prefab == null)
+            {
+                a.tactical.props = new ReloadProp[0];
+                return false;
+            }
+            var fresh = new ReloadProp { prefab = src.prefab, hand = 0, windows = new[] { new Vector2(draw, insert) }, position = src.position, rotation = src.rotation, dropWindow = -1 };
+            var spent = new ReloadProp { prefab = src.prefab, hand = 0, windows = new[] { new Vector2(grab, stow) }, position = src.position, rotation = src.rotation, dropWindow = -1, spent = true };
+            HandSample atInsert = a.SampleReload(insert - 0.001f, true).left;
+            // 탄창 자리(총 탄창 부품, 없으면 손잡이)가 있으면 그 가운데에 (소품 = 그 탄창을 구운 것 또는 같은 크기의 상자)
+            if (MagWell(d, out Bounds mb, out Quaternion mr))
+            {
+                AlignAt(atInsert, mb.center, fresh, mr);
+                AlignAt(a.SampleReload(grab + 0.001f, true).left, mb.center, spent, mr);
+            }
+            else if (atInsert.gunFingers.sqrMagnitude > 1e-6f && atInsert.gunPalm.sqrMagnitude > 1e-6f)
+                spent.position = fresh.position + Quaternion.Inverse(Quaternion.LookRotation(atInsert.gunFingers, atInsert.gunPalm)) * spacing;
+            a.tactical.props = new[] { fresh, spent };
+            EditorUtility.SetDirty(d);
+            return true;
         }
 
         // 총 모델 안 탄창 메시의 가운데 (총 루트 기준) — 탄창 소품(BakeMag)의 원점과 같은 점
@@ -146,24 +209,61 @@ namespace L4D.EditorTools
         {
             center = default;
             string name = d.name == "AssaultRifle" ? "GMAG20rnAni" : d.name == "SMG" ? "mag.001" : null;
-            if (name == null || d.modelPrefab == null) return false;
+            if (name == null || !MagBounds(d, name, out Bounds b)) return false;
+            center = b.center;
+            return true;
+        }
+
+        // 총 모델 안 탄창 메시의 바운즈 (총 루트 기준, 메시 정점으로). rendererName = null 이면 WeaponModel.magazine 아래 렌더러 전부
+        public static bool MagBounds(WeaponData d, string rendererName, out Bounds bounds)
+        {
+            bounds = default;
+            if (d == null || d.modelPrefab == null) return false;
             GameObject inst = Object.Instantiate(d.modelPrefab);
             inst.hideFlags = HideFlags.HideAndDontSave;
             inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             try
             {
-                Renderer src = inst.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => r.name == name);
-                Mesh m = src is SkinnedMeshRenderer s ? s.sharedMesh : src != null && src.TryGetComponent(out MeshFilter f) ? f.sharedMesh : null;
-                if (m == null) return false;
-                Transform st = src.transform;
-                Vector3[] v = m.vertices;
-                if (v.Length == 0) return false;
-                var b = new Bounds(st.TransformPoint(v[0]), Vector3.zero);
-                foreach (Vector3 p in v) b.Encapsulate(st.TransformPoint(p));
-                center = b.center;
-                return true;
+                var wm = inst.GetComponent<WeaponModel>();
+                Renderer[] rs = rendererName != null ? inst.GetComponentsInChildren<Renderer>(true).Where(r => r.name == rendererName).ToArray()
+                              : wm != null && wm.magazine != null ? wm.magazine.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+                bool any = false;
+                foreach (Renderer src in rs)
+                    foreach (Vector3 p in RestVertices(src))
+                    {
+                        if (!any) { bounds = new Bounds(p, Vector3.zero); any = true; }
+                        else bounds.Encapsulate(p);
+                    }
+                return any;
             }
             finally { Object.DestroyImmediate(inst); }
+        }
+
+        // 렌더러 메시의 월드 정점 (블렌드 셰이프 없이). 스킨드 메시는 뼈 행렬 × 바인드 포즈로 직접 스키닝한다
+        // (정점은 바인드 공간이라 렌더러 트랜스폼만 곱하면 뼈가 다른 곳에 있는 메시(TKB-19 탄창)가 엉뚱한 자리에 나온다)
+        static IEnumerable<Vector3> RestVertices(Renderer src)
+        {
+            Mesh m = src is SkinnedMeshRenderer sk ? sk.sharedMesh : src.TryGetComponent(out MeshFilter f) ? f.sharedMesh : null;
+            if (m == null) yield break;
+            Vector3[] v = m.vertices;
+            Matrix4x4 local = src.transform.localToWorldMatrix;
+            BoneWeight[] bw = m.boneWeights;
+            Matrix4x4[] bp = m.bindposes;
+            if (src is SkinnedMeshRenderer s && s.bones != null && s.bones.Length > 0 && bp.Length == s.bones.Length && bw.Length == v.Length)
+            {
+                var mats = new Matrix4x4[bp.Length];
+                for (int i = 0; i < bp.Length; i++) mats[i] = s.bones[i] != null ? s.bones[i].localToWorldMatrix * bp[i] : local;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    BoneWeight w = bw[i];
+                    float sum = w.weight0 + w.weight1 + w.weight2 + w.weight3;
+                    if (sum < 1e-5f) { yield return local.MultiplyPoint3x4(v[i]); continue; }
+                    yield return (mats[w.boneIndex0].MultiplyPoint3x4(v[i]) * w.weight0 + mats[w.boneIndex1].MultiplyPoint3x4(v[i]) * w.weight1 +
+                                  mats[w.boneIndex2].MultiplyPoint3x4(v[i]) * w.weight2 + mats[w.boneIndex3].MultiplyPoint3x4(v[i]) * w.weight3) / sum;
+                }
+                yield break;
+            }
+            foreach (Vector3 p in v) yield return local.MultiplyPoint3x4(p);
         }
 
         // 총 프리팹의 스킨드 탄창 메시를 지금 자세로 구워 정적 메시 소품으로 (총 기준 축 그대로: Y = 위, Z = 총구 쪽, 원점 = 메시 가운데)

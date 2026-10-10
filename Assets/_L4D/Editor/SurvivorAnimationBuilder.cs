@@ -55,13 +55,13 @@ namespace L4D.EditorTools
                 {
                     WeaponData d = kv.Key;
                     if (d == null || d.arms == null) continue;
-                    for (int k = 0; k < 2; k++)
+                    for (int k = 0; k < 3; k++)
                     {
-                        AnimationClip clip = k == 0 ? d.arms.hold : d.arms.reload;
+                        AnimationClip clip = k == 0 ? d.arms.hold : k == 1 ? d.arms.reload : d.arms.tactical != null ? d.arms.tactical.clip : null;
                         if (clip == null) continue;
                         string path = AssetDatabase.GetAssetPath(clip);
                         System.IO.File.Copy(path, System.IO.Path.Combine(backup, System.IO.Path.GetFileName(path)), true);
-                        int n = ShiftClip(r, clip, d, k == 1, kv.Value);
+                        int n = ShiftClip(r, clip, d, k, kv.Value);
                         sb.Append($" {clip.name}({n}키)");
                     }
                 }
@@ -72,7 +72,8 @@ namespace L4D.EditorTools
 
         static readonly string[] ArmMuscles = { "Arm Down-Up", "Arm Front-Back", "Arm Twist In-Out", "Forearm Stretch", "Forearm Twist In-Out", "Hand Down-Up", "Hand In-Out" };
 
-        static int ShiftClip(Ref r, AnimationClip clip, WeaponData d, bool reload, Vector3 delta)
+        // variant: 0 = 유지, 1 = 재장전, 2 = 전술 재장전
+        static int ShiftClip(Ref r, AnimationClip clip, WeaponData d, int variant, Vector3 delta)
         {
             string[] names = HumanTrait.MuscleName;
             var curves = new List<(int idx, EditorCurveBinding b, AnimationCurve c)>();
@@ -99,7 +100,7 @@ namespace L4D.EditorTools
             foreach (float t in times)
             {
                 r.s.Sample(clip, t);
-                ArmSample smp = reload && d.arms.HasReload ? d.arms.SampleReload(t / len) : d.arms.holdSample;
+                ArmSample smp = variant == 2 ? d.arms.SampleReload(t / len, true) : variant == 1 && d.arms.HasReload ? d.arms.SampleReload(t / len) : d.arms.holdSample;
                 for (int side = 0; side < 2; side++)
                 {
                     float w = !d.arms.baked ? 1f : side == 0 ? smp.left.gunWeight : smp.right.gunWeight;
@@ -154,6 +155,45 @@ namespace L4D.EditorTools
         }
 
         static string _regenReload;
+
+        // 전술 재장전 팔 클립(Arms_<무기>_ReloadTac)을 코드 규칙으로 다시 만들고 손 자세·전술 소품을 다시 굽는다 (all = 모든 탄창 무기)
+        // invoke L4D.EditorTools.SurvivorAnimationBuilder.RegenerateTactical AssaultRifle
+        public static string RegenerateTactical(string weapon)
+        {
+            weapon = string.IsNullOrWhiteSpace(weapon) ? "all" : weapon.Trim();
+            foreach (string path in System.IO.Directory.GetFiles(ArmsDir, "Arms_*_ReloadTac.anim"))
+            {
+                string n = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (weapon != "all" && n != $"Arms_{weapon}_ReloadTac") continue;
+                string dir = "AssetBackups/ArmClips";
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.Copy(path, $"{dir}/{n}_{System.DateTime.Now:yyyyMMdd_HHmmss}.anim", true);
+            }
+            _regenTac = weapon;
+            try { return BakeArmsOnly(); }
+            finally { _regenTac = null; }
+        }
+
+        static string _regenTac;
+
+        // 진단: 무기의 손잡이·탄창(WeaponModel.magazine) 위치 (총 로컬). invoke L4D.EditorTools.SurvivorAnimationBuilder.GunInfo SMG
+        public static string GunInfo(string weapon)
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DbPath);
+            WeaponData d = db != null ? db.Weapons.FirstOrDefault(w => w != null && w.name == weapon.Trim()) : null;
+            if (d == null || d.modelPrefab == null) return "no weapon";
+            var go = (GameObject)Object.Instantiate(d.modelPrefab);
+            go.hideFlags = HideFlags.HideAndDontSave;
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            try
+            {
+                WeaponModel g = go.GetComponent<WeaponModel>();
+                string P(Transform t) => t != null ? go.transform.InverseTransformPoint(t.position).ToString("F3") + $"(local {t.localPosition:F3}, parent {t.parent.name})" : "-";
+                string mag = ReloadPropFactory.MagBounds(d, null, out Bounds b) ? $"center={b.center:F3} size={b.size:F3}" : "-";
+                return $"{d.name} gripR={P(g.gripRight)} gripL={P(g.gripLeft)} muzzle={P(g.muzzle)} mag={mag} spacing={MagSpacing(d):F3}";
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
 
         public static string Build(bool resetArms)
         {
@@ -580,12 +620,86 @@ namespace L4D.EditorTools
                     else arms.reloadSamples = new ArmSample[0];
                     arms.baked = arms.hold != null;
                     d.arms = arms;
+                    string tacInfo = BuildTactical(r, d, g, kind, rig, gunGo.transform, reset);
                     EditorUtility.SetDirty(d);
-                    sb.Append($" {d.name}({kind}{(arms.reload != null ? "+reload" : "")})");
+                    sb.Append($" {d.name}({kind}{(arms.reload != null ? "+reload" : "")}{tacInfo})");
                     Object.DestroyImmediate(gunGo);
                 }
             }
             return sb.ToString();
+        }
+
+        // 전술 재장전 (탄 보존 벨트): 탄창 무기만. 클립이 없거나 reset/RegenerateTactical 이면 코드 규칙으로 만들고, 손 자세를 굽고,
+        // 시점(끼움·숨김·손잡이·시간 배율)과 소품은 클립을 새로 만들었거나 비어 있을 때만 (인스펙터·편집기에서 고친 값 유지)
+        static string BuildTactical(Ref r, WeaponData d, WeaponModel g, Kind kind, GunReloadRig rig, Transform gun, bool reset)
+        {
+            WeaponArmPose arms = d.arms;
+            if (arms.tactical == null) arms.tactical = new ReloadVariant();
+            if (d.melee || d.shellReload || kind == Kind.Shotgun || arms.reload == null)
+            {
+                arms.tactical = new ReloadVariant();
+                return "";
+            }
+            string path = $"{ArmsDir}/Arms_{d.name}_ReloadTac.anim";
+            bool well = ReloadPropFactory.MagWell(d, out Bounds magBox, out Quaternion magRot);
+            TacPlan plan = TacticalKeys(kind, g, rig, MagSpacing(d), well ? magBox : (Bounds?)null, magRot);
+            bool fresh = arms.tactical.clip == null;
+            bool gen = reset || _regenTac == "all" || _regenTac == d.name || AssetDatabase.LoadAssetAtPath<AnimationClip>(path) == null;
+            if (gen || fresh) arms.tactical.timeScale = plan.timeScale;
+            if (gen) GenerateReload(r, d, g, kind, plan.keys, d.reloadTime * arms.tactical.timeScale, path);
+            arms.tactical.clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            if (arms.tactical.clip == null) return " tac=fail";
+            if (gen || fresh)
+            {
+                arms.tactical.insert = plan.insert;
+                arms.tactical.hideMagazine = new Vector2(plan.grab, plan.insert);
+                arms.tactical.charge = rig != null ? plan.charge : new Vector4(-1f, 0f, 0f, 0f);
+            }
+            var samples = new ArmSample[ReloadSamples];
+            for (int i = 0; i < ReloadSamples; i++)
+            {
+                float u = i / (float)(ReloadSamples - 1);
+                samples[i] = Bake(r, arms.tactical.clip, u * arms.tactical.clip.length, gun, d, KeyGunWeight(plan.keys, u));
+            }
+            arms.tactical.samples = samples;
+            bool props = ReloadPropFactory.TacticalProps(d, gen || fresh, plan.draw, plan.grab, plan.insert, plan.stow, plan.spacing);
+            return $"+tac{(gen ? "(new)" : "")}{(props ? "+props" : "")}";
+        }
+
+        // 두 탄창을 나란히 쥘 때 간격 (총 좌우 방향, m) = 탄창 두께 + 틈. 장전 소품 프리팹(총 탄창을 구운 것은 총 축 그대로)의 좁은 쪽 폭
+        static float MagSpacing(WeaponData d)
+        {
+            GameObject prefab = d.arms != null && d.arms.reloadProps != null && d.arms.reloadProps.Length > 0 ? d.arms.reloadProps[0].prefab : null;
+            float thick = 0.026f;
+            if (prefab != null)
+            {
+                var inst = (GameObject)Object.Instantiate(prefab);
+                inst.hideFlags = HideFlags.HideAndDontSave;
+                inst.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                Bounds b = default;
+                bool any = false;
+                foreach (Renderer rd in inst.GetComponentsInChildren<Renderer>())
+                {
+                    Bounds rb = rd is SkinnedMeshRenderer sm && sm.sharedMesh != null ? sm.sharedMesh.bounds
+                              : rd.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null ? TransformBounds(rd.transform, mf.sharedMesh.bounds) : rd.bounds;
+                    if (!any) { b = rb; any = true; }
+                    else b.Encapsulate(rb);
+                }
+                Object.DestroyImmediate(inst);
+                if (any) thick = Mathf.Min(b.size.x, b.size.z);
+            }
+            return Mathf.Clamp(thick + 0.012f, 0.03f, 0.055f);
+        }
+
+        static Bounds TransformBounds(Transform t, Bounds local)
+        {
+            var b = new Bounds(t.TransformPoint(local.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                b.Encapsulate(t.TransformPoint(local.center + Vector3.Scale(local.extents, corner)));
+            }
+            return b;
         }
 
         static ArmSample Bake(Ref r, AnimationClip clip, float time, Transform gun, WeaponData d, float leftGun)
@@ -774,6 +888,118 @@ namespace L4D.EditorTools
                 new Key(1f, true, gL, holdF, up, SupportHand),
             };
             return k;
+        }
+
+        // 전술 재장전 (Tac) 계획: 왼손 키 + 소품 시점. 기본 재장전의 시작·끝(권총은 슬라이드, 소총 GSR 은 장전 손잡이)은 그대로 두고 가운데만 바꾼다:
+        //  1) 허리 옆 주머니에서 새 탄창을 꺼낸다 → 2) 새 탄창을 손바닥에 쥔 채 끼운 탄창을 손가락으로 잡아(두 탄창) 빼낸다 →
+        //  3) 손을 옆으로 옮겨 새 탄창을 끼운다 → 4) 뺀 탄창을 허리 주머니에 넣는다.
+        //  두 탄창은 총 좌우로 나란히 (새 탄창 = 손바닥 쪽 왼쪽, 뺀 탄창 = 손가락 쪽 오른쪽, 간격 spacing.x) → 끼운 탄창을 잡을 때 손은 끼울 때보다 간격만큼 왼쪽
+        class TacPlan
+        {
+            public List<Key> keys = new List<Key>();
+            public float draw, grab, insert, stow; // 새 탄창 손에 듦 / 끼운 탄창 잡음(총 탄창 숨김) / 새 탄창 끼움 / 뺀 탄창 주머니에 넣음
+            public float timeScale = 1.25f;        // 기본 재장전 시간 배율
+            public Vector3 spacing;                // 뺀 탄창 − 새 탄창 (총 로컬)
+            public Vector4 charge = new Vector4(-1f, 0f, 0f, 0f);
+        }
+
+        // magBox = 총 탄창 부품의 바운즈 (총 로컬, 없으면 null): 손잡이보다 위에 있으면 위에 얹는 탄창(TKB-19) — 위에서 손바닥을 덮어 잡고 위로 빼고 눌러 끼운다
+        // 권총: magBox = 탄창이 든 손잡이(축 = magRot) → 손바닥을 손잡이 밑면에
+        static TacPlan TacticalKeys(Kind kind, WeaponModel g, GunReloadRig rig, float spacing, Bounds? magBox, Quaternion magRot)
+        {
+            Transform gt = g.transform;
+            Vector3 gR = gt.InverseTransformPoint(g.gripRight.position);
+            Vector3 gL = g.gripLeft != null ? gt.InverseTransformPoint(g.gripLeft.position) : gR + new Vector3(0f, 0f, 0.15f);
+            Vector3 fwd = Vector3.forward, right = Vector3.right, up = Vector3.up;
+            Vector3 holdF = (fwd * 0.5f + right * 0.8f).normalized;
+            // 몸 좌표: 왼쪽 허리 앞 주머니 (뺀 탄창을 넣는 곳) + 그 옆 새 탄창 주머니
+            Vector3 pouch = new Vector3(-0.17f, -0.44f, 0.1f), pouchUp = new Vector3(-0.15f, -0.34f, 0.16f);
+            Vector3 pouch2 = pouch + new Vector3(0.07f, 0f, 0.02f), pouch2Up = pouchUp + new Vector3(0.07f, 0f, 0.02f);
+            Vector3 pouchF = new Vector3(0.2f, -1f, 0.3f), pouchN = new Vector3(1f, 0f, 0.1f);
+            Vector3 side = new Vector3(-spacing, 0f, 0f);
+            var p = new TacPlan { spacing = new Vector3(spacing, 0f, 0f) };
+            List<Key> k = p.keys;
+            if (kind == Kind.Pistol)
+            {
+                Vector3 wellDown = magBox.HasValue ? magRot * Vector3.down : Vector3.down;
+                Vector3 mag = magBox.HasValue ? magBox.Value.center + wellDown * (magBox.Value.extents.y + 0.012f) : gR + new Vector3(-0.01f, -0.09f, -0.01f);
+                Vector3 magLow = mag + wellDown * 0.12f;
+                Vector3 slide = new Vector3(-0.01f, gR.y + 0.085f, gR.z - 0.03f);
+                Vector3 cupF = fwd * 0.3f + right * 0.75f - up * 0.4f, cupN = up * 0.4f + right * 0.6f;
+                Vector3 magF = right * 0.3f + fwd, grab = mag + side;
+                k.Add(new Key(0f, true, gL, cupF, cupN, CupHand));
+                k.Add(new Key(0.06f, true, gL, cupF, cupN, CupHand));
+                k.Add(new Key(0.16f, false, pouch2, pouchF, pouchN, OpenHand));                     // 1) 새 탄창 주머니
+                k.Add(new Key(0.24f, false, pouch2Up, pouchF, pouchN, HoldMag));                    // 꺼냄
+                k.Add(new Key(0.33f, true, grab + wellDown * 0.1f, magF, up, HoldMag));             // 손잡이 밑으로 (새 탄창은 옆에)
+                k.Add(new Key(0.39f, true, grab, magF, up, HoldMag));                               // 2) 끼운 탄창을 손가락으로 (두 탄창)
+                k.Add(new Key(0.45f, true, grab + wellDown * 0.12f, magF, up, HoldMag));            // 빼냄
+                k.Add(new Key(0.51f, true, magLow, magF, up, HoldMag));                             // 새 탄창을 손잡이 밑에
+                k.Add(new Key(0.57f, true, mag, magF, up, HoldMag));                                // 3) 끼움
+                k.Add(new Key(0.61f, true, mag - wellDown * 0.01f, magF, up, HoldMag));             // 밀어 넣음
+                k.Add(new Key(0.68f, false, pouchUp, pouchF, pouchN, HoldMag));                     // 4) 뺀 탄창을 주머니로
+                k.Add(new Key(0.74f, false, pouch, pouchF, pouchN, OpenHand));                      // 넣고 놓음
+                k.Add(new Key(0.83f, true, slide, right + fwd * 0.2f, -up, HoldMag));               // 슬라이드 (기본과 같음)
+                k.Add(new Key(0.9f, true, slide + new Vector3(0f, 0f, -0.06f), right + fwd * 0.2f, -up, HoldMag));
+                k.Add(new Key(1f, true, gL, cupF, cupN, CupHand));
+                p.draw = 0.21f; p.grab = 0.39f; p.insert = 0.57f; p.stow = 0.74f; p.timeScale = 1.4f;
+                return p;
+            }
+            bool top = magBox.HasValue && magBox.Value.center.y > Mathf.Max(gR.y, gL.y) + 0.03f;
+            Vector3 outDir = top ? (up + fwd * 0.8f).normalized : -up; // 탄창을 빼는 쪽 (위 탄창은 얼굴을 피해 앞·위로)
+            Vector3 m = top ? magBox.Value.center + new Vector3(-0.02f, magBox.Value.extents.y + 0.015f, 0f)
+                            : Vector3.Lerp(gR, gL, 0.35f) + new Vector3(-0.015f, -0.06f, 0f); // 아래 탄창 = 기본 재장전과 같은 손 자리
+            Vector3 back = new Vector3(0f, 0f, -0.02f);
+            Vector3 mLow = m + outDir * 0.15f + back, mPush = m - outDir * 0.012f;
+            Vector3 mF = right * 0.85f + fwd * 0.3f, mN = top ? -up : up, g0 = m + side;
+            Vector3 grabLow = g0 + outDir * 0.1f + back, pulled = g0 + outDir * 0.15f + back;
+            if (rig != null)
+            {
+                // 돌격소총(GSR): 기본 재장전의 탄창 교체 부분을 바꾸고 장전 손잡이 당김은 그대로 (시점만 뒤로)
+                Vector3 handle = gt.InverseTransformPoint(rig.handle.position);
+                Vector3 pull = gt.InverseTransformVector(rig.slides[0].parent.TransformVector(rig.pullLocal));
+                Vector3 hGrip = handle + new Vector3(-0.045f, 0.03f, 0f);
+                Vector3 hF = fwd - up * 0.35f, hN = right * 0.6f - up * 0.8f;
+                Vector4 c = new Vector4(0.79f, 0.82f, 0.88f, 0.92f);
+                k.Add(new Key(0f, true, gL, holdF, up, SupportHand));
+                k.Add(new Key(0.05f, true, gL, holdF, up, SupportHand));
+                k.Add(new Key(0.13f, false, pouch2, pouchF, pouchN, OpenHand));                 // 1) 새 탄창 주머니
+                k.Add(new Key(0.19f, false, pouch2Up, pouchF, pouchN, HoldMag));                // 꺼냄 (소품 0.17~)
+                k.Add(new Key(0.27f, true, grabLow, mF, mN, HoldMag));                          // 탄창 옆으로 (새 탄창은 옆에)
+                k.Add(new Key(0.33f, true, g0, mF, mN, HoldMag));                               // 2) 끼운 탄창을 손가락으로 (두 탄창, 총 탄창 숨김 0.33~)
+                k.Add(new Key(0.40f, true, pulled, mF, mN, HoldMag));                           // 빼냄
+                k.Add(new Key(0.46f, true, mLow, mF, mN, HoldMag));                             // 새 탄창을 탄창 구멍 앞에
+                k.Add(new Key(0.53f, true, m, mF, mN, HoldMag));                                // 3) 끼움 (소리)
+                k.Add(new Key(0.57f, true, mPush, mF, mN, HoldMag));                            // 밀어 넣음
+                k.Add(new Key(0.63f, false, pouchUp, pouchF, pouchN, HoldMag));                 // 4) 뺀 탄창을 주머니로
+                k.Add(new Key(0.68f, false, pouch, pouchF, pouchN, OpenHand));                  // 넣고 놓음 (소품 ~0.68)
+                k.Add(new Key(c.x - 0.02f, true, hGrip + new Vector3(-0.04f, 0.04f, 0.02f), hF, hN, OpenHand)); // 손잡이로
+                k.Add(new Key(c.x + 0.02f, true, hGrip, hF, hN, HoldMag));                      // 잡고 꺾기
+                k.Add(new Key(c.y, true, hGrip, hF, hN, HoldMag));
+                k.Add(new Key(c.z, true, hGrip + pull, hF, hN, HoldMag));                       // 뒤로 당김
+                k.Add(new Key(c.z + 0.03f, true, hGrip + pull + new Vector3(-0.06f, 0.04f, 0f), hF, hN, OpenHand)); // 놓음
+                k.Add(new Key(0.96f, true, gL, holdF, up, SupportHand));
+                k.Add(new Key(1f, true, gL, holdF, up, SupportHand));
+                p.draw = 0.17f; p.grab = 0.33f; p.insert = 0.53f; p.stow = 0.68f; p.charge = c;
+                return p;
+            }
+            // 탄창 무기 (SMG · 헌팅 라이플)
+            k.Add(new Key(0f, true, gL, holdF, up, SupportHand));
+            k.Add(new Key(0.06f, true, gL, holdF, up, SupportHand));
+            k.Add(new Key(0.17f, false, pouch2, pouchF, pouchN, OpenHand));                     // 1) 새 탄창 주머니
+            k.Add(new Key(0.24f, false, pouch2Up, pouchF, pouchN, HoldMag));                    // 꺼냄
+            k.Add(new Key(0.34f, true, grabLow, mF, mN, HoldMag));                              // 탄창 옆으로 (새 탄창은 옆에)
+            k.Add(new Key(0.41f, true, g0, mF, mN, HoldMag));                                   // 2) 끼운 탄창을 손가락으로 (두 탄창)
+            k.Add(new Key(0.49f, true, pulled, mF, mN, HoldMag));                               // 빼냄
+            k.Add(new Key(0.55f, true, mLow, mF, mN, HoldMag));                                 // 새 탄창을 탄창 구멍 앞에
+            k.Add(new Key(0.62f, true, m, mF, mN, HoldMag));                                    // 3) 끼움
+            k.Add(new Key(0.66f, true, mPush, mF, mN, HoldMag));                                // 밀어 넣음
+            k.Add(new Key(0.73f, false, pouchUp, pouchF, pouchN, HoldMag));                     // 4) 뺀 탄창을 주머니로
+            k.Add(new Key(0.79f, false, pouch, pouchF, pouchN, OpenHand));                      // 넣고 놓음
+            k.Add(new Key(0.91f, true, gL, holdF, up, SupportHand));
+            k.Add(new Key(1f, true, gL, holdF, up, SupportHand));
+            p.draw = 0.22f; p.grab = 0.41f; p.insert = 0.62f; p.stow = 0.79f;
+            return p;
         }
 
         static void KeyAt(List<Key> keys, float u, out int i, out float w)
