@@ -631,6 +631,71 @@ namespace L4D
             OnPoseEdited();
         }
 
+        // 일부 근육만 한 키의 값으로 모든 키를 맞춘다 (첫 키에서 고친 오른손을 클립 전체에). prefixes = 커브 이름 앞부분 (Attr 규칙, 예 "Right Hand", "RightHand.")
+        // 값만 바꾸고 기울기는 0 — 그 근육은 클립 내내 같은 값. 되돌리기 가능. 돌려주는 값 = 실제로 바뀐 근육 수
+        public int SpreadKey(string[] prefixes, int keyIndex)
+        {
+            if (!HasClip) return 0;
+            PushUndo();
+            string[] names = HumanTrait.MuscleName;
+            int changed = 0;
+            for (int i = 0; i < _muscles.Length; i++)
+            {
+                string attr = Attr(names[i]);
+                if (!Array.Exists(prefixes, x => x.Length > 0 && attr.StartsWith(x))) continue;
+                Keyframe[] keys = _muscles[i].keys;
+                if (keyIndex >= keys.Length) continue;
+                float v = keys[keyIndex].value;
+                bool diff = false;
+                for (int k = 0; k < keys.Length; k++)
+                {
+                    diff |= Mathf.Abs(keys[k].value - v) > 1e-4f;
+                    keys[k].value = v;
+                    keys[k].inTangent = keys[k].outTangent = 0f;
+                }
+                _muscles[i] = new AnimationCurve(keys);
+                if (diff) changed++;
+            }
+            _dirty = true;
+            _keyCache = null;
+            Apply();
+            _status = $"키 {keyIndex} 값을 {string.Join("·", prefixes)} 모든 키에 (바뀐 근육 {changed}개)";
+            return changed;
+        }
+
+#if UNITY_EDITOR
+        // 리그 데이터와 저장된 파일이 다른 근육·루트 커브 수 (저장 안 한 편집이 있는지)
+        public int DiffFromFile() => DiffFromFile(null);
+
+        public int DiffFromFile(System.Text.StringBuilder detail)
+        {
+            var c = string.IsNullOrEmpty(clipPath) ? null : AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+            if (c == null || !HasClip) return -1;
+            var map = new Dictionary<string, AnimationCurve>();
+            foreach (EditorCurveBinding b in AnimationUtility.GetCurveBindings(c))
+                if (b.type == typeof(Animator) && string.IsNullOrEmpty(b.path)) map[b.propertyName] = AnimationUtility.GetEditorCurve(c, b);
+            int diff = 0;
+            string[] names = HumanTrait.MuscleName;
+            bool Same(string name, AnimationCurve a, AnimationCurve f)
+            {
+                if (f == null || a.length != f.length) { detail?.Append($" {name}(키 {a.length}/{(f != null ? f.length : 0)})"); return false; }
+                bool same = true;
+                var at = new List<string>();
+                for (int k = 0; k < a.length; k++)
+                    if (Mathf.Abs(a[k].time - f[k].time) > 1e-4f || Mathf.Abs(a[k].value - f[k].value) > 1e-4f)
+                    {
+                        same = false;
+                        at.Add($"{a[k].time:F3}:{f[k].value:F3}→{a[k].value:F3}");
+                    }
+                if (!same) detail?.Append($" {name}[{string.Join(" ", at)}]");
+                return same;
+            }
+            for (int i = 0; i < _muscles.Length; i++) if (!Same(Attr(names[i]), _muscles[i], map.TryGetValue(Attr(names[i]), out AnimationCurve f) ? f : null)) diff++;
+            for (int i = 0; i < 7; i++) if (!Same(RootAttr[i], _root[i], map.TryGetValue(RootAttr[i], out AnimationCurve f) ? f : null)) diff++;
+            return diff;
+        }
+#endif
+
         // ---------------- 되돌리기 ----------------
 
         void PushUndo()
@@ -1230,6 +1295,7 @@ namespace L4D
 
         // 에이전트 검증용 명령 (편집 모드 AnimEditorSetup.Do / 플레이 중 DevTools.AnimEditDo):
         //  load 경로[|클립] · time 초 · rotate 본,x,y,z(로컬 오일러 더하기) · key · delete · mirror · undo · redo · copy · paste · save [경로] · revert · new 이름 · fingers 0|1 · info
+        //  spread 커브 앞부분;…[,키 번호] (그 근육들을 모든 키에서 그 키 값으로) · diff (저장된 파일과 다른 커브 수)
         public string Command(string cmd)
         {
             string[] p = (cmd ?? "").Trim().Split(new[] { ' ' }, 2);
@@ -1267,6 +1333,21 @@ namespace L4D
                 case "fingers": showFingers = a == "1"; break;
                 case "play": _playing = a != "0"; break;
                 case "cam": CameraPreset(a); break;
+                case "spread":
+                {
+                    // spread 앞부분;앞부분[,키 번호]
+                    string[] q = a.Split(',');
+                    SpreadKey(q[0].Split(';'), q.Length > 1 ? int.Parse(q[1]) : 0);
+                    break;
+                }
+#if UNITY_EDITOR
+                case "diff":
+                {
+                    var d = new System.Text.StringBuilder();
+                    _status = $"파일과 다른 커브 {DiffFromFile(d)}개 (키 시각:파일→리그){d}";
+                    break;
+                }
+#endif
                 case "info": break;
                 default: return "unknown: " + p[0];
             }

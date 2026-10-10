@@ -138,5 +138,52 @@ namespace L4D.EditorTools
             return rig.Command(cmd);
         }
 
+        // 한 키의 자세를 일부 근육에만 모든 키로 퍼뜨린다 (첫 키에서 고친 오른손을 클립 전체에): "클립경로|근육 이름 앞부분;…[|키 번호]"
+        //   예) invoke L4D.EditorTools.AnimEditorSetup.CopyKeyToAll "Assets/_L4D/Animations/Weapons/Arms_Pistol_ReloadTac.anim|Right Shoulder;Right Arm;Right Forearm;Right Hand;RightHand."
+        // 값만 바꾸고 기울기는 0 (그 근육이 클립 내내 같은 값). 원본은 AssetBackups/AnimEditor/ 에, 무기 팔 클립이면 손 자세를 다시 굽는다
+        public static string CopyKeyToAll(string arg)
+        {
+            string[] a = (arg ?? "").Split('|');
+            if (a.Length < 2) return "usage: 클립경로|근육 앞부분;…[|키 번호]";
+            string path = a[0].Trim();
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            if (clip == null) return "no clip " + path;
+            string[] prefixes = a[1].Split(';');
+            int keyIndex = a.Length > 2 ? int.Parse(a[2]) : 0;
+            string dir = "AssetBackups/AnimEditor";
+            System.IO.Directory.CreateDirectory(dir);
+            string backup = $"{dir}/{System.IO.Path.GetFileNameWithoutExtension(path)}_{System.DateTime.Now:yyyyMMdd_HHmmss}.anim";
+            System.IO.File.Copy(path, backup, true);
+            var sb = new System.Text.StringBuilder();
+            int curves = 0, changed = 0;
+            foreach (EditorCurveBinding b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.type != typeof(Animator) || !System.Array.Exists(prefixes, p => p.Length > 0 && b.propertyName.StartsWith(p))) continue;
+                AnimationCurve c = AnimationUtility.GetEditorCurve(clip, b);
+                if (c == null || c.length == 0 || keyIndex >= c.length) continue;
+                curves++;
+                float v = c.keys[keyIndex].value;
+                Keyframe[] keys = c.keys;
+                float maxDelta = 0f;
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    maxDelta = Mathf.Max(maxDelta, Mathf.Abs(keys[i].value - v));
+                    keys[i].value = v;
+                    keys[i].inTangent = keys[i].outTangent = 0f;
+                }
+                c.keys = keys;
+                AnimationUtility.SetEditorCurve(clip, b, c);
+                if (maxDelta > 1e-4f)
+                {
+                    changed++;
+                    sb.Append($" {b.propertyName}={v:F3}(최대 {maxDelta:F3} 바뀜)");
+                }
+            }
+            EditorUtility.SetDirty(clip);
+            AssetDatabase.SaveAssets();
+            string bake = path.Contains("/Animations/Weapons/") ? " | 손 자세 다시 굽기 " + SurvivorAnimationBuilder.BakeArmsOnly() : "";
+            return $"{System.IO.Path.GetFileName(path)}: 키 {keyIndex} 값을 근육 {curves}개 모든 키에 (실제로 바뀐 것 {changed}개){sb} | 백업 {backup}{bake}";
+        }
+
     }
 }
