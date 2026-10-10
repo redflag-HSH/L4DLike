@@ -104,6 +104,7 @@ namespace L4D.EditorTools
                 d.aimSmoothTime = 0.22f; d.maxAimSpeed = 500f; d.sway = 0.8f; d.moveBobScale = 1.4f;
                 d.recoilPitch = 5f; d.recoilYaw = 1f; d.cameraKick = 0.8f;
                 d.scoped = true; d.scopeFov = 11f;
+                d.steadyWhenStill = true; d.aimHoldStaminaDrain = 0.16f; // 저격소총: 가만히 있으면 흔들림·관성 없음, 대신 조준 중 팔 스테미나
             });
 
             // 근접무기 (보조 슬롯, 권총 대신. 탄약 없음, roundsPerMinute = 휘두르는 주기). 커먼은 한 방, 특수 감염자는 피해만큼
@@ -175,6 +176,19 @@ namespace L4D.EditorTools
             Set(db.huntingRifle, 15);
             AssetDatabase.SaveAssets();
             return sb.ToString();
+        }
+
+        // 저격소총 표시 (2026-10-10 팔 스테미나): 헌팅 라이플 = 가만히 있으면 흔들림·관성 없음, 조준 중 스테미나 초당 16%.
+        // 프리셋은 새로 만들 때만이라 기존 에셋에 넣는다. invoke L4D.EditorTools.WeaponFactory.ApplySniperNow (여러 번 불러도 안전)
+        public static string ApplySniperNow()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath);
+            if (db == null || db.huntingRifle == null) return "no hunting rifle";
+            db.huntingRifle.steadyWhenStill = true;
+            db.huntingRifle.aimHoldStaminaDrain = 0.16f;
+            EditorUtility.SetDirty(db.huntingRifle);
+            AssetDatabase.SaveAssets();
+            return $"{db.huntingRifle.name}: steadyWhenStill={db.huntingRifle.steadyWhenStill} aimHoldStaminaDrain={db.huntingRifle.aimHoldStaminaDrain}";
         }
 
         // invoke L4D.EditorTools.WeaponFactory.ApplyScopesNow — 무기 빌드 없이 조준경 눈 위치만

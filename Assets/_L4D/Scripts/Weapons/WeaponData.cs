@@ -55,6 +55,12 @@ namespace L4D
         [Tooltip("이동 시 조준점 보빙 배율 (WeaponHandler 의 bobPitch/bobYaw 에 곱함). 이동은 탄퍼짐 대신 보빙으로 조준을 흔든다")]
         public float moveBobScale = 1f;
 
+        [Header("Sniper Steady (저격소총 — 팔 스테미나)")]
+        [Tooltip("가만히 있으면 흔들림(보빙)과 조준 관성이 없다 (조준점이 움직인 만큼 총구도 바로 — 반동은 그대로 끌려 돌아온다). 팔 스테미나가 0 이 되면 다시 생긴다")]
+        public bool steadyWhenStill;
+        [Tooltip("steadyWhenStill 무기: 조준(RMB) 중 팔 스테미나가 줄어드는 양 (초당, 1 = 전부)")]
+        public float aimHoldStaminaDrain = 0.16f;
+
         [Header("Recoil (총구에 가해지고 드래그로 복귀)")]
         public float recoilPitch = 1.2f;
         public float recoilYaw = 0.5f;

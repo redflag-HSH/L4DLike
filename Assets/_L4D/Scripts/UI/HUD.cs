@@ -22,6 +22,9 @@ namespace L4D
 
         RectTransform _reticle;
         Image _reticleImage, _reticleDot;
+        GameObject _armBar;
+        Image _armBg, _armFill;
+        float _armAlpha;
         readonly Image[] _hitBars = new Image[4];
         float _hitAlpha;
         Color _hitColor = Color.white;
@@ -111,6 +114,10 @@ namespace L4D
             _reticleImage = Img("WeaponReticle", _root, Center, Vector2.zero, new Vector2(40f, 40f), new Color(1f, 1f, 1f, 0.75f), _ring);
             _reticle = _reticleImage.rectTransform;
             _reticleDot = Img("ReticleDot", _reticle, Center, Vector2.zero, new Vector2(4f, 4f), new Color(1f, 0.9f, 0.6f, 0.9f), _dot);
+            // 팔 스테미나 (레티클 아래 얇은 막대, 가득이면 숨김)
+            _armBar = Bar("ArmStamina", _root, Center, Vector2.zero, new Vector2(44f, 4f), out _armFill);
+            _armBg = _armBar.GetComponent<Image>();
+            _armBar.SetActive(false);
 
             // 히트마커
             for (int i = 0; i < 4; i++)
@@ -239,6 +246,7 @@ namespace L4D
         {
             Bind();
             UpdateReticle();
+            UpdateArmStamina();
             UpdateAmmo();
             UpdateGear();
             UpdatePrompt();
@@ -272,6 +280,27 @@ namespace L4D
             // 총구가 크로스헤어에 붙으면 살짝 밝게
             bool aligned = local.magnitude < 6f;
             _reticleImage.color = aligned ? new Color(1f, 1f, 1f, 0.9f) : new Color(1f, 0.85f, 0.6f, 0.7f);
+        }
+
+        // 팔 스테미나 막대: 총구 레티클 아래 (조준경 시점이면 화면 가운데 아래). 흰색 → 30% 아래 주황 → 지침(0 에 닿음) 빨강, 저격소총이 고정된 동안 하늘색
+        void UpdateArmStamina()
+        {
+            bool has = weapons != null && weapons.Current != null && !weapons.Holstered && !CombatHidden;
+            bool show = has && (weapons.ArmStamina < 0.995f || weapons.ArmExhausted);
+            _armAlpha = Mathf.MoveTowards(_armAlpha, show ? 1f : 0f, Time.unscaledDeltaTime * (show ? 8f : 2.5f));
+            bool on = has && _armAlpha > 0.01f;
+            if (_armBar.activeSelf != on) _armBar.SetActive(on);
+            if (!on) return;
+            var rt = (RectTransform)_armBar.transform;
+            rt.anchoredPosition = _reticle.gameObject.activeSelf
+                ? _reticle.anchoredPosition + new Vector2(0f, -(_reticle.sizeDelta.y * 0.5f + 9f))
+                : new Vector2(0f, -90f);
+            float st = weapons.ArmStamina;
+            _armFill.fillAmount = st;
+            Color c = weapons.ArmExhausted ? new Color(1f, 0.3f, 0.25f) : weapons.SteadyAim > 0.5f ? new Color(0.55f, 0.85f, 1f) : st < 0.3f ? new Color(1f, 0.65f, 0.25f) : new Color(1f, 1f, 1f);
+            c.a = 0.9f * _armAlpha;
+            _armFill.color = c;
+            _armBg.color = new Color(0f, 0f, 0f, 0.55f * _armAlpha);
         }
 
         void UpdateGear()

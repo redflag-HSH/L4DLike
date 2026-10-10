@@ -148,7 +148,8 @@ namespace L4D
                 if (w != null && w.Current != null)
                 {
                     sb.Append($"weapon={w.Current.data.name} mag={w.Current.magazine}/{w.Current.reserve} reloading={w.IsReloading} " +
-                              $"aimErr={w.AimError:F2} spread={w.CurrentSpread:F2} bob={w.MoveBob:F2} lowered={w.IsLowered} holstered={w.Holstered} drag={m.IsDragging} ");
+                              $"aimErr={w.AimError:F2} spread={w.CurrentSpread:F2} bob={w.MoveBob:F2} lowered={w.IsLowered} holstered={w.Holstered} drag={m.IsDragging} " +
+                              $"arm={w.ArmStamina:F2}{(w.ArmExhausted ? "(지침)" : "")} inertia={w.ArmInertia:F2} steady={w.SteadyAim:F2} armDrain={w.ArmDrainRate:F2}/s ");
                     // twist > 0: 몸이 총보다 오른쪽 (총이 몸 왼쪽/가슴 앞)
                     float aimYaw = Mathf.Atan2(w.AimForward.x, w.AimForward.z) * Mathf.Rad2Deg;
                     sb.Append($"aimYaw={aimYaw:F1} twist={Mathf.DeltaAngle(aimYaw, player.transform.eulerAngles.y):F1} ");
@@ -807,6 +808,18 @@ namespace L4D
         }
 
         public static string RenderStatsResult() => DevTrace.RenderStats();
+
+        // 팔 스테미나 (내 생존자): 인자 없으면 조회, "0~1" = 설정 (지침 판정 포함)
+        public static string ArmStamina(string arg)
+        {
+            var player = PC();
+            if (player == null) return "no player";
+            WeaponHandler w = player.GetComponent<WeaponHandler>();
+            if (!string.IsNullOrEmpty(arg)) w.ArmStamina = float.Parse(arg, CultureInfo.InvariantCulture);
+            // muzzleErr = 총구 실제 방향과 조준점 사이 각도 (흔들림·보빙·반동 포함), aimErr = 드래그 지연만
+            float muzzleErr = Vector3.Angle(w.AimForward, w.AimPoint - w.aimPivot.position);
+            return $"arm={w.ArmStamina:F3} exhausted={w.ArmExhausted} inertia={w.ArmInertia:F2} steady={w.SteadyAim:F2} drain={w.ArmDrainRate:F3}/s aimErr={w.AimError:F2} muzzleErr={muzzleErr:F2} aiming={w.AimBlend:F2} weapon={(w.Current != null ? w.Current.data.name : "-")}";
+        }
 
         // "초": CPU 시간 마커 전부(메인 스레드)를 그 시간 동안 평균 → ProfileResult [개수[,글자]] (프레임당 ms 큰 순, 포함 시간이라 부모·자식이 겹침)
         public static string Profile(string arg) => DevTrace.BeginProfile(string.IsNullOrEmpty(arg) ? 3f : float.Parse(arg, CultureInfo.InvariantCulture));

@@ -9,6 +9,9 @@ namespace L4D
     //
     // Drag 관성: 총구(aimPivot)는 조준점(AimPoint)을 즉시 보지 않고 SmoothDampAngle 로 따라간다.
     // 반동은 총구 각도에 직접 더해지고 같은 드래그로 다시 조준점으로 끌려온다. 탄은 총구 방향으로 나간다.
+    // 팔 스테미나 (2026-10-10): 조준점을 빠르고 크게 움직일수록 줄고 쉬면 찬다. 관성(SmoothTime)이 줄어든 만큼 정비례로 강해진다 (가득 = 지금의 절반, 0 = 그대로).
+    //   저격소총(WeaponData.steadyWhenStill)은 가만히 있으면 흔들림·조준 관성이 없고(조준점이 움직인 만큼 총구도 바로, 반동은 그대로 끌려 돌아옴),
+    //   대신 조준 중 스테미나가 줄며 0 이 되면 흔들림·관성이 다시 생긴다 (armExhaustRecover 까지 회복해야 다시 고정). 소유자 로컬 (복제 안 함)
     // 컨트롤러(PlayerController/봇)는 매 프레임 입력 필드를 채우고, 실제 처리는 카메라 이후 LateUpdate 에서 한다.
     //
     // 네트워크 (소유자 = 그 플레이어의 클라이언트, 봇이면 서버):
@@ -45,6 +48,26 @@ namespace L4D
         public float bobFrequency = 1.1f;
         [Range(0f, 1f)] public float aimBobMultiplier = 0.5f;
         [Range(0f, 1f)] public float crouchBobMultiplier = 0.6f;
+
+        [Header("Arm Stamina (팔 스테미나)")]
+        [Tooltip("스테미나가 가득일 때 관성(SmoothTime) 배율 — 줄어든 만큼 정비례로 armInertiaMax 까지")]
+        [Range(0f, 1f)] public float armInertiaMin = 0.5f;
+        [Tooltip("스테미나가 0 일 때 관성 배율 (1 = 지금 무기 값 그대로)")]
+        public float armInertiaMax = 1f;
+        [Tooltip("이 속도(도/초) 아래의 조준 움직임은 소모 없음 (미세 조정)")]
+        public float armFreeSpeed = 40f;
+        [Tooltip("조준점이 움직인 1도당 소모 (1 = 전부). 실제 = 이 값 × (1 + 속도/armDrainSpeedRef) — 빠를수록 1도당 더 든다")]
+        public float armDrainPerDegree = 0.0004f;
+        [Tooltip("소모 속도 배율의 기준 속도 (도/초)")]
+        public float armDrainSpeedRef = 300f;
+        [Tooltip("회복 (초당, 1 = 전부)")]
+        public float armRegenRate = 0.35f;
+        [Tooltip("소모가 멈추고 회복이 시작되기까지 (초)")]
+        public float armRegenDelay = 0.6f;
+        [Tooltip("저격소총: 스테미나가 0 이 된 뒤 이만큼 회복해야 다시 흔들림·관성 없이 고정된다")]
+        [Range(0f, 1f)] public float armExhaustRecover = 0.3f;
+        [Tooltip("저격소총: 이 이동 속도(달리기 대비 비율) 아래면 가만히 있는 것")]
+        public float stillSpeed01 = 0.1f;
 
         [Header("Shove")]
         public float shoveRange = 2.0f;
@@ -94,6 +117,9 @@ namespace L4D
         float _drawEnd;
         float _lowered, _loweredVelocity;
         float _bobPhase, _bobAmount;
+        float _armStamina = 1f, _armDrainAt = -9f, _armDrainRate, _steady;
+        float _armLastYaw, _armLastPitch, _steadyLastYaw, _steadyLastPitch;
+        bool _armExhausted, _armInit, _steadyInit;
         float _nextShoveTime, _shoveChainReset, _shoveAnim;
         int _shoveChain;
         bool _reloadMidPlayed;
@@ -174,6 +200,12 @@ namespace L4D
         public float ShoveAnim => _shoveAnim;
         // 현재 이동 보빙 (도): x = 좌우, y = 상하
         public Vector2 MoveBob { get; private set; }
+        // 팔 스테미나 0~1 (소유자 로컬) / 0 에 닿아 지친 상태 (저격소총 고정이 풀림) / 지금 관성 배율 / 저격소총 정지 고정 0~1 / 초당 소모량
+        public float ArmStamina { get => _armStamina; set { _armStamina = Mathf.Clamp01(value); if (_armStamina <= 0f) _armExhausted = true; else if (_armStamina >= armExhaustRecover) _armExhausted = false; } }
+        public bool ArmExhausted => _armExhausted;
+        public float ArmInertia => Mathf.Lerp(armInertiaMax, armInertiaMin, _armStamina);
+        public float SteadyAim => _steady;
+        public float ArmDrainRate => _armDrainRate;
         // 로컬 플레이어의 무기 소리는 공간감을 줄여 크게 들리게 한다
         bool LocalSound => _survivor != null && _survivor.IsMine;
         static GameDatabase Db => GameDatabase.I;
@@ -278,17 +310,34 @@ namespace L4D
             float targetPitch = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
             AimError = new Vector2(Mathf.DeltaAngle(_aimYaw, targetYaw), Mathf.DeltaAngle(_aimPitch, targetPitch)).magnitude;
 
+            // 팔 스테미나: 조준점 움직임(내리기 전 값)으로 소모·회복 → 관성 배율
+            UpdateArmStamina(data, targetYaw, targetPitch, dt);
+            smooth *= ArmInertia;
+
             // 스프린트/무기 꺼내는 중: 몸 방향으로 총구를 내린다
             _lowered = Mathf.SmoothDamp(_lowered, Lowered || IsDrawing ? 1f : 0f, ref _loweredVelocity, 0.1f);
             targetYaw = Mathf.LerpAngle(targetYaw, ownerRoot.eulerAngles.y, _lowered);
             targetPitch = Mathf.Lerp(targetPitch, loweredPitch, _lowered);
 
+            // 저격소총 정지 고정: 조준점이 움직인 만큼 총구도 이번 프레임에 바로 옮긴다 (조준 관성 없음).
+            // 반동·그 전에 남은 처짐은 아래 SmoothDamp 로 평소처럼 끌려 돌아온다 (반동이 사라지지 않고, 멈추는 순간 총구가 튀지 않게 0.15초에 걸쳐 켬)
+            bool steady = data != null && data.steadyWhenStill && !_armExhausted && !Airborne && MoveSpeed01 < stillSpeed01 && _lowered < 0.05f;
+            _steady = Mathf.MoveTowards(_steady, steady ? 1f : 0f, dt / 0.15f);
+            if (_steadyInit)
+            {
+                _aimYaw += Mathf.DeltaAngle(_steadyLastYaw, targetYaw) * _steady;
+                _aimPitch += (targetPitch - _steadyLastPitch) * _steady;
+            }
+            _steadyLastYaw = targetYaw;
+            _steadyLastPitch = targetPitch;
+            _steadyInit = true;
+
             _aimYaw = Mathf.SmoothDampAngle(_aimYaw, targetYaw, ref _yawVelocity, smooth, maxSpeed, dt);
             _aimPitch = Mathf.SmoothDampAngle(_aimPitch, targetPitch, ref _pitchVelocity, smooth, maxSpeed, dt);
             _aimPitch = Mathf.Clamp(_aimPitch, -85f, 85f);
 
-            // 제자리 흔들림 (숨쉬기, 조준 중엔 작게)
-            float amp = (data != null ? data.sway : 0.5f) * Mathf.Lerp(1f, 0.35f, AimBlend);
+            // 제자리 흔들림 (숨쉬기, 조준 중엔 작게, 저격소총 정지 고정이면 없음)
+            float amp = (data != null ? data.sway : 0.5f) * Mathf.Lerp(1f, 0.35f, AimBlend) * (1f - _steady);
             float t = Time.time * swayFrequency;
             float swayYaw = (Mathf.PerlinNoise(t, 0.37f) - 0.5f) * 2f * amp;
             float swayPitch = (Mathf.PerlinNoise(0.71f, t) - 0.5f) * 2f * amp;
@@ -369,7 +418,40 @@ namespace L4D
             _bobAmount = Mathf.Lerp(_bobAmount, target, 1f - Mathf.Exp(-8f * dt));
             if (!Airborne && MoveSpeed01 > 0.05f)
                 _bobPhase += dt * bobFrequency * 2f * Mathf.PI * Mathf.Lerp(0.6f, 1f, MoveSpeed01);
-            MoveBob = new Vector2(Mathf.Sin(_bobPhase) * bobYaw, Mathf.Sin(_bobPhase * 2f) * bobPitch) * _bobAmount;
+            MoveBob = new Vector2(Mathf.Sin(_bobPhase) * bobYaw, Mathf.Sin(_bobPhase * 2f) * bobPitch) * (_bobAmount * (1f - _steady));
+        }
+
+        // 팔 스테미나: 조준점이 armFreeSpeed 보다 빠르게 움직이면 (넘은 각도 × armDrainPerDegree × (1 + 속도/armDrainSpeedRef)) 만큼 줄고,
+        // 저격소총은 조준 중 aimHoldStaminaDrain/초. 소모가 armRegenDelay 동안 없으면 armRegenRate/초로 찬다. 총을 내린 동안은 소모 없음
+        void UpdateArmStamina(WeaponData data, float targetYaw, float targetPitch, float dt)
+        {
+            if (!_armInit)
+            {
+                _armLastYaw = targetYaw;
+                _armLastPitch = targetPitch;
+                _armInit = true;
+            }
+            float deg = new Vector2(Mathf.DeltaAngle(_armLastYaw, targetYaw), targetPitch - _armLastPitch).magnitude;
+            _armLastYaw = targetYaw;
+            _armLastPitch = targetPitch;
+            bool armsDown = data == null || Holstered || _lowered > 0.5f;
+            float drain = 0f;
+            float speed = deg / dt;
+            // 한 프레임 45도 넘게 = 순간이동·관전 전환 같은 끊김 (조준 움직임이 아님)
+            if (!armsDown && deg < 45f && speed > armFreeSpeed)
+                drain += (deg - armFreeSpeed * dt) * armDrainPerDegree * (1f + speed / armDrainSpeedRef);
+            if (!armsDown && data.steadyWhenStill && AimBlend > 0.5f)
+                drain += data.aimHoldStaminaDrain * dt;
+            _armDrainRate = drain / dt;
+            if (drain > 0f)
+            {
+                _armStamina = Mathf.Max(0f, _armStamina - drain);
+                _armDrainAt = Time.time;
+            }
+            else if (Time.time - _armDrainAt >= armRegenDelay)
+                _armStamina = Mathf.Min(1f, _armStamina + armRegenRate * dt);
+            if (_armStamina <= 0f) _armExhausted = true;
+            else if (_armExhausted && _armStamina >= armExhaustRecover) _armExhausted = false;
         }
 
         void UpdateSpread(WeaponData data, float dt)
