@@ -350,7 +350,11 @@ namespace L4D
 
         // ---------------- 매 프레임 ----------------
 
-        void LateUpdate()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.SurvivorModel.LateUpdate");
+        void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
+
+        void LateUpdateBody()
         {
             if (_model == null || motor == null) return;
             float dt = Time.deltaTime;

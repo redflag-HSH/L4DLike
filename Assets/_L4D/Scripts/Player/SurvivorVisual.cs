@@ -39,7 +39,11 @@ namespace L4D
             if (legL != null) _legScale = legL.localScale;
         }
 
-        void LateUpdate()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.SurvivorVisual.LateUpdate");
+        void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
+
+        void LateUpdateBody()
         {
             if (motor == null || body == null) return;
             float dt = Time.deltaTime;

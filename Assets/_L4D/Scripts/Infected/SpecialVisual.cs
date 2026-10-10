@@ -22,7 +22,11 @@ namespace L4D
             if (body != null) _bodyBase = body.localPosition;
         }
 
-        void LateUpdate()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.SpecialVisual.LateUpdate");
+        void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
+
+        void LateUpdateBody()
         {
             if (ai == null || ai.IsDead || body == null) return;
             float dt = Time.deltaTime;

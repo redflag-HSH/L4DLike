@@ -80,7 +80,11 @@ namespace L4D
             if (_npc != null) _npc.ReloadStarted -= OnReload;
         }
 
-        void LateUpdate()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.HumanNpcModel.LateUpdate");
+        void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
+
+        void LateUpdateBody()
         {
             if (!_ready || _npc == null) return;
             float dt = Time.deltaTime;

@@ -808,6 +808,31 @@ namespace L4D
 
         public static string RenderStatsResult() => DevTrace.RenderStats();
 
+        // "초": CPU 시간 마커 전부(메인 스레드)를 그 시간 동안 평균 → ProfileResult [개수[,글자]] (프레임당 ms 큰 순, 포함 시간이라 부모·자식이 겹침)
+        public static string Profile(string arg) => DevTrace.BeginProfile(string.IsNullOrEmpty(arg) ? 3f : float.Parse(arg, CultureInfo.InvariantCulture));
+
+        public static string ProfileResult(string arg)
+        {
+            string[] a = string.IsNullOrEmpty(arg) ? new string[0] : arg.Split(',');
+            return DevTrace.ProfileResult(a.Length > 0 && a[0].Length > 0 ? int.Parse(a[0]) : 40, a.Length > 1 ? a[1] : null);
+        }
+
+        // 켜진 렌더러 무리별 수(스킨드·MaterialPropertyBlock·그림자·보임) + 그림자 조명 + 카메라 시야 거리·안개·그림자 거리
+        public static string RenderCensus() => DevTrace.RenderCensus();
+
+        // ProfileResult 의 핵심 마커만 (게임 PlayerLoop / 에디터 화면 / 스크립트 / 렌더링 / 그림자 / 스키닝 / 컨스트레인트 / 물리)
+        public static string ProfileKeys() => DevTrace.ProfileKeys();
+
+        // 끄기 실험: shadows 0|1 · cascades n · survivors|infected|humans 0|1 · charshadows 0|1 · reset (cascades 는 URP 에셋 값 — 끝나면 reset)
+        public static string Perf(string arg) => DevTrace.Perf(arg);
+
+        // "무리[,n]": 렌더러 설정 (셰이더·라이트 프로브·모션 벡터·MPB·붙은 컴포넌트) — GPU Resident Drawer 인스턴싱 조건 비교용
+        public static string RendererInfo(string arg)
+        {
+            string[] a = (arg ?? "infected").Split(',');
+            return DevTrace.RendererInfo(a[0], a.Length > 1 ? int.Parse(a[1]) : 6);
+        }
+
         // "x,z[,yaw,pitch]": 그 지점의 땅(위에서 아래로 레이) 위로 순간이동 + 카메라 방향 (고정 시점 측정용)
         public static string TeleportGround(string arg)
         {

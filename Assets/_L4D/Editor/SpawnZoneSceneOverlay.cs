@@ -235,6 +235,15 @@ namespace L4D.EditorTools
         // invoke L4D.EditorTools.SpawnZoneSceneOverlay.CaptureSceneView repaint | A:/.../scene.png
         public static string CaptureSceneView(string path)
         {
+            // 성능 비교: Game 뷰 최대화 켜기/끄기 (최대화하면 Scene 뷰가 가려져 플레이 중 다시 그리지 않는다)
+            if ((path ?? "").Trim() == "maxgame" || (path ?? "").Trim() == "unmaxgame")
+            {
+                System.Type gv = typeof(Editor).Assembly.GetType("UnityEditor.GameView");
+                EditorWindow game = gv != null ? EditorWindow.GetWindow(gv, false, null, false) : null;
+                if (game == null) return "no game view";
+                game.maximized = (path ?? "").Trim() == "maxgame";
+                return $"game view maximized={game.maximized}";
+            }
             SceneView sv = SceneView.lastActiveSceneView;
             if (sv == null) return "no scene view";
             if (string.IsNullOrWhiteSpace(path) || path.Trim() == "repaint")

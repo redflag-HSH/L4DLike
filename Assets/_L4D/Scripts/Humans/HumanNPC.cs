@@ -174,7 +174,11 @@ namespace L4D
             if (cur.reloadStart > 0f && cur.reloadStart != prev.reloadStart) ReloadStarted?.Invoke(cur.reloadEnd - cur.reloadStart);
         }
 
-        void Update()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_UpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.HumanNPC.Update");
+        void Update() { using (s_UpdateMarker.Auto()) UpdateBody(); }
+
+        void UpdateBody()
         {
             float dt = Time.deltaTime;
             if (!Auth)

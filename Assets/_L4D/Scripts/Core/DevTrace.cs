@@ -8,7 +8,7 @@ namespace L4D
     // 테스트용 (DevTools.Trace/TraceDump): 브릿지 명령은 프레임보다 빨리 처리돼 짧은 동작을 놓치므로,
     // 매 프레임 로컬 생존자의 위치·파쿠르 상태를 기록하고 파쿠르 진행도가 지정한 값을 넘는 순간 화면을 저장한다.
     [DefaultExecutionOrder(500)] // LateUpdate 측정은 SurvivorModel(120) 이 자세를 정한 뒤
-    public class DevTrace : MonoBehaviour
+    public partial class DevTrace : MonoBehaviour
     {
         static DevTrace _i;
         readonly StringBuilder _log = new StringBuilder();
@@ -197,6 +197,7 @@ namespace L4D
             CaptureRequested();
             MeasureFootSlip();
             SampleRenderStats();
+            SampleProfile();
             UpdateView();
         }
 

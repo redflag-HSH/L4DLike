@@ -90,7 +90,11 @@ namespace L4D
             if (_i == this) _i = null;
         }
 
-        void LateUpdate()
+        // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
+        static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.InteractHighlight.LateUpdate");
+        void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
+
+        void LateUpdateBody()
         {
             if (_outline == null) return;
             Survivor me = Survivor.Local;
