@@ -488,6 +488,16 @@ namespace L4D
         }
 
         // "hunter" / "boomer" / "smoker" / "tank" 를 플레이어 앞 거리 d 에 소환: "hunter,12"
+        // 디렉터 경로로 특수 감염자/탱크 (스폰 구역 Special/Tank 에서, 생존자에게 안 보이는 곳): hunter|boomer|smoker|tank
+        public static string DirectorSpecial(string arg)
+        {
+            SpecialType type = arg switch { "hunter" => SpecialType.Hunter, "boomer" => SpecialType.Boomer, "smoker" => SpecialType.Smoker, _ => SpecialType.Tank };
+            SpecialInfected s = AIDirector.I != null ? AIDirector.I.SpawnSpecial(type) : null;
+            if (s == null) return $"{type}: 스폰 실패 (구역 없음/숨은 곳 없음)";
+            Vector3 p = s.transform.position;
+            return $"{type} at {p:F1} inZone={SpawnZone.AnyContains(p)} hidden={SpawnFinder.IsHidden(p)} dist={SpawnFinder.NearestSurvivorDistance(p):F0}";
+        }
+
         public static string Special(string arg)
         {
             string[] p = arg.Split(',');
@@ -789,7 +799,8 @@ namespace L4D
                 if (z.IsCalm) calm++; else chase++;
             }
             AIDirector d = AIDirector.I;
-            return $"placed={placed} dynamic={dyn} calm={calm} chasing={chase} prePopulated={(d != null ? d.PrePopulated : 0)}/{(d != null ? d.PrePopulationTarget : 0)} director={(d != null && d.IsActive ? d.CurrentTempo.ToString() : "inactive")}";
+            return $"placed={placed} dynamic={dyn} calm={calm} chasing={chase} prePopulated={(d != null ? d.PrePopulated : 0)}/{(d != null ? d.PrePopulationTarget : 0)} director={(d != null && d.IsActive ? d.CurrentTempo.ToString() : "inactive")}" +
+                   (d != null ? $" spawnedInZone={d.SpawnedInZone} outsideZone={d.SpawnedOutsideZone} nest={d.SpawnedFromNest}" : "");
         }
 
         // 내 생존자 주변 좀비의 경계도 (가까운 순 n개): 거리, 경계도, 상태, 미리 깐 것 여부
@@ -1029,25 +1040,74 @@ namespace L4D
 
         public static string Carry() => Campaign.Describe();
 
-        // 스폰 지점 표본: 플레이어 기준 호드 조건(20~40m, 전방 편향)으로 n 번 뽑아 세이프룸 안에 떨어진 수
+        // 스폰 지점 표본: "종류[,n]" (horde|common|special|tank, 기본 horde 200) — 플레이어 기준 그 종류의 디렉터 조건으로 n 번 뽑아
+        // 구역 밖·세이프룸 안에 떨어진 수, 숨은 비율, 구역별 횟수
         public static string SpawnScan(string arg)
         {
-            int n = string.IsNullOrEmpty(arg) ? 200 : int.Parse(arg);
+            string[] a = string.IsNullOrEmpty(arg) ? new string[0] : arg.Split(',');
+            SpawnZoneKind kind = a.Length > 0 && a[0].Trim().Length > 0 ? ParseKind(a[0]) : SpawnZoneKind.Horde;
+            int n = a.Length > 1 ? int.Parse(a[1]) : 200;
+            AIDirector d = AIDirector.I;
+            Vector2 range = kind switch
+            {
+                SpawnZoneKind.Common => d != null ? new Vector2(d.wandererMinDistance, d.wandererMaxDistance) : new Vector2(25f, 55f),
+                SpawnZoneKind.Special => d != null ? new Vector2(d.specialMinDistance, d.specialMaxDistance) : new Vector2(20f, 40f),
+                SpawnZoneKind.Tank => new Vector2(25f, 45f),
+                _ => d != null ? new Vector2(d.mobMinDistance, d.mobMaxDistance) : new Vector2(20f, 40f),
+            };
             var player = PC();
-            int found = 0, inside = 0, nearDoor = 0;
+            int found = 0, inside = 0, outside = 0, hidden = 0;
+            var perZone = new Dictionary<string, int>();
             Vector3 example = Vector3.zero;
             for (int i = 0; i < n; i++)
             {
-                if (!SpawnFinder.Find(player.transform.position, 20f, 40f, 0.6f, true, out Vector3 p)) continue;
+                if (!SpawnFinder.Find(kind, player.transform.position, range.x, range.y, 0.6f, kind != SpawnZoneKind.Common, out Vector3 p, out SpawnZone zone)) continue;
                 found++;
+                if (SpawnFinder.IsHidden(p)) hidden++;
+                if (zone == null || !zone.Contains(p, 0.5f)) outside++;
+                string key = zone != null ? SpawnZone.Number(zone.name) : "-";
+                perZone[key] = perZone.TryGetValue(key, out int c) ? c + 1 : 1;
                 if (SpawnFinder.InNoSpawnZone(p, 0f))
                 {
                     inside++;
                     example = p;
                 }
-                else if (SpawnFinder.InNoSpawnZone(p)) nearDoor++;
             }
-            return $"found={found}/{n} inSaferoom={inside} nearDoor={nearDoor}" + (inside > 0 ? $" e.g.{example:F1}" : "");
+            var sb = new StringBuilder($"{kind} {range.x:F0}~{range.y:F0}m found={found}/{n} hidden={hidden} outsideZone={outside} inSaferoom={inside}");
+            if (inside > 0) sb.Append($" e.g.{example:F1}");
+            sb.Append(" zones=");
+            foreach (var kv in perZone) sb.Append($"{kv.Key}:{kv.Value} ");
+            return sb.ToString();
+        }
+
+        static SpawnZoneKind ParseKind(string s) => s.Trim().ToLowerInvariant() switch
+        {
+            "common" or "wander" => SpawnZoneKind.Common,
+            "special" => SpawnZoneKind.Special,
+            "tank" => SpawnZoneKind.Tank,
+            _ => SpawnZoneKind.Horde,
+        };
+
+        // 스폰 구역 목록: 번호·종류·넓이·켜짐·플레이어와의 거리·NavMesh 표본 성공률·지금까지 나온 수. 인자 = 종류로 거르기
+        public static string SpawnZones(string arg)
+        {
+            SpawnZoneKind filter = string.IsNullOrEmpty(arg) ? SpawnZoneKind.All : ParseKind(arg);
+            var player = PC();
+            var zones = new List<SpawnZone>(Object.FindObjectsByType<SpawnZone>(FindObjectsInactive.Include));
+            zones.Sort((x, y) => string.CompareOrdinal(x.name, y.name));
+            var sb = new StringBuilder($"zones={zones.Count} ");
+            int total = 0;
+            foreach (SpawnZone z in zones)
+            {
+                if ((z.kinds & filter) == 0) continue;
+                int ok = 0;
+                for (int i = 0; i < 10; i++) if (z.TrySample(out _, 1)) ok++;
+                float dist = player != null ? z.NearestDistance(player.transform.position) : -1f;
+                sb.Append($"[{z.name} {z.KindLabel} {z.size.x:F0}x{z.size.z:F0} on={z.isActiveAndEnabled} d={dist:F0} nav={ok * 10}% spawned={z.spawned}] ");
+                total += z.spawned;
+            }
+            sb.Append($"total spawned={total}");
+            return sb.ToString();
         }
 
         // 현재 세이프룸 안에 있는 커먼 좀비 수

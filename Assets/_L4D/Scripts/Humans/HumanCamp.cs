@@ -31,6 +31,18 @@ namespace L4D
             Spawn();
         }
 
+        // 에디터 Scene 뷰: 인간형 적 캠프 = 반경 원 (적대 빨강 / 중립 파랑) + 이름
+        void OnDrawGizmos()
+        {
+            Color c = faction == HumanFaction.Hostile ? new Color(1f, 0.35f, 0.55f) : new Color(0.4f, 0.7f, 1f);
+            Gizmos.color = c;
+            ZombieNest.DrawCircle(transform.position, radius);
+#if UNITY_EDITOR
+            var style = new GUIStyle(UnityEditor.EditorStyles.boldLabel) { normal = { textColor = c } };
+            UnityEditor.Handles.Label(transform.position + Vector3.up * 2f, name + "\n" + (faction == HumanFaction.Hostile ? "약탈자 " : "중립 ") + count + "명", style);
+#endif
+        }
+
         public void Spawn()
         {
             _spawned = true;

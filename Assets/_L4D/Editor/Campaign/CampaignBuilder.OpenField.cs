@@ -60,6 +60,8 @@ namespace L4D.EditorTools
 
             L4DSceneBuilder.BakeNavMesh(c.level.gameObject, "L4D_OpenField_NavMesh", 0.25f);
             ValidateRoute("OpenField", c.flow);
+            OpenFieldSpawnZones();
+            SpawnZoneBuilder.Validate("OpenField", c.playerStart);
             L4DSceneBuilder.BuildActors(db, c.playerStart, c.playerYaw, true);
 
             // MW3 식 시작 장비 (권총 + 슬롯별 주무기), 목표 HUD, 넓은 필드용 디렉터

@@ -7,6 +7,7 @@ namespace L4D
     // L4D 식 AI 디렉터: 생존자 긴장도(intensity)로 템포를 조절해 호드를 몰아쳤다가 쉬게 한다.
     //   BuildUp → (긴장도 최고치) SustainPeak → PeakFade → Relax → BuildUp
     // 배회 좀비 개체 수 유지, 시야 밖 호드 스폰, 패닉 이벤트(크레센도/차량 경보) 처리.
+    // 스폰 위치는 전부 레벨의 스폰 구역(SpawnZone, 종류별: 배회·호드·특수·탱크) 안에서만 (SpawnFinder) — 구역이 없는 종류는 나오지 않는다.
     // 네트워크: 서버에서만 돈다. 스폰한 감염자는 네트워크 오브젝트로 Spawn, 알림/스팅어/호드 함성은 NetFx 로 모두에게.
     //   템포와 패닉 여부는 복제해 클라이언트 음악(전투 강도)에 쓰고, 생존자별 긴장도는 Survivor.Intensity 로 복제한다.
     public class AIDirector : NetBehaviour
@@ -27,7 +28,7 @@ namespace L4D
         public float despawnDistance = 80f;
 
         [Header("Pre-spawn (미리 깔린 감염자: 은신 접근·루트 판단용)")]
-        [Tooltip("맵 시작 때 미리 깔 배회 좀비 수. -1 = 자동 (캠페인 = 흐름 경로를 따라 24 + 챕터×3, 오픈 미션 = 맵 전체에 44, 그 밖 0)")]
+        [Tooltip("맵 시작 때 미리 깔 배회 좀비 수 (미리 깔기를 켠 배회 구역에 넓이 비례로). -1 = 자동 (캠페인 = 24 + 챕터×3, 오픈 미션 = 44, 그 밖 0)")]
         public int prePopulation = -1;
         public Vector2Int prePopulationGroup = new Vector2Int(2, 5);
         [Tooltip("생존자 시작 위치에서 이 거리 안에는 깔지 않는다")]
@@ -78,6 +79,11 @@ namespace L4D
         public bool IsActive => CurrentTempo != Tempo.Inactive;
         public int PendingSpawns => _pending.Count;
         public int PrePopulated { get; private set; }
+        // 진단: 띄운 감염자가 스폰 구역 안 / 밖 / 거점 둥지(ZombieNest — 정해진 둥지 자리)에서
+        public int SpawnedInZone { get; private set; }
+        public int SpawnedOutsideZone { get; private set; }
+        public int SpawnedFromNest { get; private set; }
+        bool _nestSpawn;
         public int PrePopulationTarget => ResolvePrePopulation();
         bool _prePopulated;
         float _prePopulateAt;
@@ -88,6 +94,7 @@ namespace L4D
             public float time;
             public bool chase;
             public Survivor target;
+            public SpawnZone zone;
         }
 
         readonly Dictionary<Survivor, float> _intensity = new Dictionary<Survivor, float>();
@@ -319,22 +326,30 @@ namespace L4D
 
             int clusters = count > 12 ? 2 : 1;
             var points = new List<Vector3>();
+            var zones = new List<SpawnZone>();
             for (int c = 0; c < clusters; c++)
-                if (SpawnFinder.Find(anchor.Position, mobMinDistance, mobMaxDistance, mobAheadBias, true, out Vector3 p))
+                if (SpawnFinder.Find(SpawnZoneKind.Horde, anchor.Position, mobMinDistance, mobMaxDistance, mobAheadBias, true, out Vector3 p, out SpawnZone zone))
+                {
                     points.Add(p);
+                    zones.Add(zone);
+                }
             if (points.Count == 0) return 0;
 
             float now = Time.time;
             for (int i = 0; i < count; i++)
             {
                 Vector3 basePos = points[i % points.Count];
+                SpawnZone zone = zones[i % zones.Count];
                 Vector2 jitter = Random.insideUnitCircle * 1.5f;
+                Vector3 pos = basePos + new Vector3(jitter.x, 0f, jitter.y);
+                if (zone != null && !zone.Contains(pos, 0.5f)) pos = basePos; // 구역 밖으로 흩어지지 않게
                 _pending.Add(new Pending
                 {
-                    position = basePos + new Vector3(jitter.x, 0f, jitter.y),
+                    position = pos,
                     time = now + Random.Range(0f, mobSpawnDuration),
                     chase = true,
                     target = target,
+                    zone = zone,
                 });
             }
             if (toast != null) NetFx.Toast(toast, 3f);
@@ -392,9 +407,13 @@ namespace L4D
             if (prefab == null || anchor == null) return null;
             float min = type == SpecialType.Tank ? 25f : specialMinDistance;
             float max = type == SpecialType.Tank ? 45f : specialMaxDistance;
-            if (!SpawnFinder.Find(anchor.Position, min, max, 0.7f, true, out Vector3 p)) return null;
+            SpawnZoneKind kind = type == SpecialType.Tank ? SpawnZoneKind.Tank : SpawnZoneKind.Special;
+            if (!SpawnFinder.Find(kind, anchor.Position, min, max, 0.7f, true, out Vector3 p, out SpawnZone zone)) return null;
             GameObject go = Instantiate(prefab, p, Quaternion.identity);
             Net.Spawn(go);
+            if (zone != null) zone.spawned++;
+            if (SpawnZone.AnyContains(p)) SpawnedInZone++;
+            else SpawnedOutsideZone++;
             if (type == SpecialType.Tank) NetFx.Toast("탱크가 나타났다!", 4f);
             return go.GetComponent<SpecialInfected>();
         }
@@ -405,6 +424,7 @@ namespace L4D
             if (!Auth) return null;
             GameObject prefab = PrefabOf(type);
             if (prefab == null || !UnityEngine.AI.NavMesh.SamplePosition(position, out var hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) return null;
+            SpawnedFromNest++;
             GameObject go = Instantiate(prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             Net.Spawn(go);
             if (type == SpecialType.Tank) NetFx.Toast("탱크가 나타났다!", 4f);
@@ -412,9 +432,12 @@ namespace L4D
         }
 
         // 오픈 미션 거점(ZombieNest): 정한 자리에 배회 좀비 (서버). placed = 미리 깐 좀비 (회수 안 함, 홈 주변만)
-        public CommonInfected SpawnCalm(Vector3 position, bool placed = false)
+        // nest = 거점 둥지(ZombieNest)가 정한 자리 (스폰 구역 밖이어도 되는 유일한 경우)
+        public CommonInfected SpawnCalm(Vector3 position, bool placed = false, bool nest = false)
         {
+            _nestSpawn = nest;
             CommonInfected z = Auth && _prefab != null ? Spawn(position) : null;
+            _nestSpawn = false;
             if (z != null && placed)
             {
                 z.Placed = true;
@@ -444,53 +467,64 @@ namespace L4D
 
         // ---------------- Pre-spawn ----------------
 
-        // 맵 시작 때 배회 좀비 무리(2~5)를 미리 깐다 (서버). 캠페인 = 흐름 경로 앞쪽을 따라, 흐름 경로가 없으면 NavMesh 전체에 고르게.
+        // 맵 시작 때 배회 좀비 무리(2~5)를 미리 깐다 (서버): 미리 깔기를 켠 배회(Common) 구역에 넓이 비례로.
         // 세이프룸·시작 위치 근처는 비우고, 무리끼리는 떨어뜨린다. 깔린 좀비는 회수하지 않고 홈 주변만 서성인다
         void PrePopulate()
         {
             int target = ResolvePrePopulation();
             if (target <= 0) return;
+            var zones = new List<SpawnZone>();
+            var areas = new List<float>();
+            foreach (SpawnZone z in SpawnZone.All)
+                if (z.Has(SpawnZoneKind.Common) && z.prePopulate)
+                {
+                    zones.Add(z);
+                    areas.Add(z.Area * z.weight);
+                }
+            if (zones.Count == 0)
+            {
+                Debug.LogWarning("[L4D] 미리 깔 배회 구역(SpawnZone Common + prePopulate)이 없습니다");
+                return;
+            }
             var starts = new List<Vector3>();
             TeamSpawn ts = FindAnyObjectByType<TeamSpawn>();
             if (ts != null) starts.Add(ts.transform.position);
             foreach (Survivor s in Survivor.All) starts.Add(s.Position);
             var groups = new List<Vector3>();
-            FlowPath flow = FlowPath.I;
-            UnityEngine.AI.NavMeshTriangulation tri = default;
-            float[] cumulative = null;
-            if (flow == null)
-            {
-                tri = UnityEngine.AI.NavMesh.CalculateTriangulation();
-                cumulative = TriangleAreas(tri);
-                if (cumulative.Length == 0) return;
-            }
+            float spacing = FlowPath.I != null ? 9f : 16f;
             int placed = 0;
             for (int attempt = 0; attempt < target * 12 && placed < target; attempt++)
             {
-                Vector3 center;
-                if (flow != null)
-                {
-                    float d = Random.Range(Mathf.Min(35f, flow.TotalLength * 0.2f), flow.TotalLength - 20f);
-                    Vector2 off = Random.insideUnitCircle * 7f;
-                    center = flow.PointAt(d) + new Vector3(off.x, 0f, off.y);
-                }
-                else center = RandomNavMeshPoint(tri, cumulative);
-                if (!UnityEngine.AI.NavMesh.SamplePosition(center, out var hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                center = hit.position;
-                if (SpawnFinder.InNoSpawnZone(center, 4f) || Near(starts, center, prePopulationClearance) || Near(groups, center, flow != null ? 9f : 16f)) continue;
+                SpawnZone z = zones[PickWeighted(areas)];
+                if (!z.TrySample(out Vector3 center)) continue;
+                if (SpawnFinder.InNoSpawnZone(center, 4f) || Near(starts, center, prePopulationClearance) || Near(groups, center, spacing)) continue;
                 groups.Add(center);
                 int size = Mathf.Min(Random.Range(prePopulationGroup.x, prePopulationGroup.y + 1), target - placed);
                 for (int i = 0; i < size * 3 && size > 0; i++)
                 {
                     Vector2 o = Random.insideUnitCircle * 3.5f;
                     if (!UnityEngine.AI.NavMesh.SamplePosition(center + new Vector3(o.x, 0f, o.y), out var p, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                    if (SpawnCalm(p.position, true) == null) continue;
+                    if (!z.Contains(p.position, 0.5f) || SpawnCalm(p.position, true) == null) continue;
+                    z.spawned++;
                     placed++;
                     size--;
                 }
             }
             PrePopulated = placed;
-            Debug.Log($"[L4D] 미리 깐 감염자 {placed}/{target} ({groups.Count}무리, {(flow != null ? "흐름 경로" : "맵 전체")})");
+            Debug.Log($"[L4D] 미리 깐 감염자 {placed}/{target} ({groups.Count}무리, 배회 구역 {zones.Count}곳)");
+        }
+
+        static int PickWeighted(List<float> weights)
+        {
+            float sum = 0f;
+            foreach (float w in weights) sum += w;
+            float r = Random.value * sum;
+            for (int i = 0; i < weights.Count; i++)
+            {
+                r -= weights[i];
+                if (r <= 0f) return i;
+            }
+            return weights.Count - 1;
         }
 
         static bool Near(List<Vector3> points, Vector3 p, float distance)
@@ -499,37 +533,6 @@ namespace L4D
             foreach (Vector3 q in points)
                 if ((q - p).sqrMagnitude < d2) return true;
             return false;
-        }
-
-        static float[] TriangleAreas(UnityEngine.AI.NavMeshTriangulation tri)
-        {
-            int n = tri.indices.Length / 3;
-            var c = new float[n];
-            float sum = 0f;
-            for (int i = 0; i < n; i++)
-            {
-                Vector3 a = tri.vertices[tri.indices[i * 3]], b = tri.vertices[tri.indices[i * 3 + 1]], d = tri.vertices[tri.indices[i * 3 + 2]];
-                sum += Vector3.Cross(b - a, d - a).magnitude * 0.5f;
-                c[i] = sum;
-            }
-            return c;
-        }
-
-        // 넓이에 비례해 고른 NavMesh 삼각형 안의 무작위 점
-        static Vector3 RandomNavMeshPoint(UnityEngine.AI.NavMeshTriangulation tri, float[] cumulative)
-        {
-            float r = Random.value * cumulative[cumulative.Length - 1];
-            int lo = 0, hi = cumulative.Length - 1;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (cumulative[mid] < r) lo = mid + 1;
-                else hi = mid;
-            }
-            Vector3 a = tri.vertices[tri.indices[lo * 3]], b = tri.vertices[tri.indices[lo * 3 + 1]], c = tri.vertices[tri.indices[lo * 3 + 2]];
-            float u = Random.value, v = Random.value;
-            if (u + v > 1f) { u = 1f - u; v = 1f - v; }
-            return a + (b - a) * u + (c - a) * v;
         }
 
         void ProcessPending(float now)
@@ -541,6 +544,7 @@ namespace L4D
                 Pending p = _pending[i];
                 _pending.RemoveAt(i);
                 CommonInfected z = Spawn(p.position);
+                if (z != null && p.zone != null) p.zone.spawned++;
                 if (z != null && p.chase) z.BeginChase(p.target != null && p.target.IsAlive ? p.target : Survivor.Nearest(p.position));
             }
         }
@@ -552,6 +556,9 @@ namespace L4D
             if (SpawnFinder.InNoSpawnZone(hit.position)) return null;
             GameObject go = Instantiate(_prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             Net.Spawn(go);
+            if (_nestSpawn) SpawnedFromNest++;
+            else if (SpawnZone.AnyContains(hit.position)) SpawnedInZone++;
+            else SpawnedOutsideZone++;
             return go.GetComponent<CommonInfected>();
         }
 
@@ -589,8 +596,9 @@ namespace L4D
             Survivor anchor = PickAnchorSurvivor();
             if (anchor == null) return;
             for (int i = 0; i < room; i++)
-                if (SpawnFinder.Find(anchor.Position, wandererMinDistance, wandererMaxDistance, 0.5f, false, out Vector3 p))
-                    Spawn(p);
+                if (SpawnFinder.Find(SpawnZoneKind.Common, anchor.Position, wandererMinDistance, wandererMaxDistance, 0.5f, false, out Vector3 p, out SpawnZone zone) &&
+                    Spawn(p) != null && zone != null)
+                    zone.spawned++;
         }
 
         // 선두(진행도가 가장 높은) 생존자. FlowPath 가 없으면 무작위.

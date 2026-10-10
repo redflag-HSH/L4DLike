@@ -81,6 +81,8 @@ namespace L4D.EditorTools
 
             L4DSceneBuilder.BakeNavMesh(c.level.gameObject, $"L4D_Chapter{n}_NavMesh");
             ValidateRoute($"Chapter {n}", c.flow);
+            SpawnZones(n);
+            SpawnZoneBuilder.Validate($"Chapter {n}", c.playerStart);
             L4DSceneBuilder.BuildActors(db, c.playerStart, c.playerYaw, true);
 
             var info = new GameObject("ChapterInfo").AddComponent<ChapterInfo>();

@@ -89,6 +89,8 @@ namespace L4D.EditorTools
             BuildTestYard(level);
             BuildShootingRange(level, db);
             BakeNavMesh(level.gameObject, "L4D_Main_NavMesh");
+            SpawnZoneBuilder.TestYard();
+            SpawnZoneBuilder.Validate("Test Yard", new Vector3(0f, 0.05f, -30f));
             BuildActors(db, new Vector3(0f, 0.05f, -30f), 0f, false);
             SaveScene(scene, ScenePath);
         }

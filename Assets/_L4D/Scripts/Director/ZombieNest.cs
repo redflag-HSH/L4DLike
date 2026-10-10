@@ -43,6 +43,30 @@ namespace L4D
             if (spawnSpecial) d.SpawnSpecialAt(special, transform.position);
         }
 
+        // 에디터 Scene 뷰: 거점 둥지 = 연두색 원(배회 좀비가 깔리는 반경) + 흐린 원(특수 감염자가 깨는 거리)
+        void OnDrawGizmos()
+        {
+            var c = new Color(0.75f, 1f, 0.45f);
+            Gizmos.color = c;
+            DrawCircle(transform.position, radius);
+            Gizmos.color = new Color(c.r, c.g, c.b, 0.15f);
+            DrawCircle(transform.position, triggerDistance);
+#if UNITY_EDITOR
+            var style = new GUIStyle(UnityEditor.EditorStyles.boldLabel) { normal = { textColor = c } };
+            UnityEditor.Handles.Label(transform.position + Vector3.up * 2f, name + "\n둥지 커먼 " + commons + (spawnSpecial ? " + " + special : ""), style);
+#endif
+        }
+
+        public static void DrawCircle(Vector3 center, float r)
+        {
+            const int seg = 40;
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg, a1 = (i + 1) * Mathf.PI * 2f / seg;
+                Gizmos.DrawLine(center + new Vector3(Mathf.Cos(a0), 0.1f, Mathf.Sin(a0)) * r, center + new Vector3(Mathf.Cos(a1), 0.1f, Mathf.Sin(a1)) * r);
+            }
+        }
+
         void SpawnCommons(AIDirector d)
         {
             _commonsSpawned = true;
@@ -52,7 +76,7 @@ namespace L4D
                 Vector2 c = Random.insideUnitCircle * radius;
                 Vector3 p = transform.position + new Vector3(c.x, 0f, c.y);
                 if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 2.5f, NavMesh.AllAreas)) continue;
-                if (d.SpawnCalm(hit.position, true) != null) spawned++;
+                if (d.SpawnCalm(hit.position, true, true) != null) spawned++;
             }
         }
     }
