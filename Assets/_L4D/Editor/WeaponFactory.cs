@@ -57,18 +57,21 @@ namespace L4D.EditorTools
             // 외부 에셋 총이 있으면 그것을 쓴다 (돌격소총 = GSR, SMG = TKB-19). 없으면 프리미티브
             GameObject smgModel = CharacterModelFactory.LoadOrBuildSmg(flash);
             GameObject rifleModel = CharacterModelFactory.LoadOrBuildRifle(flash);
+            // 표시 이름 = 모델 이름 (2026-10-12 사용자 요청, 외부 모델이 없으면 분류 이름) — 모델에 묶인 규칙이라 매 빌드 넣는다
+            string smgName = smgModel != null ? "TKB-19" : "SMG", rifleName = rifleModel != null ? "GSR" : "돌격소총";
             db.smg = Weapon("SMG", resetStats, smgModel != null ? smgModel : BuildSmg(metal, polymer, flash), d =>
             {
-                d.displayName = "SMG";
+                d.displayName = smgName;
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 20f; d.range = 90f; d.falloffStart = 25f; d.minDamageScale = 0.5f; d.penetration = 1;
                 d.roundsPerMinute = 900f; d.magazineSize = 50; d.maxReserve = 150;
-                d.reloadTime = 2.2f; d.drawTime = 0.45f;
+                d.reloadTime = 2.5f; d.drawTime = 0.45f; // 위 탄창 교체 + 장전 손잡이 당김 (TKB-19, 2026-10-12 — 이전 2.2)
                 d.hipSpread = 2.6f; d.aimSpread = 1.3f; d.bloomPerShot = 0.25f; d.maxBloom = 3f; d.bloomRecovery = 8f;
                 d.aimSmoothTime = 0.09f; d.maxAimSpeed = 1000f; d.sway = 0.5f; d.moveBobScale = 0.9f;
                 d.recoilPitch = 0.8f; d.recoilYaw = 0.6f; d.cameraKick = 0.18f;
             });
 
+            db.smg.displayName = smgName;
             db.pumpShotgun = Weapon("PumpShotgun", resetStats, BuildShotgun(metal, wood, flash), d =>
             {
                 d.displayName = "펌프 샷건";
@@ -83,7 +86,7 @@ namespace L4D.EditorTools
 
             db.assaultRifle = Weapon("AssaultRifle", resetStats, rifleModel != null ? rifleModel : BuildRifle(metal, polymer, flash), d =>
             {
-                d.displayName = "돌격소총";
+                d.displayName = rifleName;
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 33f; d.range = 150f; d.falloffStart = 60f; d.minDamageScale = 0.7f; d.penetration = 2;
                 d.roundsPerMinute = 700f; d.magazineSize = 30; d.maxReserve = 90;
@@ -93,6 +96,7 @@ namespace L4D.EditorTools
                 d.recoilPitch = 1.3f; d.recoilYaw = 0.55f; d.cameraKick = 0.25f;
             });
 
+            db.assaultRifle.displayName = rifleName;
             db.huntingRifle = Weapon("HuntingRifle", resetStats, BuildHuntingRifle(metal, tan, flash), d =>
             {
                 d.displayName = "헌팅 라이플";

@@ -7,18 +7,25 @@ namespace L4D
     // ReloadPropDriver 가 손 IK 뒤에 부른다 (총 Animator 뒤라 덮어씀). 이 부품이 있는 총은 총 애니메이터의 재장전 트리거(탄창 빼기/끼우기/손잡이 툭)를
     // 쓰지 않는다(WeaponModel.Reload*) — 탄창은 손이 들고 나가고(장전 소품), 손잡이는 여기서 움직인다
     // 권총(GRAVE)은 슬라이드가 블렌드 셰이프(SLIDE)라 당김을 셰이프 무게로: 재장전 때 왼손이 잡아 당기고, 사격할 때마다 한 번 뒤로 갔다 온다(cycleOnFire) + 방아쇠 셰이프
+    // TKB-19 는 꺾이지 않는 앞쪽 손잡이(handle 뼈 = 슬라이드 0번)와 안쪽 볼트가 부품마다 다른 거리로 밀린다(slidePulls/slideTurns), 사격할 때마다 왕복
     public class GunReloadRig : MonoBehaviour
     {
-        [Tooltip("꺾이는 장전 손잡이 (로컬 y 축으로 foldAngle)")]
+        [Tooltip("꺾이는 장전 손잡이 (로컬 y 축으로 foldAngle, 없으면 꺾지 않음)")]
         public Transform handle;
         [Tooltip("원본의 다른 손잡이 변형 (있으면 altFoldAngle)")]
         public Transform handleAlt;
         public float foldAngle = -90f;
         public float altFoldAngle = 75f;
+        [Tooltip("손이 잡는 자리 (팔 클립 생성용, 없으면 handle → slides[0])")]
+        public Transform grab;
         [Tooltip("손잡이와 같이 뒤로 밀리는 부품 (커버·볼트)")]
         public Transform[] slides = new Transform[0];
-        [Tooltip("당겼을 때 slides 의 로컬 위치 변화 (부모 로컬, m)")]
+        [Tooltip("당겼을 때 slides 의 로컬 위치 변화 (부모 로컬, m) — slidePulls 가 slides 와 길이가 같으면 그쪽")]
         public Vector3 pullLocal = new Vector3(0f, -0.0874f, 0f);
+        [Tooltip("부품별 당겼을 때 로컬 위치 변화 (비우면 모두 pullLocal)")]
+        public Vector3[] slidePulls = new Vector3[0];
+        [Tooltip("부품별 당겼을 때 로컬 회전 변화 (오일러, 비우면 회전 없음)")]
+        public Vector3[] slideTurns = new Vector3[0];
         [Tooltip("당김·방아쇠를 블렌드 셰이프로 움직이는 렌더러 (권총 슬라이드)")]
         public SkinnedMeshRenderer blendTarget;
         [Tooltip("당김 블렌드 셰이프 번호 (무게 100 = 다 당김, -1 = 없음)")]
@@ -34,11 +41,19 @@ namespace L4D
 
         Quaternion _handleRest, _altRest;
         Vector3[] _slideRest;
+        Quaternion[] _slideRestRot;
         bool _init, _posed;
         float _shotAt = -9f;
 
         public float Fold { get; private set; }
         public float Pull { get; private set; }
+
+        // 부품 i 를 다 당겼을 때의 로컬 위치·회전 변화
+        public Vector3 SlidePull(int i) => slidePulls != null && slidePulls.Length == slides.Length ? slidePulls[i] : pullLocal;
+        Vector3 SlideTurn(int i) => slideTurns != null && slideTurns.Length == slides.Length ? slideTurns[i] : Vector3.zero;
+
+        // 손이 잡는 부품 (팔 클립 생성: 이 점을 잡고 슬라이드 0번이 움직이는 만큼 당긴다)
+        public Transform GrabPoint => grab != null ? grab : handle != null ? handle : slides != null && slides.Length > 0 ? slides[0] : null;
 
         void Init()
         {
@@ -47,7 +62,13 @@ namespace L4D
             if (handle != null) _handleRest = handle.localRotation;
             if (handleAlt != null) _altRest = handleAlt.localRotation;
             _slideRest = new Vector3[slides.Length];
-            for (int i = 0; i < slides.Length; i++) if (slides[i] != null) _slideRest[i] = slides[i].localPosition;
+            _slideRestRot = new Quaternion[slides.Length];
+            for (int i = 0; i < slides.Length; i++)
+                if (slides[i] != null)
+                {
+                    _slideRest[i] = slides[i].localPosition;
+                    _slideRestRot[i] = slides[i].localRotation;
+                }
         }
 
         void Awake() => Init();
@@ -86,7 +107,12 @@ namespace L4D
             if (handle != null) handle.localRotation = _handleRest * Quaternion.Euler(0f, foldAngle * fold, 0f);
             if (handleAlt != null) handleAlt.localRotation = _altRest * Quaternion.Euler(0f, altFoldAngle * fold, 0f);
             for (int i = 0; i < slides.Length; i++)
-                if (slides[i] != null) slides[i].localPosition = _slideRest[i] + pullLocal * pull;
+            {
+                if (slides[i] == null) continue;
+                slides[i].localPosition = _slideRest[i] + SlidePull(i) * pull;
+                Vector3 turn = SlideTurn(i);
+                if (turn != Vector3.zero) slides[i].localRotation = _slideRestRot[i] * Quaternion.Euler(turn * pull);
+            }
             if (blendTarget != null)
             {
                 if (pullShape >= 0) blendTarget.SetBlendShapeWeight(pullShape, pull * 100f);

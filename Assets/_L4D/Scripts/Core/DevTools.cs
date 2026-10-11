@@ -221,6 +221,18 @@ namespace L4D
                    $" magObj={(m != null && m.magazine != null ? m.magazine.activeSelf.ToString() : "-")}";
         }
 
+        // 지금 든 총의 장전 손잡이 부품(GunReloadRig) 상태: 꺾임·당김 + 부품별 쉬는 자리에서 움직인 거리 (사격 왕복·재장전 확인)
+        public static string GunRig(string arg)
+        {
+            WeaponModel m = PC().Weapons.Model;
+            if (m == null || m.reloadRig == null) return "no reload rig";
+            GunReloadRig rig = m.reloadRig;
+            var sb = new StringBuilder($"{m.name} fold={rig.Fold:F2} pull={rig.Pull:F2}");
+            foreach (Transform t in rig.slides)
+                if (t != null) sb.Append($" {t.name}=({t.localPosition.x:F3},{t.localPosition.y:F3},{t.localPosition.z:F3})");
+            return sb.ToString();
+        }
+
         // 인벤토리: "" = 모든 생존자 상태 / "list" = 장비 목록 / "장비이름[,생존자 이름]" = 착용 (호스트) / "clear[,생존자]" = 모두 벗기
         public static string Gear(string arg)
         {

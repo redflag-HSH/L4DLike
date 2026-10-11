@@ -1271,6 +1271,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8247077014584900472}
   - component: {fileID: 3541296354982227598}
+  - component: {fileID: 4140606782221989567}
   m_Layer: 0
   m_Name: FlashLight
   m_TagString: Untagged
@@ -1358,6 +1359,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &4140606782221989567
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1618724709224810527}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1896734982688256102
 GameObject:
   m_ObjectHideFlags: 0
@@ -4768,6 +4798,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7995445009287365039}
   - component: {fileID: 874544832597929476}
+  - component: {fileID: 374941869420413983}
   m_Layer: 0
   m_Name: TKB19_SMG
   m_TagString: Untagged
@@ -4814,6 +4845,44 @@ MonoBehaviour:
   flashDuration: 0.045
   gunAnimator: {fileID: 0}
   magazine: {fileID: 5512300058606078300}
+  reloadRig: {fileID: 374941869420413983}
+  rounds: {fileID: 0}
+--- !u!114 &374941869420413983
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6747482662879316229}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1eff4c96f712829418f430ae144b0a98, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.GunReloadRig
+  handle: {fileID: 0}
+  handleAlt: {fileID: 0}
+  foldAngle: -90
+  altFoldAngle: 75
+  grab: {fileID: 808625644245741837}
+  slides:
+  - {fileID: 119062407390167924}
+  - {fileID: 3596572316615824119}
+  - {fileID: 2619925580948030073}
+  pullLocal: {x: 0, y: -0.0874, z: 0}
+  slidePulls:
+  - {x: 0, y: 0, z: -0.045}
+  - {x: 0, y: 0, z: -0.1}
+  - {x: 0, y: -0.03, z: 0}
+  slideTurns:
+  - {x: 0, y: 0, z: 0}
+  - {x: 0, y: 0, z: 0}
+  - {x: 10, y: 0, z: 0}
+  blendTarget: {fileID: 0}
+  pullShape: -1
+  triggerShape: -1
+  travel: 0
+  cycleOnFire: 1
+  cycleTime: 0.06
 --- !u!1 &6901325867887100592
 GameObject:
   m_ObjectHideFlags: 0

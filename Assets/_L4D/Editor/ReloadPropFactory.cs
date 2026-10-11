@@ -60,7 +60,7 @@ namespace L4D.EditorTools
         {
             L4DBuildUtil.EnsureFolder(Dir);
             // GSR: 장전 손잡이 부품 + 탄창 탄 표시 (총 애니메이터의 재장전 대신 손이 직접) — 탄창 소품을 굽기 전에
-            string rig = LinkReloadRig(db.assaultRifle);
+            string rig = LinkReloadRig(db.assaultRifle) + LinkTkbRig(db.smg);
             Material metal = L4DBuildUtil.Mat("Gun_Metal", new Color(0.11f, 0.11f, 0.12f), 0.55f, 0.7f);
             Material polymer = L4DBuildUtil.Mat("Gun_Polymer", new Color(0.17f, 0.17f, 0.16f), 0.25f);
             Material red = L4DBuildUtil.Mat("Prop_ShellRed", new Color(0.6f, 0.09f, 0.07f), 0.4f);
@@ -88,7 +88,10 @@ namespace L4D.EditorTools
                 sb.Append(LinkMagazine(db.assaultRifle, "Mag"));
 
             int set = 0;
-            set += Defaults(db.smg, reset, MagProp(smgMag, 0.66f), new Vector2(0.2f, 0.66f));
+            // SMG(TKB-19, 장전 손잡이 부품이 있으면): 위에 얹는 탄창을 들어 올려 던지고 새 탄창을 눌러 끼운 뒤 손잡이 당김 (팔 클립과 같은 시점)
+            WeaponModel smgModel = db.smg != null && db.smg.modelPrefab != null ? db.smg.modelPrefab.GetComponent<WeaponModel>() : null;
+            if (smgModel != null && smgModel.reloadRig != null) set += TopMagDefaults(db.smg, reset, smgMag);
+            else set += Defaults(db.smg, reset, MagProp(smgMag, 0.66f), new Vector2(0.2f, 0.66f));
             // 돌격소총(장전 손잡이 부품이 있으면): 스피드 리로드 — 기존 탄창은 놓아 떨어뜨리고 새 탄창을 꺼내 끼운다 (팔 클립과 같은 시점)
             if (arRig) set += RifleSpeedDefaults(db.assaultRifle, reset, rifleMag);
             else set += Defaults(db.assaultRifle, reset, MagProp(rifleMag, 0.62f), new Vector2(0.2f, 0.62f));
@@ -162,6 +165,27 @@ namespace L4D.EditorTools
             AlignMagProp(d, fresh);
             // 떨어지는 탄창: 손잡이를 쥔 오른손 기준으로 총의 탄창 자리
             if (d.arms.HasReload && MagCenter(d, out Vector3 center)) AlignAt(d.arms.SampleReload(0.06f).right, center, dropped);
+            EditorUtility.SetDirty(d);
+            return 1;
+        }
+
+        // SMG(TKB-19) 기본 재장전 = 위에 얹는 탄창 교체: 왼손이 탄창을 위에서 덮어 잡아(0.12) 앞·위로 들어 올려 왼쪽으로 던지고(0.26 → 물리, 남은 탄 표시),
+        // 허리에서 꺼낸 새 탄창(0.42~)을 위에 눌러 끼운다(0.6). 총 탄창은 0.12~0.6 숨김 — 팔 클립(SurvivorAnimationBuilder.TopMagReloadKeys)과 같은 시점
+        static int TopMagDefaults(WeaponData d, bool reset, GameObject mag)
+        {
+            if (d == null || mag == null) return 0;
+            if (d.arms == null) d.arms = new WeaponArmPose();
+            reset |= _resetOnly != null && string.Equals(_resetOnly, d.name, System.StringComparison.OrdinalIgnoreCase);
+            if (!reset && d.arms.reloadProps != null && d.arms.reloadProps.Length > 0) return 0;
+            ReloadProp fresh = MagProp(mag, 0.6f);
+            fresh.windows = new[] { new Vector2(0.42f, 0.6f) };
+            fresh.dropWindow = -1;
+            var spent = new ReloadProp { prefab = mag, hand = 0, windows = new[] { new Vector2(0.12f, 0.26f) }, position = new Vector3(0f, -0.04f, 0f), dropWindow = 0, spent = true };
+            d.arms.reloadProps = new[] { fresh, spent };
+            d.arms.hideMagazine = new Vector2(0.12f, 0.6f);
+            AlignMagProp(d, fresh);
+            // 던지는 탄창: 잡는 순간의 왼손 기준으로 총의 탄창 자리
+            if (d.arms.HasReload && MagCenter(d, out Vector3 center)) AlignAt(d.arms.SampleReload(0.121f).left, center, spent);
             EditorUtility.SetDirty(d);
             return 1;
         }
@@ -453,6 +477,42 @@ namespace L4D.EditorTools
                 }
                 PrefabUtility.SaveAsPrefabAsset(root, path);
                 return info + " ";
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        // TKB-19: 앞쪽 장전 손잡이(handle 뼈 — 양옆 날개 handle_L/R 을 손가락이 잡는다, 꺾이지 않음)와 안쪽 볼트(Bone.002 + Bone.004)를
+        // 원본 VRChat 클립 blowback(손잡이를 다 당긴 자세)과 같은 값으로: 손잡이 로컬 z −0.045, 볼트 −0.10, Bone.004 y −0.03·x +10°.
+        // 원본 사격 클립(gun_shot)처럼 쏠 때마다 손잡이·볼트가 한 번 왕복한다
+        static string LinkTkbRig(WeaponData d)
+        {
+            if (d == null || d.modelPrefab == null) return "";
+            string path = AssetDatabase.GetAssetPath(d.modelPrefab);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var wm = root.GetComponent<WeaponModel>();
+                Transform F(string n, string parent) => root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n && t.parent != null && t.parent.name == parent);
+                Transform handle = F("handle", "root"), wing = F("handle_L", "handle"), bolt = F("Bone.002", "root"), boltB = F("Bone.004", "Bone.002");
+                if (wm == null || handle == null || wing == null) return "";
+                var rig = wm.GetComponent<GunReloadRig>();
+                if (rig == null) rig = wm.gameObject.AddComponent<GunReloadRig>();
+                rig.handle = null;
+                rig.handleAlt = null;
+                rig.grab = wing;
+                var slides = new List<Transform> { handle };
+                var pulls = new List<Vector3> { new Vector3(0f, 0f, -0.045f) };
+                var turns = new List<Vector3> { Vector3.zero };
+                if (bolt != null) { slides.Add(bolt); pulls.Add(new Vector3(0f, 0f, -0.1f)); turns.Add(Vector3.zero); }
+                if (boltB != null) { slides.Add(boltB); pulls.Add(new Vector3(0f, -0.03f, 0f)); turns.Add(new Vector3(10f, 0f, 0f)); }
+                rig.slides = slides.ToArray();
+                rig.slidePulls = pulls.ToArray();
+                rig.slideTurns = turns.ToArray();
+                rig.cycleOnFire = true;
+                rig.cycleTime = 0.06f; // 900 RPM (0.067초 간격) 안에 한 번 왕복
+                wm.reloadRig = rig;
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                return $"{d.name}=손잡이 부품(TKB) ";
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
         }
