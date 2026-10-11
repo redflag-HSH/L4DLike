@@ -548,8 +548,12 @@ namespace L4D
             _bloom = Mathf.Min(_bloom + d.bloomPerShot, d.maxBloom);
 
             bool cycle = w.magazine > 0;
-            if (_model != null) _model.PlayFlash();
-            Sfx.Play(d.sounds.fire, origin, 1f, 1f, LocalSound);
+            if (_model != null)
+            {
+                _model.PlayFlash();
+                _model.Eject(d, cycle);
+            }
+            Sfx.PlayGunshot(d.sounds, origin, LocalSound);
             // 펌프 액션: 다음 탄을 약실에 넣는 소리
             if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay, LocalSound);
             if (aimCamera != null) aimCamera.AddKick(-d.cameraKick, UnityEngine.Random.Range(-0.5f, 0.5f) * d.cameraKick);
@@ -685,8 +689,12 @@ namespace L4D
         {
             WeaponData d = Db.WeaponAt(weapon);
             if (d == null) return;
-            if (_model != null) _model.PlayFlash();
-            Sfx.Play(d.sounds.fire, origin);
+            if (_model != null)
+            {
+                _model.PlayFlash();
+                _model.Eject(d, cycle);
+            }
+            Sfx.PlayGunshot(d.sounds, origin);
             if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay);
 
             foreach (ShotImpact im in impacts)

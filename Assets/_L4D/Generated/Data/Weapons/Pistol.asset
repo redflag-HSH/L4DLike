@@ -53,6 +53,12 @@ MonoBehaviour:
   scopeRear: {x: 0, y: 0, z: 0}
   scopeFront: {x: 0, y: 0, z: 0}
   scopeLensRadius: 0
+  casing: 1
+  ejectPos: {x: 0.011875883, y: 0.012, z: 0.075}
+  ejectEuler: {x: 0, y: 0, z: 40}
+  ejectDelay: 0
+  ejectOnCycle: 0
+  casingScale: 1
   melee: 0
   meleeRange: 2
   meleeArc: 100
@@ -74,6 +80,29 @@ MonoBehaviour:
       stealOldest: 1
       cooldown: 0
       priority: 20
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    fireFar:
+      id: Pistol_FireFar
+      clips:
+      - {fileID: 8300000, guid: 8a2a3150771c3964bbc5ac1d9b5cef42, type: 3}
+      - {fileID: 8300000, guid: e6a5d6f92a8d9bb4b97d44390e2a0a4f, type: 3}
+      - {fileID: 8300000, guid: 5520effe331ab674dbdf0701b9c9ed72, type: 3}
+      volume: 0.085
+      pitch: {x: 0.94, y: 1.06}
+      minDistance: 40
+      maxDistance: 300
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 60
+      falloff: 0.75
+      fadeOutFrom: 0.75
+      fadeInFrom: 25
+      fadeInTo: 70
     dryFire:
       id: DryFire
       clips:
@@ -87,6 +116,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 100
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     draw:
       id: Draw_Light
       clips:
@@ -100,6 +133,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 120
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadStart:
       id: Pistol_MagOut
       clips:
@@ -113,6 +150,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadMid:
       id: Pistol_MagIn
       clips:
@@ -126,6 +167,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadEnd:
       id: Pistol_Rack
       clips:
@@ -139,6 +184,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     shellInsert:
       id: 
       clips: []
@@ -151,6 +200,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycle:
       id: 
       clips: []
@@ -163,6 +216,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycleDelay: 0.3
   arms:
     hold: {fileID: 7400000, guid: 20dd1171de51b3e4bb5fc2f00249e196, type: 2}

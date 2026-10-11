@@ -53,6 +53,12 @@ MonoBehaviour:
   scopeRear: {x: 0, y: 0, z: 0}
   scopeFront: {x: 0, y: 0, z: 0}
   scopeLensRadius: 0
+  casing: 3
+  ejectPos: {x: 0.02, y: 0.005, z: 0.32}
+  ejectEuler: {x: 0, y: 0, z: 25}
+  ejectDelay: 0.4
+  ejectOnCycle: 1
+  casingScale: 1
   melee: 0
   meleeRange: 2
   meleeArc: 100
@@ -74,6 +80,29 @@ MonoBehaviour:
       stealOldest: 1
       cooldown: 0
       priority: 20
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    fireFar:
+      id: Shotgun_FireFar
+      clips:
+      - {fileID: 8300000, guid: 5b6ac23ec2674344b9262f916a36da16, type: 3}
+      - {fileID: 8300000, guid: b7e3c051ca6bc2549b3e993f8f31882d, type: 3}
+      - {fileID: 8300000, guid: 5971436cbb0b0ed48af2618d162dbd52, type: 3}
+      volume: 0.11
+      pitch: {x: 0.94, y: 1.06}
+      minDistance: 40
+      maxDistance: 380
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 60
+      falloff: 0.75
+      fadeOutFrom: 0.75
+      fadeInFrom: 25
+      fadeInTo: 75
     dryFire:
       id: DryFire
       clips:
@@ -87,6 +116,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 100
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     draw:
       id: Draw_Heavy
       clips:
@@ -100,6 +133,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 120
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadStart:
       id: 
       clips: []
@@ -112,6 +149,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadMid:
       id: 
       clips: []
@@ -124,6 +165,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadEnd:
       id: Shotgun_Pump
       clips:
@@ -137,6 +182,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     shellInsert:
       id: Shotgun_Shell
       clips:
@@ -151,6 +200,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycle:
       id: Shotgun_Pump
       clips:
@@ -164,6 +217,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycleDelay: 0.32
   arms:
     hold: {fileID: 7400000, guid: 090d2fc8d92072a4c8a85e582a678819, type: 2}

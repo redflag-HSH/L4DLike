@@ -26,6 +26,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 120
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   shoveHit:
     id: Shove_Hit
     clips:
@@ -41,6 +45,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 90
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   meleeFlesh:
     id: MeleeFlesh
     clips:
@@ -57,6 +65,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.02
     priority: 90
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   meleeWall:
     id: MeleeWall
     clips:
@@ -72,6 +84,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.03
     priority: 120
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bulletFlesh:
     id: Flesh
     clips:
@@ -88,6 +104,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.02
     priority: 110
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bulletHeadshot:
     id: Headshot
     clips:
@@ -103,6 +123,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.03
     priority: 90
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bulletConcrete:
     id: Concrete
     clips:
@@ -120,6 +144,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.03
     priority: 140
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bulletMetal:
     id: Metal
     clips:
@@ -134,6 +162,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.05
     priority: 130
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   uiHeadshot:
     id: Headshot
     clips:
@@ -147,6 +179,50 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.05
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
+  casingBrass:
+    id: Casing_Brass
+    clips:
+    - {fileID: 8300000, guid: cc6d339b51f04314892784c5d3e7be48, type: 3}
+    - {fileID: 8300000, guid: 9ae995cee19fe9e4b8110987abb34b84, type: 3}
+    - {fileID: 8300000, guid: abf76156badc435468a2c18a9c2fee02, type: 3}
+    - {fileID: 8300000, guid: a828603003c374e40a6f230adedf0d93, type: 3}
+    - {fileID: 8300000, guid: ea979d499fb367848b4926f4a32cede7, type: 3}
+    volume: 0.22
+    pitch: {x: 0.92, y: 1.1}
+    minDistance: 0.8
+    maxDistance: 14
+    spatialBlend: 1
+    maxVoices: 5
+    stealOldest: 1
+    cooldown: 0.025
+    priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
+  casingShell:
+    id: Casing_Shell
+    clips:
+    - {fileID: 8300000, guid: 2a96fd7f1f062eb4b8673fcc7c11aba9, type: 3}
+    - {fileID: 8300000, guid: c9f2b83f1addb8b4e9cc4da78d3089a5, type: 3}
+    - {fileID: 8300000, guid: 0b2e6827bc6b22b45a038fe2b3841cc3, type: 3}
+    volume: 0.3
+    pitch: {x: 0.92, y: 1.08}
+    minDistance: 0.8
+    maxDistance: 14
+    spatialBlend: 1
+    maxVoices: 3
+    stealOldest: 1
+    cooldown: 0.04
+    priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   footstep:
     id: Footstep
     clips:
@@ -164,6 +240,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 160
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   land:
     id: Land
     clips:
@@ -178,6 +258,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 120
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   vault:
     id: Vault
     clips:
@@ -193,6 +277,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 120
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   slide:
     id: Slide
     clips:
@@ -207,6 +295,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 115
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   earRing:
     id: EarRing
     clips:
@@ -220,6 +312,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.5
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   voiceLow:
     hurt:
       id: VoiceLow_Hurt
@@ -237,6 +333,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 70
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     hurtBig:
       id: VoiceLow_HurtBig
       clips:
@@ -251,6 +351,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 60
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     incap:
       id: VoiceLow_Incap
       clips:
@@ -265,6 +369,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 30
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     death:
       id: VoiceLow_Death
       clips:
@@ -278,6 +386,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 30
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     help:
       id: VoiceLow_Help
       clips:
@@ -293,6 +405,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 25
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     revive:
       id: VoiceLow_Revive
       clips:
@@ -306,6 +422,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 70
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     gag:
       id: VoiceLow_Gag
       clips:
@@ -319,6 +439,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 60
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
   voiceHigh:
     hurt:
       id: VoiceHigh_Hurt
@@ -336,6 +460,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 70
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     hurtBig:
       id: VoiceHigh_HurtBig
       clips:
@@ -350,6 +478,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 60
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     incap:
       id: VoiceHigh_Incap
       clips:
@@ -364,6 +496,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 30
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     death:
       id: VoiceHigh_Death
       clips:
@@ -377,6 +513,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 30
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     help:
       id: VoiceHigh_Help
       clips:
@@ -392,6 +532,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 25
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     revive:
       id: VoiceHigh_Revive
       clips:
@@ -405,6 +549,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 70
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     gag:
       id: VoiceHigh_Gag
       clips:
@@ -418,6 +566,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 60
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
   medkitOpen:
     id: MedkitOpen
     clips:
@@ -431,6 +583,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bandageLoop:
     id: BandageLoop
     clips:
@@ -444,6 +600,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 110
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   medkitDone:
     id: MedkitDone
     clips:
@@ -457,6 +617,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   pillsRattle:
     id: PillsRattle
     clips:
@@ -470,6 +634,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   pillsUse:
     id: PillsUse
     clips:
@@ -483,6 +651,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   pickupWeapon:
     id: PickupWeapon
     clips:
@@ -496,6 +668,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   pickupAmmo:
     id: PickupAmmo
     clips:
@@ -509,6 +685,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   pickupItem:
     id: PickupItem
     clips:
@@ -522,6 +702,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   flashlightClick:
     id: FlashlightClick
     clips:
@@ -535,6 +719,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 140
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieGroan:
     id: Groan
     clips:
@@ -553,6 +741,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.25
     priority: 180
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieSnarl:
     id: Snarl
     clips:
@@ -571,6 +763,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.1
     priority: 170
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieAlert:
     id: Alert
     clips:
@@ -588,6 +784,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.3
     priority: 100
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieAttack:
     id: Attack
     clips:
@@ -603,6 +803,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.05
     priority: 120
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieHit:
     id: HitSurvivor
     clips:
@@ -619,6 +823,10 @@ MonoBehaviour:
     stealOldest: 1
     cooldown: 0.05
     priority: 60
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieStagger:
     id: Stagger
     clips:
@@ -635,6 +843,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0.04
     priority: 150
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   zombieDeath:
     id: Death
     clips:
@@ -653,6 +865,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 130
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   bodyFall:
     id: BodyFall
     clips:
@@ -669,6 +885,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 170
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   gib:
     id: Gib
     clips:
@@ -683,6 +903,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 90
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hordeRoar:
     id: HordeRoar
     clips:
@@ -697,6 +921,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 2
     priority: 10
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hunterIdle:
     id: Hunter_Idle
     clips:
@@ -712,6 +940,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hunterWarn:
     id: Hunter_Warn
     clips:
@@ -726,6 +958,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 15
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hunterPounce:
     id: Hunter_Pounce
     clips:
@@ -740,6 +976,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hunterShred:
     id: Hunter_Shred
     clips:
@@ -756,6 +996,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 60
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   hunterDeath:
     id: Hunter_Death
     clips:
@@ -769,6 +1013,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   boomerIdle:
     id: Boomer_Idle
     clips:
@@ -785,6 +1033,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   boomerVomit:
     id: Boomer_Vomit
     clips:
@@ -798,6 +1050,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   boomerExplode:
     id: Boomer_Explode
     clips:
@@ -812,6 +1068,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 10
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   smokerIdle:
     id: Smoker_Idle
     clips:
@@ -828,6 +1088,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   smokerTongue:
     id: Smoker_Tongue
     clips:
@@ -841,6 +1105,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   smokerPull:
     id: Smoker_Pull
     clips:
@@ -854,6 +1122,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   smokerDeath:
     id: Smoker_Death
     clips:
@@ -867,6 +1139,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankIdle:
     id: Tank_Idle
     clips:
@@ -882,6 +1158,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 25
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankRoar:
     id: Tank_Roar
     clips:
@@ -896,6 +1176,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 5
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankDeath:
     id: tankDeath
     clips:
@@ -910,6 +1194,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 5
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankStep:
     id: Tank_Step
     clips:
@@ -925,6 +1213,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankPunchSwing:
     id: Tank_PunchSwing
     clips:
@@ -938,6 +1230,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankPunchHit:
     id: Tank_PunchHit
     clips:
@@ -952,6 +1248,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 10
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankRockLift:
     id: Tank_RockLift
     clips:
@@ -965,6 +1265,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankRockThrow:
     id: Tank_RockThrow
     clips:
@@ -978,6 +1282,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   tankRockBreak:
     id: Tank_RockBreak
     clips:
@@ -992,6 +1300,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   carAlarm:
     id: CarAlarm
     clips:
@@ -1005,6 +1317,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 5
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   doorOpen:
     id: DoorOpen
     clips:
@@ -1018,6 +1334,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 80
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   doorClose:
     id: DoorClose
     clips:
@@ -1031,6 +1351,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 80
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   shutterMotor:
     id: ShutterMotor
     clips:
@@ -1044,6 +1368,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   shutterStop:
     id: ShutterStop
     clips:
@@ -1057,6 +1385,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 30
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   panicButton:
     id: PanicButton
     clips:
@@ -1070,6 +1402,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 40
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   fireLoop:
     id: FireLoop
     clips:
@@ -1083,6 +1419,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 200
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   lampBuzz:
     id: LampBuzz
     clips:
@@ -1096,6 +1436,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 220
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   alarmBell:
     id: AlarmBell
     clips:
@@ -1109,6 +1453,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 5
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   boatHorn:
     id: BoatHorn
     clips:
@@ -1122,6 +1470,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 5
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   boatEngine:
     id: boatEngine
     clips:
@@ -1135,6 +1487,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 20
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   heliRotor:
     id: HeliRotor
     clips:
@@ -1148,6 +1504,10 @@ MonoBehaviour:
     stealOldest: 0
     cooldown: 0
     priority: 15
+    falloff: 0.85
+    fadeOutFrom: 0.5
+    fadeInFrom: 0
+    fadeInTo: 0
   ambience: {fileID: 8300000, guid: d3e40a0d3928c2746a9e860c7e048b32, type: 3}
   heartbeat: {fileID: 8300000, guid: ebc4b42699f9ef94084138f3657f6389, type: 3}
   musicCalm: {fileID: 8300000, guid: 21c8883baff32804ea58115b1ea69326, type: 3}

@@ -25,11 +25,25 @@ namespace L4D
         public void ReloadEnd() { if (gunAnimator != null && reloadRig == null) gunAnimator.ReloadEnd(); }
 
         float _flashEnd;
+        Vector3 _lastPos, _velocity;
+        bool _hasLast;
+
+        // 총 모델의 월드 속도 (탄피가 들고 있는 사람의 움직임을 이어받게 — 프레임 위치 차이, 평활)
+        public Vector3 Velocity => _velocity;
 
         void Awake()
         {
             if (flash != null) flash.SetActive(false);
             if (flashLight != null) flashLight.enabled = false;
+        }
+
+        void OnEnable() => _hasLast = false;
+
+        // 탄피 배출 (사격 연출과 같은 경로 — 소유자·원격·인간형 적). cycled = 다음 탄을 장전함 (펌프 액션은 이때만)
+        public void Eject(WeaponData d, bool cycled = true)
+        {
+            if (d == null || d.casing == CasingType.None || (d.ejectOnCycle && !cycled)) return;
+            Casings.Eject(d.casing, transform, d.ejectPos, Quaternion.Euler(d.ejectEuler), _velocity, d.ejectDelay, d.casingScale > 0f ? d.casingScale : 1f);
         }
 
         public void PlayFlash()
@@ -48,6 +62,11 @@ namespace L4D
 
         void LateUpdate()
         {
+            float dt = Time.deltaTime;
+            Vector3 pos = transform.position;
+            if (_hasLast && dt > 0.0001f) _velocity = Vector3.Lerp(_velocity, (pos - _lastPos) / dt, 0.5f);
+            _lastPos = pos;
+            _hasLast = true;
             if (Time.time < _flashEnd) return;
             if (flash != null && flash.activeSelf) flash.SetActive(false);
             if (flashLight != null && flashLight.enabled) flashLight.enabled = false;

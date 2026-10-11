@@ -80,6 +80,19 @@ namespace L4D
         [Tooltip("PiP 렌즈 반지름 (m). 0 이면 예전 방식 — 본 카메라를 scopeFov 로 줌하고 화면 전체를 조준경 텍스처로 덮음")]
         public float scopeLensRadius;
 
+        [Header("Casing (탄피 배출 — WeaponFactory 가 총 모델 표면에서 매 빌드 계산)")]
+        public CasingType casing;
+        [Tooltip("배출구 (총 모델 로컬)")]
+        public Vector3 ejectPos;
+        [Tooltip("배출 방향 회전 (로컬 +x 가 탄피가 나가는 쪽 — 0 = 오른쪽)")]
+        public Vector3 ejectEuler;
+        [Tooltip("사격 후 배출까지 (펌프 액션 = 펌프를 당길 때)")]
+        public float ejectDelay;
+        [Tooltip("다음 탄을 장전할 때만 배출 (펌프 액션: 마지막 탄은 남는다)")]
+        public bool ejectOnCycle;
+        [Tooltip("탄피 크기 배율 (같은 종류의 메시를 키워 쓴다 — .45·대구경)")]
+        public float casingScale = 1f;
+
         [Header("Melee (근접무기: 보조 슬롯, 탄약 없음, roundsPerMinute = 휘두르는 주기)")]
         public bool melee;
         [Tooltip("휘두르는 반경 (가슴 높이에서)")]
@@ -107,6 +120,8 @@ namespace L4D
     public class WeaponSounds
     {
         public SoundDef fire;
+        [Tooltip("먼 총성 층 (둔탁한 퍽 + 긴 메아리): 멀리서 들리는 소리 — 가까이에서는 페이드 인으로 0, 음속만큼 늦게 (Sfx.PlayGunshot)")]
+        public SoundDef fireFar;
         public SoundDef dryFire;
         public SoundDef draw;
         public SoundDef reloadStart;

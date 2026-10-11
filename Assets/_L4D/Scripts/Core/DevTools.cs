@@ -549,6 +549,36 @@ namespace L4D
             return DM();
         }
 
+        // "무기[,거리;거리…][,ground]": 총성을 거리마다 하나씩 재생해 리스너 출력 피크를 잰다 (음악·환경음 끄고). 결과는 GunshotStatus
+        //   무기 = pistol|smg|rifle|shotgun|hunting|vector, ground = 수평(레벨 차폐 포함 — 기본은 위 25°로 차폐 없이)
+        public static string GunshotTest(string arg)
+        {
+            string[] p = arg.Split(',');
+            WeaponData w = WeaponByName(p[0].Trim());
+            if (w == null || w.sounds == null || w.sounds.fire == null) return "no weapon " + p[0];
+            float[] dist = p.Length > 1 && p[1].Trim() != "ground"
+                ? System.Array.ConvertAll(p[1].Split(';'), s => float.Parse(s, CultureInfo.InvariantCulture))
+                : new[] { 5f, 25f, 50f, 75f, 100f, 150f, 200f, 300f, 450f, 600f };
+            bool ground = arg.Contains("ground");
+            DevTrace.BeginGunshotTest(w.sounds, dist, ground);
+            return $"testing {w.name} at {string.Join(",", dist)}m (~{dist.Length * 4.5f:0}s) → GunshotStatus";
+        }
+
+        public static string GunshotStatus() => DevTrace.GunshotStatus;
+
+        static WeaponData WeaponByName(string n)
+        {
+            GameDatabase db = GameDatabase.I;
+            return n switch
+            {
+                "pistol" => db.pistol, "smg" => db.smg, "rifle" => db.assaultRifle, "shotgun" => db.pumpShotgun,
+                "hunting" => db.huntingRifle, "vector" => db.vector, _ => null,
+            };
+        }
+
+        // 살아 있는 탄피 수 (종류별 / 최대)
+        public static string Casings() => L4D.Casings.Describe();
+
         // ---------------- PVP 로비 ----------------
 
         // 메뉴에서: 호스트로 로비 열기

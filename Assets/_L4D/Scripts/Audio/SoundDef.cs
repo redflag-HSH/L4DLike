@@ -25,6 +25,14 @@ namespace L4D
         public float cooldown;
         [Tooltip("0 = 가장 중요, 256 = 가장 덜 중요. 보이스가 모자라면 덜 중요한 것부터 끊는다")]
         [Range(0, 256)] public int priority = 128;
+        [Header("거리 곡선 (Sfx.RolloffAt)")]
+        [Tooltip("감쇠 지수: (minDistance / 거리)^이 값 — 작을수록 멀리까지 남는다")]
+        public float falloff = 0.85f;
+        [Tooltip("maxDistance 의 이 비율부터 0 으로 페이드")]
+        [Range(0.1f, 0.99f)] public float fadeOutFrom = 0.5f;
+        [Tooltip("이 거리 안에서는 0 → fadeInTo 에서 최대 (먼 총성 층: 가까이에서는 가까운 총성만). 0 = 없음")]
+        public float fadeInFrom;
+        public float fadeInTo;
 
         public bool IsValid => clips != null && clips.Length > 0;
     }

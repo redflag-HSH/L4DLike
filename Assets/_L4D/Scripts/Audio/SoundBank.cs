@@ -29,6 +29,8 @@ namespace L4D
         public SoundDef bulletConcrete;
         public SoundDef bulletMetal;
         public SoundDef uiHeadshot;
+        public SoundDef casingBrass;   // 황동 탄피가 바닥에 튕김
+        public SoundDef casingShell;   // 산탄 탄피가 바닥에 튕김
 
         [Header("Survivor")]
         public SoundDef footstep;

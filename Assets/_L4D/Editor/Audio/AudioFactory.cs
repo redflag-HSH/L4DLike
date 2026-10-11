@@ -92,6 +92,15 @@ namespace L4D.EditorTools
             Gen("Weapons/Shotgun_Fire", 3, (r, v) => S.Gunshot(S.Shotgun, r));
             Gen("Weapons/Hunting_Fire", 3, (r, v) => S.Gunshot(S.Hunting, r));
             Gen("Weapons/Vector_Fire", 4, (r, v) => S.SuppressedShot(r));
+            // 먼 총성 층 (멀리서 들리는 소리)
+            Gen("Weapons/Pistol_FireFar", 3, (r, v) => S.DistantShot(S.PistolFar, r));
+            Gen("Weapons/SMG_FireFar", 3, (r, v) => S.DistantShot(S.SmgFar, r));
+            Gen("Weapons/Rifle_FireFar", 3, (r, v) => S.DistantShot(S.RifleFar, r));
+            Gen("Weapons/Shotgun_FireFar", 3, (r, v) => S.DistantShot(S.ShotgunFar, r));
+            Gen("Weapons/Hunting_FireFar", 3, (r, v) => S.DistantShot(S.HuntingFar, r));
+            Gen("Weapons/Vector_FireFar", 2, (r, v) => S.DistantShot(S.VectorFar, r));
+            Gen("Weapons/Casing_Brass", 5, (r, v) => S.CasingBrass(r));
+            Gen("Weapons/Casing_Shell", 3, (r, v) => S.CasingShell(r));
             Gen("Weapons/Pistol_MagOut", r => S.MagOut(r, 0f));
             Gen("Weapons/Pistol_MagIn", r => S.MagIn(r, 0f));
             Gen("Weapons/Pistol_Rack", r => S.Rack(r, 0f));
@@ -302,6 +311,9 @@ namespace L4D.EditorTools
             b.bulletConcrete = Def("Impact/Concrete", 0.65f, 1.5f, 30f, 6, 140, 0.9f, 1.1f, 0.03f, true);
             b.bulletMetal = Def("Impact/Metal", 0.55f, 2f, 35f, 3, 130, 0.95f, 1.05f, 0.05f, true);
             b.uiHeadshot = Def("UI/Headshot", 0.35f, 1f, 2f, 2, 30, 0.97f, 1.03f, 0.05f, true, 0f);
+            // 탄피 튕김: 작고 짧게, 동시에 많이 나도 몇 개만 (연사하면 튕김 소리가 쌓이지 않게 쿨다운)
+            b.casingBrass = Def("Weapons/Casing_Brass", 0.22f, 0.8f, 14f, 5, 40, 0.92f, 1.1f, 0.025f, true);
+            b.casingShell = Def("Weapons/Casing_Shell", 0.3f, 0.8f, 14f, 3, 40, 0.92f, 1.08f, 0.04f, true);
 
             b.footstep = Def("Survivor/Footstep", 0.5f, 1f, 18f, 8, 160, 0.9f, 1.1f);
             b.land = Def("Survivor/Land", 0.7f, 1f, 20f, 3, 120);
@@ -410,18 +422,21 @@ namespace L4D.EditorTools
             SetWeapon(db.pistol, new WeaponSounds
             {
                 fire = Def("Weapons/Pistol_Fire", 0.75f, 5f, 100f, 4, 20, 0.96f, 1.04f, 0f, true),
+                fireFar = Far("Weapons/Pistol_FireFar", 0.085f, 300f, 25f, 70f, 4),
                 dryFire = dry, draw = drawLight,
                 reloadStart = Foley("Weapons/Pistol_MagOut"), reloadMid = Foley("Weapons/Pistol_MagIn"), reloadEnd = Foley("Weapons/Pistol_Rack"),
             });
             SetWeapon(db.smg, new WeaponSounds
             {
                 fire = Def("Weapons/SMG_Fire", 0.7f, 5f, 100f, 8, 20, 0.96f, 1.04f, 0f, true),
+                fireFar = Far("Weapons/SMG_FireFar", 0.075f, 300f, 25f, 70f, 6),
                 dryFire = dry, draw = drawLight,
                 reloadStart = Foley("Weapons/SMG_MagOut"), reloadMid = Foley("Weapons/SMG_MagIn"), reloadEnd = Foley("Weapons/SMG_Rack"),
             });
             SetWeapon(db.assaultRifle, new WeaponSounds
             {
                 fire = Def("Weapons/Rifle_Fire", 0.75f, 6f, 130f, 8, 20, 0.96f, 1.04f, 0f, true),
+                fireFar = Far("Weapons/Rifle_FireFar", 0.1f, 520f, 30f, 80f, 6),
                 dryFire = dry, draw = drawHeavy,
                 reloadStart = Foley("Weapons/Rifle_MagOut"), reloadMid = Foley("Weapons/Rifle_MagIn"), reloadEnd = Foley("Weapons/Rifle_Rack"),
             });
@@ -429,12 +444,14 @@ namespace L4D.EditorTools
             SetWeapon(db.vector, new WeaponSounds
             {
                 fire = Def("Weapons/Vector_Fire", 0.55f, 3f, 45f, 8, 30, 0.96f, 1.04f, 0f, true),
+                fireFar = Far("Weapons/Vector_FireFar", 0.09f, 100f, 12f, 32f, 4, 12f),
                 dryFire = dry, draw = drawLight,
                 reloadStart = Foley("Weapons/SMG_MagOut"), reloadMid = Foley("Weapons/SMG_MagIn"), reloadEnd = Foley("Weapons/SMG_Rack"),
             });
             SetWeapon(db.pumpShotgun, new WeaponSounds
             {
                 fire = Def("Weapons/Shotgun_Fire", 0.85f, 6f, 120f, 4, 20, 0.95f, 1.05f, 0f, true),
+                fireFar = Far("Weapons/Shotgun_FireFar", 0.11f, 380f, 25f, 75f, 4),
                 dryFire = dry, draw = drawHeavy,
                 shellInsert = Foley("Weapons/Shotgun_Shell"),
                 reloadEnd = Foley("Weapons/Shotgun_Pump"),
@@ -443,6 +460,7 @@ namespace L4D.EditorTools
             SetWeapon(db.huntingRifle, new WeaponSounds
             {
                 fire = Def("Weapons/Hunting_Fire", 0.85f, 7f, 160f, 4, 15, 0.96f, 1.04f, 0f, true),
+                fireFar = Far("Weapons/Hunting_FireFar", 0.12f, 700f, 30f, 90f, 4),
                 dryFire = dry, draw = drawHeavy,
                 reloadStart = Foley("Weapons/Hunting_MagOut"), reloadMid = Foley("Weapons/Hunting_MagIn"), reloadEnd = Foley("Weapons/Hunting_Rack"),
             });
@@ -453,6 +471,18 @@ namespace L4D.EditorTools
         }
 
         static SoundDef Foley(string name) => Def(name, 0.7f, 1f, 15f, 4, 90, 0.96f, 1.04f);
+
+        // 먼 총성 층: fadeFrom → fadeTo 사이에서 커지고(가까이에선 가까운 총성만), 기준 거리 reference 부터 (ref/거리)^0.75 로 천천히 줄며,
+        //   max 의 75% 부터 0 으로. 가까운 총성보다 덜 중요(보이스가 모자라면 먼저 끊김), 가장 오래된 것을 끊어 연사에도 쌓이지 않게
+        static SoundDef Far(string name, float volume, float max, float fadeFrom, float fadeTo, int voices, float reference = 40f)
+        {
+            SoundDef d = Def(name, volume, reference, max, voices, 60, 0.94f, 1.06f, 0f, true);
+            d.falloff = 0.75f;
+            d.fadeOutFrom = 0.75f;
+            d.fadeInFrom = fadeFrom;
+            d.fadeInTo = fadeTo;
+            return d;
+        }
 
         static void SetWeapon(WeaponData data, WeaponSounds sounds)
         {

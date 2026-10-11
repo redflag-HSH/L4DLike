@@ -253,9 +253,13 @@ namespace L4D
 
             bool spatial = !ui && def.spatialBlend > 0.01f;
             Transform listener = Listener;
-            // 들리지 않을 만큼 먼 1회성 소리는 보이스를 쓰지 않는다
-            if (spatial && !local && !loop && listener != null &&
-                (position - listener.position).sqrMagnitude > def.maxDistance * def.maxDistance) return 0;
+            // 들리지 않을 만큼 먼 (또는 페이드 인 거리 안의) 1회성 소리는 보이스를 쓰지 않는다
+            if (spatial && !local && !loop && listener != null)
+            {
+                float sq = (position - listener.position).sqrMagnitude;
+                if (sq > def.maxDistance * def.maxDistance) return 0;
+                if (def.fadeInTo > def.fadeInFrom && sq < def.fadeInFrom * def.fadeInFrom) return 0;
+            }
 
             Voice v = Allocate(def, now);
             if (v == null) return 0;
@@ -406,23 +410,70 @@ namespace L4D
             v.id = 0;
         }
 
-        // 역거리 감쇠 (minDistance 까지 1) + maxDistance 에서 0 으로 부드럽게 수렴.
-        // Custom 롤오프 곡선의 x 는 거리 / maxDistance
+        // 거리 d 에서의 감쇠 배율 (SoundDef.volume 곱 포함, 최대 거리 밖 = 0 — DevTools 측정용)
+        public static float DistanceGain(SoundDef def, float distance)
+        {
+            if (def == null || distance > def.maxDistance) return 0f;
+            return def.volume * RolloffAt(def, distance);
+        }
+
+        // 총성: 가까운 층(fire) + 먼 층(fireFar — 음속만큼 늦게, 최대 2초). local = 내가 쏜 총 (먼 층 없음)
+        public const float SpeedOfSound = 343f;
+
+        public static void PlayGunshot(WeaponSounds s, Vector3 position, bool local = false)
+        {
+            if (s == null) return;
+            Play(s.fire, position, 1f, 1f, local);
+            if (local || s.fireFar == null || !s.fireFar.IsValid) return;
+            Transform listener = Listener;
+            if (listener == null) return;
+            float dist = Vector3.Distance(listener.position, position);
+            if (dist < s.fireFar.fadeInFrom || dist > s.fireFar.maxDistance) return;
+            Play(s.fireFar, position, 1f, 1f, false, Mathf.Min(dist / SpeedOfSound, 2f));
+        }
+
+        // 거리 곡선 값 (0~1): 역거리 (minDistance 까지 1, 지수 falloff) × maxDistance 의 fadeOutFrom 부터 0 으로 페이드
+        // × (있으면) fadeInFrom → fadeInTo 페이드 인
+        public static float RolloffAt(SoundDef def, float d)
+        {
+            float max = Mathf.Max(0.01f, def.maxDistance);
+            float inv = d <= def.minDistance ? 1f : Mathf.Pow(def.minDistance / d, def.falloff > 0f ? def.falloff : 0.85f);
+            float fadeFrom = def.fadeOutFrom > 0f ? def.fadeOutFrom : 0.5f;
+            float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeFrom, 1f, d / max));
+            float fadeIn = def.fadeInTo > def.fadeInFrom ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(def.fadeInFrom, def.fadeInTo, d)) : 1f;
+            return Mathf.Clamp01(inv * fade * fadeIn);
+        }
+
+        // Custom 롤오프 곡선 (x = 거리 / maxDistance): RolloffAt 을 표본으로 — minDistance 부터 로그 간격 + 페이드 인 구간은 촘촘히
         static AnimationCurve BuildRolloff(SoundDef def)
         {
-            float r = Mathf.Clamp(def.minDistance / Mathf.Max(def.minDistance + 0.01f, def.maxDistance), 0.002f, 0.9f);
-            var keys = new List<Keyframe> { new Keyframe(0f, 1f), new Keyframe(r, 1f) };
-            const int steps = 14;
-            for (int i = 1; i <= steps; i++)
+            float max = Mathf.Max(0.01f, def.maxDistance);
+            float r = Mathf.Clamp(def.minDistance / Mathf.Max(def.minDistance + 0.01f, max), 0.002f, 0.9f);
+            var xs = new List<float> { 0f, r, 1f };
+            const int steps = 16;
+            for (int i = 1; i < steps; i++) xs.Add(r * Mathf.Pow(1f / r, i / (float)steps)); // r → 1 로그 간격
+            if (def.fadeInTo > def.fadeInFrom)
+                for (int i = 0; i <= 8; i++) xs.Add(Mathf.Lerp(def.fadeInFrom, def.fadeInTo, i / 8f) / max);
+            xs.Sort();
+            var keys = new List<Keyframe>();
+            foreach (float x in xs)
             {
-                float x = r * Mathf.Pow(1f / r, i / (float)steps); // r → 1 로그 간격
-                float inv = Mathf.Pow(r / x, 0.85f);
-                float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 1f, x));
-                keys.Add(new Keyframe(x, inv * fade));
+                float cx = Mathf.Clamp01(x);
+                if (keys.Count > 0 && cx - keys[keys.Count - 1].time < 1e-4f) continue;
+                keys.Add(new Keyframe(cx, RolloffAt(def, cx * max)));
             }
-            var curve = new AnimationCurve(keys.ToArray());
-            for (int i = 2; i < curve.length; i++) curve.SmoothTangents(i, 0f);
-            return curve;
+            // 기울기 = 이웃 구간 기울기의 평균 (넘치지 않게)
+            for (int i = 0; i < keys.Count; i++)
+            {
+                float sl = i > 0 ? (keys[i].value - keys[i - 1].value) / (keys[i].time - keys[i - 1].time) : 0f;
+                float sr = i < keys.Count - 1 ? (keys[i + 1].value - keys[i].value) / (keys[i + 1].time - keys[i].time) : 0f;
+                float t = i == 0 ? sr : i == keys.Count - 1 ? sl : (sl * sr <= 0f ? 0f : (sl + sr) * 0.5f);
+                Keyframe k = keys[i];
+                k.inTangent = t;
+                k.outTangent = t;
+                keys[i] = k;
+            }
+            return new AnimationCurve(keys.ToArray());
         }
 
         static readonly RaycastHit[] OcclusionHits = new RaycastHit[8];

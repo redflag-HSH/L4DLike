@@ -53,6 +53,12 @@ MonoBehaviour:
   scopeRear: {x: 0.0000000037252903, y: 0.08500001, z: 0.19999999}
   scopeFront: {x: 0.0000000037252903, y: 0.08500001, z: 0.52000004}
   scopeLensRadius: 0.020000003
+  casing: 2
+  ejectPos: {x: 0.02, y: 0.012, z: 0.34}
+  ejectEuler: {x: 0, y: 0, z: 20}
+  ejectDelay: 0
+  ejectOnCycle: 0
+  casingScale: 1.15
   melee: 0
   meleeRange: 2
   meleeArc: 100
@@ -74,6 +80,29 @@ MonoBehaviour:
       stealOldest: 1
       cooldown: 0
       priority: 15
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    fireFar:
+      id: Hunting_FireFar
+      clips:
+      - {fileID: 8300000, guid: 81c391136fedcf14eac6aef108befd6b, type: 3}
+      - {fileID: 8300000, guid: 1c7adaaa7bd3a454fb99387e9d4b0d79, type: 3}
+      - {fileID: 8300000, guid: 27add75360e3eab4499afce17cea86f3, type: 3}
+      volume: 0.12
+      pitch: {x: 0.94, y: 1.06}
+      minDistance: 40
+      maxDistance: 700
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 1
+      cooldown: 0
+      priority: 60
+      falloff: 0.75
+      fadeOutFrom: 0.75
+      fadeInFrom: 30
+      fadeInTo: 90
     dryFire:
       id: DryFire
       clips:
@@ -87,6 +116,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 100
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     draw:
       id: Draw_Heavy
       clips:
@@ -100,6 +133,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 120
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadStart:
       id: Hunting_MagOut
       clips:
@@ -113,6 +150,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadMid:
       id: Hunting_MagIn
       clips:
@@ -126,6 +167,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     reloadEnd:
       id: Hunting_Rack
       clips:
@@ -139,6 +184,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     shellInsert:
       id: 
       clips: []
@@ -151,6 +200,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycle:
       id: 
       clips: []
@@ -163,6 +216,10 @@ MonoBehaviour:
       stealOldest: 0
       cooldown: 0
       priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     cycleDelay: 0.3
   arms:
     hold: {fileID: 7400000, guid: 0a1f1afaa86871f48a20d7061419e61e, type: 2}

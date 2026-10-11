@@ -146,6 +146,7 @@ namespace L4D.EditorTools
             // 조준경 눈 위치 (모델에 Scope 부품이 있는 총) + PiP 렌즈 머티리얼
             foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle, db.vector }) ApplyScope(d);
             ScopeLensMaterials(db);
+            CasingFactory.BuildAll(db); // 탄피 메시·머티리얼 + 총마다 배출구 (모델 표면에서 매번 계산)
 
             // 총 정렬 = 오른쪽 어깨 관절 기준 (규칙이라 매번 덮어씀, GunAlignment)
             GunAlignment.Apply(db);

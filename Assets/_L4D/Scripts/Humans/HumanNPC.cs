@@ -623,8 +623,12 @@ namespace L4D
         {
             WeaponModel gun = TryGetComponent(out HumanNpcModel model) ? model.Gun : null;
             Vector3 muzzle = gun != null && gun.muzzle != null ? gun.muzzle.position : AimOrigin;
-            if (gun != null) gun.PlayFlash();
-            Sfx.Play(w.sounds.fire, muzzle);
+            if (gun != null)
+            {
+                gun.PlayFlash();
+                gun.Eject(w);
+            }
+            Sfx.PlayGunshot(w.sounds, muzzle);
             if (w.pellets > 1 && w.sounds.cycle != null) Sfx.PlayAttached(w.sounds.cycle, transform, Vector3.up * 1.3f, 1f, 1f, w.sounds.cycleDelay);
             for (int i = 0; i < ends.Count; i++)
             {

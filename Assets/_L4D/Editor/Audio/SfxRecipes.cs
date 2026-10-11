@@ -100,6 +100,80 @@ namespace L4D.EditorTools
             return Finish(FadeOut(r, 0.05f));
         }
 
+        // 먼 총성 (멀리서 들리는 층 — Sfx.PlayGunshot 이 거리·음속 지연으로 섞는다): 크랙 없이 공기에 고역이 깎인 둔탁한 "퍽" + 낮은 쿵
+        //   + 먼 건물·지형에 부딪혀 돌아오는 메아리 여러 번 + 길게 굴러가는 저역 울림. 전체를 2.2kHz 아래로
+        public class FarGun
+        {
+            public float popFc = 1200f, popTau = 0.045f, popGain = 1f, popAttack = 0.003f;
+            public float thump = 85f, thumpTau = 0.12f, thumpGain = 0.85f;
+            public float[] echoTimes = { 0.32f, 0.68f, 1.1f, 1.62f };
+            public float[] echoGains = { 0.5f, 0.34f, 0.22f, 0.12f };
+            public float echoLp = 750f;
+            public float rumbleAt = 0.05f, rumbleTau = 0.9f, rumbleGain = 0.32f, rumbleFc = 520f;
+            public float tail = 2.2f, reverb = 0.42f, room = 0.9f, hiCut = 2200f;
+        }
+
+        public static readonly FarGun PistolFar = new FarGun
+        {
+            popFc = 1350f, popTau = 0.032f, thump = 115f, thumpTau = 0.08f, thumpGain = 0.65f,
+            echoTimes = new[] { 0.28f, 0.6f, 1.0f }, echoGains = new[] { 0.42f, 0.26f, 0.14f },
+            rumbleTau = 0.55f, rumbleGain = 0.22f, tail = 1.6f, reverb = 0.36f,
+        };
+
+        public static readonly FarGun SmgFar = new FarGun
+        {
+            popFc = 1450f, popTau = 0.028f, thump = 125f, thumpTau = 0.07f, thumpGain = 0.55f,
+            echoTimes = new[] { 0.26f, 0.55f, 0.92f }, echoGains = new[] { 0.36f, 0.22f, 0.12f },
+            rumbleTau = 0.45f, rumbleGain = 0.18f, tail = 1.3f, reverb = 0.3f,
+        };
+
+        public static readonly FarGun RifleFar = new FarGun
+        {
+            popFc = 1300f, popTau = 0.042f, thump = 85f, thumpTau = 0.11f, thumpGain = 0.85f,
+            rumbleTau = 0.95f, rumbleGain = 0.32f, tail = 2.3f, reverb = 0.42f,
+        };
+
+        public static readonly FarGun ShotgunFar = new FarGun
+        {
+            popFc = 900f, popTau = 0.07f, popAttack = 0.005f, thump = 60f, thumpTau = 0.16f, thumpGain = 1f,
+            echoTimes = new[] { 0.36f, 0.75f, 1.2f, 1.75f }, echoGains = new[] { 0.4f, 0.28f, 0.18f, 0.1f },
+            rumbleTau = 1.15f, rumbleGain = 0.4f, rumbleFc = 420f, tail = 2.5f, reverb = 0.46f,
+        };
+
+        public static readonly FarGun HuntingFar = new FarGun
+        {
+            popFc = 1600f, popTau = 0.038f, popAttack = 0.002f, thump = 70f, thumpTau = 0.14f, thumpGain = 1f,
+            echoTimes = new[] { 0.4f, 0.85f, 1.35f, 1.95f, 2.5f }, echoGains = new[] { 0.45f, 0.32f, 0.22f, 0.13f, 0.07f },
+            rumbleTau = 1.35f, rumbleGain = 0.42f, rumbleFc = 460f, tail = 3f, reverb = 0.48f, hiCut = 2600f,
+        };
+
+        // 소음기 (벡터): 먼 곳에선 작은 "톡" + 짧은 울림뿐
+        public static readonly FarGun VectorFar = new FarGun
+        {
+            popFc = 700f, popTau = 0.025f, thump = 150f, thumpTau = 0.05f, thumpGain = 0.55f,
+            echoTimes = new[] { 0.22f, 0.48f }, echoGains = new[] { 0.25f, 0.12f },
+            rumbleTau = 0.25f, rumbleGain = 0.08f, tail = 0.8f, reverb = 0.22f, room = 0.7f, hiCut = 1500f,
+        };
+
+        public static float[] DistantShot(FarGun g, Rng rng)
+        {
+            float j = rng.Range(0.92f, 1.08f);
+            var y = Buffer(0.45f);
+            AddNoise(y, rng, 0f, g.popAttack, g.popTau * j, F.Low, g.popFc * j, 0.8f, g.popGain, g.popFc * 0.35f);
+            AddMode(y, 0f, g.thump * j, g.thumpTau, g.thumpGain, 0.7f, 0.004f);
+            Drive(y, 1.4f);
+            // 메아리 시간은 변형마다 조금씩 (같은 지형이라도 매번 똑같지 않게)
+            var times = new float[g.echoTimes.Length];
+            for (int i = 0; i < times.Length; i++) times[i] = g.echoTimes[i] * rng.Range(0.85f, 1.15f);
+            float[] e = Echoes(y, times, g.echoGains, g.echoLp, g.tail);
+            var rumble = Buffer(g.tail);
+            AddNoise(rumble, rng, g.rumbleAt, 0.12f, g.rumbleTau, F.Low, g.rumbleFc, 0.7f, g.rumbleGain, 110f);
+            Mix(e, rumble);
+            float[] r = Reverb(e, g.room, 0.7f, g.reverb, 1f, 1.2f, 0.03f, 1800f);
+            r = Filter(r, F.Low, g.hiCut, 0.7f);
+            return Finish(FadeOut(r, 0.3f));
+        }
+
         // 소음기 총성 (벡터): 크랙·폭음 대신 둔탁한 "퍽" (닫힌 로우패스 잡음 + 낮은 쿵) + 크게 들리는 노리쇠 철컥, 짧은 잔향
         public static float[] SuppressedShot(Rng rng)
         {
@@ -294,6 +368,33 @@ namespace L4D.EditorTools
             AddMode(y, 0f, 3452f * b, 0.08f, 0.2f);
             AddMode(y, 0f, 180f, 0.04f, 0.4f); // 판금 쿵
             return Finish(y);
+        }
+
+        // 황동 탄피가 바닥에 한 번 튕김: 작은 관의 비조화 고음 모드 + 짧은 클릭 (튕길 때마다 따로 재생)
+        public static float[] CasingBrass(Rng rng)
+        {
+            var y = Buffer(0.3f);
+            float b = rng.Range(0.85f, 1.15f);
+            AddClick(y, rng, 0f, 5200f * b, 0.6f, 0.0008f, 0.006f);
+            AddMode(y, 0.0005f, 3150f * b, 0.07f, 0.55f);
+            AddMode(y, 0.0005f, 5480f * b, 0.05f, 0.4f);
+            AddMode(y, 0.0005f, 7930f * b, 0.035f, 0.28f);
+            AddMode(y, 0.0005f, 10200f * b, 0.02f, 0.15f);
+            AddNoise(y, rng, 0f, 0.0003f, 0.004f, F.High, 4000f, 0.7f, 0.25f);
+            return Finish(y, 0.8f);
+        }
+
+        // 산탄 탄피(플라스틱 몸통 + 황동 바닥)가 튕김: 둔한 톡 + 약한 금속기
+        public static float[] CasingShell(Rng rng)
+        {
+            var y = Buffer(0.2f);
+            float b = rng.Range(0.88f, 1.12f);
+            AddClick(y, rng, 0f, 2100f * b, 0.8f, 0.001f, 0.01f);
+            AddMode(y, 0.0005f, 640f * b, 0.022f, 0.6f);
+            AddMode(y, 0.0005f, 1480f * b, 0.016f, 0.35f);
+            AddMode(y, 0.0005f, 3900f * b, 0.03f, 0.12f);
+            AddNoise(y, rng, 0f, 0.0005f, 0.008f, F.BandNorm, 1800f, 1f, 0.3f);
+            return Finish(y, 0.8f);
         }
 
         public static float[] UiHeadshot(Rng rng)

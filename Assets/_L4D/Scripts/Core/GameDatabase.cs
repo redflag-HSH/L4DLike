@@ -26,6 +26,11 @@ namespace L4D
         [Header("FX")]
         public Material particleMaterial;
         public Material tracerMaterial;
+        [Tooltip("탄피 메시 (CasingType 번호: 1 권총 · 2 소총 · 3 산탄) — 길이 1 로 맞춘 메시, CasingFactory")]
+        public Mesh[] casingMeshes = new Mesh[4];
+        public Material[] casingMaterials = new Material[4];
+        [Tooltip("탄피 실제 크기 (x = 길이, y = 지름, m)")]
+        public Vector2[] casingSizes = new Vector2[4];
 
         [Header("Weapons")]
         public WeaponData pistol;
