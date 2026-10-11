@@ -12,7 +12,8 @@ namespace L4D
     {
         public const ulong NoClient = ulong.MaxValue;
         public const ushort DefaultPort = 7777;
-        public const int MaxPlayers = 4;
+        public const int MaxPlayers = 4;     // 협동 (캠페인·오픈 미션) 정원 = 생존자 4명
+        public const int MaxSlots = 8;       // PVP 로비 정원 — 슬롯·복제 구조체의 최대 (NetSession.Capacity 가 실제 정원)
 
         public static NetworkManager Manager => NetworkManager.Singleton;
 

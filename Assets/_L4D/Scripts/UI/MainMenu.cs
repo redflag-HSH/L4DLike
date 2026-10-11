@@ -15,7 +15,7 @@ namespace L4D
         SettingsPanel _settings;
         GameObject _menuRoot;
         Text _chapterLabel, _status;
-        Button _hostButton, _joinButton;
+        Button _hostButton, _joinButton, _lobbyButton;
         int _chapter = 1;
 
         void Start()
@@ -58,7 +58,7 @@ namespace L4D
 
             Panel(root, new Vector2(0f, 0f), new Vector2(760f, 860f), new Color(0.05f, 0.06f, 0.07f, 0.82f));
             Label(root, "L4DLike", new Vector2(0f, 360f), 96, _bold, Color.white);
-            Label(root, "도시 탈출 캠페인 · 오픈 미션 · 4인 온라인 협동 (빈자리는 봇)", new Vector2(0f, 290f), 28, _title, new Color(1f, 1f, 1f, 0.7f));
+            Label(root, "도시 탈출 캠페인 · 오픈 미션 · PVP · 4인 온라인 (빈자리는 봇)", new Vector2(0f, 290f), 28, _title, new Color(1f, 1f, 1f, 0.7f));
 
             Label(root, "닉네임", new Vector2(-250f, 210f), 26, _title, new Color(1f, 1f, 1f, 0.8f));
             _name = Input(root, new Vector2(80f, 210f), new Vector2(420f, 54f), PlayerPrefs.GetString("l4d.name", NetSession.LocalName));
@@ -68,7 +68,9 @@ namespace L4D
             Button(root, "◀", new Vector2(-280f, 60f), new Vector2(70f, 56f), () => ChangeChapter(-1));
             _chapterLabel = Label(root, "", new Vector2(0f, 60f), 30, _title, Color.white);
             Button(root, "▶", new Vector2(280f, 60f), new Vector2(70f, 56f), () => ChangeChapter(1));
-            _hostButton = Button(root, "호스트 시작", new Vector2(0f, -10f), new Vector2(420f, 64f), Host);
+            _hostButton = Button(root, "호스트 시작", new Vector2(-110f, -10f), new Vector2(400f, 64f), Host);
+            // PVP 로비: 방식·팀을 고르고 모두 준비하면 함께 시작 (배틀로얄 / 팀·개인 데스매치)
+            _lobbyButton = Button(root, "PVP 로비", new Vector2(215f, -10f), new Vector2(220f, 64f), HostLobby);
             ChangeChapter(0);
 
             // 참가
@@ -113,8 +115,17 @@ namespace L4D
             SaveName();
             ushort port = ParsePort();
             NetSession.LastMessage = null;
-            if (NetSession.I == null || !NetSession.I.StartHost(GameScenes.ForIndex(_chapter), port))
+            if (NetSession.I == null || !NetSession.I.StartHost(GameScenes.Choose(_chapter), port))
                 _status.text = NetSession.LastMessage ?? "호스트를 시작하지 못했습니다";
+        }
+
+        void HostLobby()
+        {
+            SaveName();
+            ushort port = ParsePort();
+            NetSession.LastMessage = null;
+            if (NetSession.I == null || !NetSession.I.StartHost(PvpMatch.LobbyScene, port, Net.MaxSlots))
+                _status.text = NetSession.LastMessage ?? "로비를 열지 못했습니다";
         }
 
         void Join()
@@ -136,6 +147,7 @@ namespace L4D
             bool busy = m != null && m.IsListening;
             if (_hostButton != null) _hostButton.interactable = !busy;
             if (_joinButton != null) _joinButton.interactable = !busy;
+            if (_lobbyButton != null) _lobbyButton.interactable = !busy;
             if (_status == null) return;
             if (busy && !m.IsServer) _status.text = m.IsConnectedClient ? "접속됨 · 게임을 불러오는 중..." : "접속 중...";
             else if (busy) _status.text = "호스트 시작 · 챕터를 불러오는 중...";

@@ -154,6 +154,9 @@ namespace L4D
             foreach (Row r in _rows) Destroy(r.root.gameObject);
             _rows.Clear();
             var list = new List<Survivor>(Survivor.All);
+            // PVP: 다른 생존자는 적이라 내 줄만 (팀전은 우리 팀까지)
+            Survivor local = Survivor.Local;
+            if (GameRules.Pvp) list.RemoveAll(s => !s.IsMine && (local == null || GameRules.Enemies(local, s) || !GameRules.Teams));
             // 내 생존자 먼저, 나머지는 슬롯 순
             list.Sort((a, b) => a.IsMine != b.IsMine ? b.IsMine.CompareTo(a.IsMine) : a.Slot.CompareTo(b.Slot));
             float y = 0f;
@@ -165,13 +168,16 @@ namespace L4D
                 _rows.Add(r);
             }
             _rowCount = Survivor.All.Count;
+            _rowTeams = GameRules.Teams;
         }
+
+        bool _rowTeams;
 
         void LateUpdate()
         {
             if (_hud == null) return;
             Bind();
-            if (_rowCount != Survivor.All.Count) RebuildRows();
+            if (_rowCount != Survivor.All.Count || _rowTeams != GameRules.Teams) RebuildRows();
             UpdateNetStatus();
             foreach (Row r in _rows) UpdateRow(r);
             UpdateDamageFx();
@@ -305,7 +311,8 @@ namespace L4D
                 if (!s.IsBot) humans++;
             string role = Net.IsHost ? "호스트" : "클라이언트";
             string ping = Net.IsHost ? "" : $" · {Net.Rtt:F0}ms";
-            _netText.text = $"{role} · 플레이어 {humans}/{Net.MaxPlayers}{ping}  [Esc 메뉴 · {GameInput.KeyName(GameInput.I.Leave)} 나가기]";
+            int capacity = GameFlow.I != null ? GameFlow.I.Capacity : Net.MaxPlayers;
+            _netText.text = $"{role} · 플레이어 {humans}/{capacity}{ping}  [Esc 메뉴 · {GameInput.KeyName(GameInput.I.Leave)} 나가기]";
         }
 
         void UpdateOverlays()
@@ -341,7 +348,13 @@ namespace L4D
             ChapterInfo chapter = ChapterInfo.I;
             OpenMission mission = OpenMission.I;
             string big = null, sub = null;
-            if (flow != null && flow.IsGameOver)
+            // PVP 배틀로얄: 우승/탈락/제목 문구
+            if (BattleRoyaleHUD.Overlay(player, out string brBig, out string brSub) || DeathmatchHUD.Overlay(player, out brBig, out brSub))
+            {
+                big = brBig;
+                sub = brSub;
+            }
+            else if (flow != null && flow.IsGameOver)
             {
                 string stats = GameStats.I != null ? GameStats.I.Summary() + "\n" : "";
                 int sec = Mathf.CeilToInt(flow.RestartIn);

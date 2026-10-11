@@ -645,9 +645,15 @@ namespace L4D.EditorTools
                     if (rig != null && kind == Kind.Rifle && (rig.handle == null || rig.slides == null || rig.slides.Length == 0 || rig.slides[0] == null)) rig = null;
                     if (rig != null && kind == Kind.Pistol && (rig.blendTarget == null || rig.pullShape < 0)) rig = null;
                     PistolGeo pg = kind == Kind.Pistol ? MeasurePistol(g, rig) : null;
-                    List<Key> keys = hasReload ? (kind == Kind.Rifle && rig != null ? TacticalChargeKeys(g, rig) : ReloadKeys(kind, g, pg)) : null;
+                    List<Key> keys = hasReload ? (kind == Kind.Rifle && rig != null ? RifleSpeedReloadKeys(g, rig) : ReloadKeys(kind, g, pg)) : null;
                     bool genReload = hasReload && (reset || d.name == _regenReload || AssetDatabase.LoadAssetAtPath<AnimationClip>(reloadPath) == null);
-                    if (genReload && rig != null && kind == Kind.Rifle) d.reloadTime = Mathf.Max(d.reloadTime, TacticalReloadTime);
+                    if (genReload && rig != null && kind == Kind.Rifle)
+                    {
+                        float old = d.reloadTime;
+                        d.reloadTime = RifleReloadTime;
+                        // 전술 재장전 길이(reloadTime × timeScale)는 그대로 둔다
+                        if (d.arms != null && d.arms.tactical != null && old > 0f) d.arms.tactical.timeScale *= old / d.reloadTime;
+                    }
                     float reloadLength = d.shellReload ? d.shellReloadTime : d.reloadTime;
                     if (reset || d.name == _regenHold || AssetDatabase.LoadAssetAtPath<AnimationClip>(holdPath) == null) GenerateHold(r, d, g, kind, holdPath);
                     if (genReload) GenerateReload(r, d, g, kind, keys, reloadLength, reloadPath);
@@ -921,12 +927,14 @@ namespace L4D.EditorTools
             return k;
         }
 
-        // 돌격소총(GunReloadRig): 전술 재장전 — 탄창을 빼서 허리 주머니에 넣고(버리지 않음) 옆 주머니의 새 탄창을 끼운 뒤,
-        // 왼손으로 총몸 왼쪽의 장전 손잡이를 잡아 꺾고(ChargeTiming.x→y) 뒤로 당겼다가(y→z) 놓는다(z→w). 장전 소품 구간(ReloadPropFactory)과 같은 시점
-        const float TacticalReloadTime = 3f;
+        // 돌격소총(GunReloadRig) 기본 재장전 = 스피드 리로드 (2026-10-11 사용자 요청 "새 탄창을 꺼내며 기존 탄창을 떨구는 방식"):
+        // 왼손이 바로 허리 주머니로 가는 동안 오른손 엄지로 탄창을 놓아 기존 탄창이 떨어지고(장전 소품 0.05~0.08 → 물리), 꺼낸 새 탄창을 끼운 뒤(60%)
+        // 왼손으로 총몸 왼쪽의 장전 손잡이를 잡아 꺾고(ChargeTiming.x→y) 뒤로 당겼다가(y→z) 놓는다(z→w). 장전 소품 구간(ReloadPropFactory.RifleSpeedDefaults)과 같은 시점.
+        // 예전(2026-10-07)엔 뺀 탄창을 허리 주머니에 넣는 3.0초 동작이었다 — 그 동작은 전술 재장전(탄입대 벨트)이 비슷하게 한다
+        const float RifleReloadTime = 2.6f;
         static readonly Vector4 ChargeTiming = new Vector4(0.73f, 0.77f, 0.85f, 0.9f);
 
-        static List<Key> TacticalChargeKeys(WeaponModel g, GunReloadRig rig)
+        static List<Key> RifleSpeedReloadKeys(WeaponModel g, GunReloadRig rig)
         {
             Transform gt = g.transform;
             Vector3 gR = gt.InverseTransformPoint(g.gripRight.position);
@@ -947,14 +955,11 @@ namespace L4D.EditorTools
             var k = new List<Key>
             {
                 new Key(0f, true, gL, holdF, up, SupportHand),
-                new Key(0.05f, true, gL, holdF, up, SupportHand),
-                new Key(0.14f, true, mag, magF, up, HoldMag),          // 탄창 잡기 (소품 구간 0.14~)
-                new Key(0.22f, true, magLow, magF, up, HoldMag),       // 빼서 내림
-                new Key(0.31f, false, pouchUp, pouchF, pouchN, HoldMag), // 허리 주머니 위
-                new Key(0.36f, false, pouch, pouchF, pouchN, OpenHand),  // 넣고 놓음 (소품 구간 ~0.36)
-                new Key(0.40f, false, pouch2, pouchF, pouchN, OpenHand), // 옆 주머니
-                new Key(0.45f, false, pouch2Up, pouchF, pouchN, HoldMag),// 새 탄창 (소품 0.43~)
-                new Key(0.53f, true, magLow, magF, up, HoldMag),
+                new Key(0.03f, true, gL, holdF, up, SupportHand),      // 이때 오른손 엄지가 탄창을 놓는다 (소품 0.05~0.08 → 떨어짐)
+                new Key(0.16f, false, pouch2, pouchF, pouchN, OpenHand), // 바로 허리 주머니로
+                new Key(0.24f, false, pouch2Up, pouchF, pouchN, HoldMag),// 새 탄창을 꺼냄 (소품 0.22~)
+                new Key(0.36f, false, pouchUp + new Vector3(0.06f, 0.12f, 0.08f), pouchF, pouchN, HoldMag), // 들어 올림
+                new Key(0.48f, true, magLow, magF, up, HoldMag),       // 탄창 구멍 아래
                 new Key(0.60f, true, mag, magF, up, HoldMag),          // 끼움 (60%, 소리)
                 new Key(0.65f, true, mag + new Vector3(0f, 0.015f, 0f), magF, up, OpenHand), // 툭
                 new Key(c.x - 0.02f, true, grip + new Vector3(-0.04f, 0.04f, 0.02f), hF, hN, OpenHand), // 손잡이로

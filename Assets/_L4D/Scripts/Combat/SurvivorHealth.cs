@@ -112,6 +112,10 @@ namespace L4D
         public event Action Incapacitated;
         public event Action Revived;
         public event Action Healed;
+        // 서버: 사망 순간 (막타 정보 포함 — PVP 처치 기록·처치 피드)
+        public static event Action<SurvivorHealth, DamageInfo> ServerKilled;
+        // 서버: 이 시각까지 다른 생존자의 공격을 받지 않는다 (데스매치 부활 직후 보호)
+        [System.NonSerialized] public float ProtectedUntil = -1f;
 
         SurvivorMotor _motor;
         SurvivorInventory _inventory;
@@ -152,7 +156,13 @@ namespace L4D
         {
             if (!Auth || IsDead || info.amount <= 0f) return;
             float amount = info.amount;
-            if (info.attackerTeam == Team.Survivor && info.attacker != gameObject) amount *= friendlyFireScale;
+            // 생존자끼리: 협동 = 아군 사격 10%, PVP = 적 (휴전·부활 보호 중엔 0, 팀전 같은 팀은 PvpFriendlyFire)
+            if (info.attackerTeam == Team.Survivor && info.attacker != gameObject)
+            {
+                if (!GameRules.Pvp) amount *= friendlyFireScale;
+                else if (GameRules.Truce || Net.Now < ProtectedUntil) amount = 0f;
+                else amount *= SameTeam(info.attacker) ? GameRules.PvpFriendlyFire : GameRules.PvpDamageScale;
+            }
             if (amount <= 0f) return;
 
             var applied = info;
@@ -165,8 +175,8 @@ namespace L4D
                 return;
             }
 
-            // 방탄복 방어막 → 임시 HP → 영구 HP 순서로 깎는다
-            if (_inventory != null) amount = _inventory.Absorb(amount);
+            // 방탄복 방어막 → 임시 HP → 영구 HP 순서로 깎는다 (PVP 자기장은 방어막을 무시)
+            if (_inventory != null && info.type != DamageType.Zone) amount = _inventory.Absorb(amount);
             if (amount <= 0f)
             {
                 Notify(info);
@@ -180,9 +190,19 @@ namespace L4D
 
             if (Current <= 0f && TempHealth <= 0f)
             {
-                if (IncapCount >= maxIncaps) Kill(applied);
+                // PVP 는 다운 없이 바로 탈락 (살려 줄 팀원이 없다)
+                if (IncapCount >= maxIncaps || GameRules.Pvp) Kill(applied);
                 else Incapacitate();
             }
+        }
+
+        // PVP 팀전에서 같은 팀 생존자인가
+        bool SameTeam(GameObject attacker)
+        {
+            if (!GameRules.Teams || attacker == null) return false;
+            var a = attacker.GetComponent<Survivor>();
+            var me = GetComponent<Survivor>();
+            return a != null && me != null && !GameRules.Enemies(a, me);
         }
 
         // 서버: 이벤트 + 클라이언트 전달 (원래 피해량 기준으로 보내 SurvivorAudio 가 같은 계산을 한다)
@@ -244,6 +264,7 @@ namespace L4D
             SetIncap(0f);
             BeingRevivedProgress = 0f;
             SetFlags(false, true);
+            ServerKilled?.Invoke(this, info);
         }
 
         public void Revive()

@@ -27,6 +27,7 @@ namespace L4D
             public readonly List<Part> parts = new List<Part>();
             public float fade = 1f, request = 1f, nextScan, rate = 1f;
             public bool requested, swapped;
+            public Transform keep; // 이 아래 렌더러는 지우지 않는다 (PiP 조준경 시점의 총·렌즈)
         }
 
         readonly Dictionary<Transform, Entry> _entries = new Dictionary<Transform, Entry>();
@@ -53,7 +54,8 @@ namespace L4D
         }
 
         // 이번 프레임 이 캐릭터를 최대 alpha 까지 투명하게 (여러 번 부르면 가장 투명한 값). rate = 사라지는 속도 배율 (조준경 시점의 내 몸)
-        public void Request(Transform root, float alpha, float rate = 1f)
+        // keep = 그 아래 렌더러는 남긴다 (PiP 조준경 시점: 눈앞의 조준경·렌즈가 붙은 총 모델)
+        public void Request(Transform root, float alpha, float rate = 1f, Transform keep = null)
         {
             if (root == null) return;
             if (!_entries.TryGetValue(root, out Entry e))
@@ -64,6 +66,7 @@ namespace L4D
             e.request = e.requested ? Mathf.Min(e.request, alpha) : alpha;
             e.rate = e.requested ? Mathf.Max(e.rate, rate) : rate;
             e.requested = true;
+            e.keep = keep;
         }
 
         public void Tick(float dt)
@@ -106,9 +109,17 @@ namespace L4D
                 Rescan(e);
                 e.swapped = true;
             }
-            foreach (Part p in e.parts)
+            for (int i = e.parts.Count - 1; i >= 0; i--)
             {
+                Part p = e.parts[i];
                 if (p.renderer == null) continue;
+                // 남길 대상 아래로 들어온 렌더러(조준경에 눈을 댄 총)는 원래대로 돌려 놓고 뺀다
+                if (e.keep != null && p.renderer.transform.IsChildOf(e.keep))
+                {
+                    RestorePart(p);
+                    e.parts.RemoveAt(i);
+                    continue;
+                }
                 if (p.faded == null)
                 {
                     p.renderer.forceRenderingOff = e.fade < 0.5f;
@@ -128,6 +139,7 @@ namespace L4D
             foreach (Renderer r in e.root.GetComponentsInChildren<Renderer>())
             {
                 if (e.parts.Exists(p => p.renderer == r)) continue;
+                if (e.keep != null && r.transform.IsChildOf(e.keep)) continue;
                 var part = new Part { renderer = r, original = r.sharedMaterials, hadBlock = r.HasPropertyBlock() };
                 part.faded = FadeSet(part.original);
                 if (part.faded != null) r.sharedMaterials = part.faded;
@@ -137,25 +149,27 @@ namespace L4D
 
         void Restore(Entry e)
         {
-            foreach (Part p in e.parts)
-            {
-                if (p.renderer == null) continue;
-                if (p.faded == null)
-                {
-                    p.renderer.forceRenderingOff = false;
-                    continue;
-                }
-                p.renderer.sharedMaterials = p.original;
-                if (p.hadBlock)
-                {
-                    p.renderer.GetPropertyBlock(_mpb);
-                    _mpb.SetFloat(FadeId, 1f);
-                    p.renderer.SetPropertyBlock(_mpb);
-                }
-                else p.renderer.SetPropertyBlock(null); // 원래 블록이 없었으면 지워서 SRP 배처를 되살린다
-            }
+            foreach (Part p in e.parts) RestorePart(p);
             e.parts.Clear();
             e.swapped = false;
+        }
+
+        void RestorePart(Part p)
+        {
+            if (p.renderer == null) return;
+            if (p.faded == null)
+            {
+                p.renderer.forceRenderingOff = false;
+                return;
+            }
+            p.renderer.sharedMaterials = p.original;
+            if (p.hadBlock)
+            {
+                p.renderer.GetPropertyBlock(_mpb);
+                _mpb.SetFloat(FadeId, 1f);
+                p.renderer.SetPropertyBlock(_mpb);
+            }
+            else p.renderer.SetPropertyBlock(null); // 원래 블록이 없었으면 지워서 SRP 배처를 되살린다
         }
 
         // 렌더러의 머티리얼 전부를 페이드 머티리얼로 (하나라도 지원 안 하면 null)

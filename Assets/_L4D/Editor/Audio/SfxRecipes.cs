@@ -100,6 +100,21 @@ namespace L4D.EditorTools
             return Finish(FadeOut(r, 0.05f));
         }
 
+        // 소음기 총성 (벡터): 크랙·폭음 대신 둔탁한 "퍽" (닫힌 로우패스 잡음 + 낮은 쿵) + 크게 들리는 노리쇠 철컥, 짧은 잔향
+        public static float[] SuppressedShot(Rng rng)
+        {
+            float j = rng.Range(0.93f, 1.07f);
+            var y = Buffer(0.35f);
+            AddNoise(y, rng, 0f, 0.0006f, 0.018f * j, F.Low, 2600f, 0.8f, 0.9f, 500f);   // 퍽
+            AddNoise(y, rng, 0f, 0.0003f, 0.004f, F.High, 3000f, 0.7f, 0.18f);         // 가스 새는 쉭
+            AddMode(y, 0f, 170f * j, 0.025f, 0.55f, 0.55f, 0.001f);                    // 낮은 쿵
+            AddClick(y, rng, 0.012f, 3600f, 0.45f, 0.002f, 0.012f);                    // 노리쇠 후퇴
+            AddClick(y, rng, 0.034f, 3000f, 0.35f, 0.002f, 0.015f);                    // 노리쇠 전진
+            Drive(y, 1.6f);
+            float[] r = Reverb(y, 0.5f, 0.5f, 0.08f, 1f, 0.3f, 0.01f, 3500f);
+            return Finish(FadeOut(r, 0.04f));
+        }
+
         // weight: 0 = 권총(가볍고 높음) ~ 1 = 소총(무겁고 낮음)
         public static float[] MagOut(Rng rng, float weight)
         {

@@ -348,8 +348,13 @@ namespace L4D
         {
             Interactable focus = interactor != null ? interactor.Focus : null;
             bool holding = interactor != null && interactor.IsHolding;
-            _prompt.enabled = focus != null || holding;
+            // 엎드림: 일어서기는 점프로만 (조작 안내)
+            Survivor me = Survivor.Local;
+            bool prone = focus == null && !holding && !CombatHidden && me != null && me.Motor != null && me.Motor.Parkour.kind == ParkourKind.Prone;
+            _prompt.enabled = focus != null || holding || prone;
+            _prompt.color = prone ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
             if (focus != null) _prompt.text = $"[{GameInput.KeyName(GameInput.I.Interact)}] {focus.GetPrompt(interactor)}";
+            else if (prone) _prompt.text = me.Motor.UnderLowCeiling ? "머리 위가 낮아 일어설 수 없다 · 이동 키로 기어 나가기" : $"[{GameInput.KeyName(GameInput.I.Jump)}] 일어서기";
             _holdBar.SetActive(holding);
             if (holding) _holdFill.fillAmount = interactor.HoldProgress;
         }

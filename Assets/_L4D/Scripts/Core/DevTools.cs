@@ -179,7 +179,7 @@ namespace L4D
             {
                 "pistol" => db.pistol, "smg" => db.smg, "shotgun" => db.pumpShotgun,
                 "rifle" => db.assaultRifle, "hunting" => db.huntingRifle,
-                "axe" => db.fireAxe, "bat" => db.baseballBat, "machete" => db.machete, _ => null,
+                "axe" => db.fireAxe, "bat" => db.baseballBat, "machete" => db.machete, "vector" => db.vector, _ => null,
             };
             if (d == null) return "unknown weapon";
             player.Weapons.Give(d);
@@ -260,7 +260,32 @@ namespace L4D
             var cam = Object.FindAnyObjectByType<ThirdPersonCamera>();
             ScopeView sv = ScopeView.I;
             return $"aiming={cam.IsAiming} blend={cam.AimBlend:F2} scope={(sv != null ? sv.Amount : -1f):F2} fov={cam.Cam.fieldOfView:F1} " +
-                   $"camPos={cam.transform.position:F2} look={cam.LookPosition:F2} eye={cam.ScopeEye:F2} sens={cam.ScopeSensitivity:F2}";
+                   $"camPos={cam.transform.position:F2} look={cam.LookPosition:F2} eye={cam.ScopeEye:F2} sens={cam.ScopeSensitivity:F2}" +
+                   (sv != null && sv.Pip && sv.ScopeCamera != null ? $" pip lensFov={sv.ScopeCamera.fieldOfView:F1} lensCam={sv.ScopeCamera.transform.position:F2} lensFwd={sv.ScopeCamera.transform.forward:F3}" : " pip=off");
+        }
+
+        // 조준경 방식 비교: "pip|legacy[,arms|noarms]" — legacy = 렌즈가 있어도 예전 방식(본 카메라 전체 줌), noarms = PiP 에서 몸을 지움 (머리 뼈 접기 대신)
+        public static string ScopeMode(string arg)
+        {
+            string[] a = (arg ?? "").Split(',');
+            if (a[0].Length > 0) ScopeView.ForceLegacy = a[0].Trim() == "legacy";
+            if (a.Length > 1 && ScopeView.I != null) ScopeView.I.keepArms = a[1].Trim() != "noarms";
+            return $"legacy={ScopeView.ForceLegacy} keepArms={(ScopeView.I != null && ScopeView.I.keepArms)}";
+        }
+
+        // 프로파일러 켜기/끄기 (개발 빌드에서 드로우콜 같은 렌더 카운터는 프로파일러가 켜져 있어야 잡힌다)
+        public static string ProfilerOn(string arg)
+        {
+            bool on = arg != "0";
+            // 프레임을 기록해야 렌더 카운터가 찬다 → 임시 파일로 바이너리 기록 (끄면 멈춤)
+            if (on)
+            {
+                UnityEngine.Profiling.Profiler.logFile = System.IO.Path.Combine(Application.temporaryCachePath, "l4d_profile");
+                UnityEngine.Profiling.Profiler.enableBinaryLog = true;
+            }
+            UnityEngine.Profiling.Profiler.enabled = on;
+            if (!on) UnityEngine.Profiling.Profiler.enableBinaryLog = false;
+            return $"profiler={UnityEngine.Profiling.Profiler.enabled} supported={UnityEngine.Profiling.Profiler.supported} log={UnityEngine.Profiling.Profiler.logFile}";
         }
 
         // 플레이어 주변 반경 25m 링에 좀비 n 마리 (추적 상태로)
@@ -480,6 +505,126 @@ namespace L4D
         }
 
         // 봇 한 명을 다운시킨다 (소생 테스트)
+        // ---------------- PVP 배틀로얄 ----------------
+
+        // 단계·원·휴전·생존·처치·순위 (BattleRoyale.Describe)
+        public static string BR() => BattleRoyale.I != null ? BattleRoyale.I.Describe() : "no BattleRoyale";
+
+        // 지금 단계를 앞당긴다 (휴전 → 바로 끝, 대기 → 바로 축소, 축소 → 바로 다음 단계). 호스트
+        public static string BRSkip() => BattleRoyale.I != null ? BattleRoyale.I.DevSkip() : "no BattleRoyale";
+
+        // "이름[,me]": 그 생존자를 처치 (me = 내가 쏜 것으로 → 처치 피드·처치 수, 아니면 자기장). 호스트
+        public static string BRKill(string arg)
+        {
+            string[] a = (arg ?? "").Split(',');
+            Survivor me = Survivor.Local;
+            foreach (Survivor s in Survivor.All)
+            {
+                if (s.displayName != a[0].Trim() || !s.IsAlive) continue;
+                bool byMe = a.Length > 1 && a[1].Trim() == "me" && me != null && me != s;
+                s.SurvivorHealth.TakeDamage(new DamageInfo
+                {
+                    amount = 9999f, type = byMe ? DamageType.Bullet : DamageType.Zone, point = s.ChestPosition,
+                    attacker = byMe ? me.gameObject : null, attackerTeam = byMe ? Team.Survivor : Team.Neutral, headshot = byMe,
+                });
+            }
+            return BR();
+        }
+
+        // ---------------- PVP 데스매치 ----------------
+
+        // 방식·카운트다운·남은 시간·팀 점수·슬롯별 팀/생존/부활/처치/사망/체력
+        public static string DM() => Deathmatch.I != null ? Deathmatch.I.Describe() : "no Deathmatch";
+
+        // "team|ffa": 방식 바꾸기 + 점수·시간 초기화 (모두 부활 지점으로). 호스트
+        public static string DMMode(string arg) => Deathmatch.I != null ? Deathmatch.I.DevSetMode(arg.Trim() != "ffa") : "no Deathmatch";
+
+        // 남은 시간을 n 초로 (시간 종료 판정 시험). 호스트
+        public static string DMTime(string arg) => Deathmatch.I != null ? Deathmatch.I.DevTimeLeft(float.Parse(arg, CultureInfo.InvariantCulture)) : "no Deathmatch";
+
+        // "이름[,me]": 처치 (BRKill 과 같음 — me = 내가 쏜 것으로, 카운트다운·부활 보호 중엔 피해 0). 호스트
+        public static string DMKill(string arg)
+        {
+            BRKill(arg);
+            return DM();
+        }
+
+        // ---------------- PVP 로비 ----------------
+
+        // 메뉴에서: 호스트로 로비 열기
+        public static string LobbyHost()
+        {
+            if (NetSession.I == null) return "no NetSession";
+            return NetSession.I.StartHost(PvpMatch.LobbyScene, Net.DefaultPort, Net.MaxSlots) ? "lobby host started" : NetSession.LastMessage ?? "failed";
+        }
+
+        // 슬롯·준비·팀·방식·지난 결과
+        public static string Lobby() => PvpLobby.I != null ? PvpLobby.I.Describe() : "no PvpLobby";
+
+        // 방식 0 배틀로얄 / 1 팀 데스매치 / 2 개인 데스매치 (호스트)
+        public static string LobbyMode(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            PvpLobby.I.SetMode(int.Parse(arg.Trim()));
+            return Lobby();
+        }
+
+        // 데스매치 맵 0 화물 야적장 / 1 폐허 도심 교차로 / 2 폐공장 / 3 랜덤 (호스트)
+        public static string LobbyMap(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            PvpLobby.I.SetMap(int.Parse(arg.Trim()));
+            return Lobby();
+        }
+
+        // 데스매치 봇 참가 0|1 (호스트)
+        public static string LobbyBots(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            PvpLobby.I.SetBots(arg.Trim() != "0");
+            return Lobby();
+        }
+
+        // 내 준비 0|1 (각자)
+        public static string LobbyReady(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            PvpLobby.I.SetReady(arg.Trim() != "0");
+            return "requested";
+        }
+
+        // 팀 바꾸기 [슬롯] (비우면 내 슬롯 — 클라이언트는 자기 슬롯만)
+        public static string LobbyTeam(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            int slot = string.IsNullOrWhiteSpace(arg) ? PvpLobby.I.LocalSlot : int.Parse(arg.Trim());
+            PvpLobby.I.ChangeTeam(slot);
+            return "requested";
+        }
+
+        // 경기 시작 (호스트, 모두 준비했을 때) / "cancel" = 카운트다운 취소
+        public static string LobbyStart(string arg)
+        {
+            if (PvpLobby.I == null) return "no PvpLobby";
+            if (arg != null && arg.Trim() == "cancel") PvpLobby.I.CancelStart();
+            else PvpLobby.I.StartMatch();
+            return Lobby();
+        }
+
+        // 경기를 바로 끝내기 (로비 복귀 시험): 배틀로얄 = 나 빼고 모두 처치 / 데스매치 = 남은 시간 0. 호스트
+        public static string PvpEnd()
+        {
+            if (Deathmatch.I != null) return Deathmatch.I.DevTimeLeft(0f);
+            if (BattleRoyale.I != null)
+            {
+                foreach (Survivor s in Survivor.All)
+                    if (s != Survivor.Local && s.SurvivorHealth != null && !s.SurvivorHealth.IsDead)
+                        s.SurvivorHealth.TakeDamage(new DamageInfo { amount = 9999f, type = DamageType.Zone, attackerTeam = Team.Neutral });
+                return BR();
+            }
+            return "no PVP match";
+        }
+
         public static string DownBot(string displayName)
         {
             foreach (Survivor s in Survivor.All)
@@ -1105,7 +1250,7 @@ namespace L4D
         // 챕터 씬 로드 (이어받은 상태 유지). "1"~"5"
         public static string Chapter(string arg)
         {
-            NetSession.LoadScene(GameScenes.ForIndex(int.Parse(arg.Trim())));
+            NetSession.LoadScene(GameScenes.Choose(int.Parse(arg.Trim())));
             return "loading chapter " + arg;
         }
 
@@ -1427,7 +1572,10 @@ namespace L4D
             {
                 float d = Vector3.Distance(it.FocusPoint, me.Position);
                 if (d > 8f || it.transform.IsChildOf(me.transform)) continue;
-                sb.Append($"[{it.name}@{it.FocusPoint:F1} d={d:F1} can={it.CanInteract(me.Interactor)}] ");
+                // shown = 모양이 보이는가 (다 주운 줍기는 모든 피어에서 숨는다 — Interactable.ShowDepleted)
+                Renderer r = it.GetComponentInChildren<Renderer>(true);
+                bool shown = r != null && r.enabled;
+                sb.Append($"[{it.name}@{it.FocusPoint:F1} d={d:F1} can={it.CanInteract(me.Interactor)} shown={shown}] ");
             }
             return sb.Length > 0 ? sb.ToString() : "none";
         }
@@ -1476,7 +1624,7 @@ namespace L4D
             int n = string.IsNullOrEmpty(arg) ? 1 : int.Parse(arg.Trim());
             NetBootstrap.Ensure();
             if (NetSession.I == null) return "no NetSession";
-            return NetSession.I.StartHost(GameScenes.ForIndex(n)) ? $"hosting {GameScenes.ForIndex(n)}" : "failed: " + NetSession.LastMessage;
+            return NetSession.I.StartHost(GameScenes.Choose(n)) ? $"hosting {GameScenes.ForIndex(n)}" : "failed: " + NetSession.LastMessage;
         }
 
         public static string Leave()

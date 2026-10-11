@@ -85,6 +85,11 @@ namespace L4D.EditorTools
         public static string ChapterScene(int n) => $"L4D_Chapter{n}";
         public static string ChapterPath(int n) => $"{SceneDir}/{ChapterScene(n)}.unity";
         public const string OpenFieldPath = SceneDir + "/" + GameScenes.OpenField + ".unity";
+        public const string BattleRoyalePath = SceneDir + "/" + GameScenes.BattleRoyale + ".unity";
+        public const string ArenaPath = SceneDir + "/" + GameScenes.Arena + ".unity";
+        public const string LobbyPath = SceneDir + "/" + GameScenes.Lobby + ".unity";
+        public const string DowntownPath = SceneDir + "/" + GameScenes.ArenaDowntown + ".unity";
+        public const string FactoryPath = SceneDir + "/" + GameScenes.ArenaFactory + ".unity";
 
         [MenuItem("L4DLike/Build Test Yard", priority = 2)]
         public static void BuildScene()
@@ -184,7 +189,7 @@ namespace L4D.EditorTools
             game.AddComponent<NetEvents>();
         }
 
-        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 → 오픈 미션 순).
+        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 → 오픈 미션 → PVP 배틀로얄 → 데스매치 맵 → PVP 로비 → 데스매치 맵 2·3 순).
         // 네트워크: NetworkBehaviour 에 NetworkObject 를 붙이고, 빌드 목록에 오른 뒤 저장된 씬 기준으로 GlobalObjectIdHash 를 생성해 다시 저장
         public static void SaveScene(Scene scene, string path)
         {
@@ -206,6 +211,11 @@ namespace L4D.EditorTools
                 if (System.IO.File.Exists(ChapterPath(n))) list.Add(new EditorBuildSettingsScene(ChapterPath(n), true));
             if (System.IO.File.Exists(ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
             if (System.IO.File.Exists(OpenFieldPath)) list.Add(new EditorBuildSettingsScene(OpenFieldPath, true));
+            if (System.IO.File.Exists(BattleRoyalePath)) list.Add(new EditorBuildSettingsScene(BattleRoyalePath, true));
+            if (System.IO.File.Exists(ArenaPath)) list.Add(new EditorBuildSettingsScene(ArenaPath, true));
+            if (System.IO.File.Exists(LobbyPath)) list.Add(new EditorBuildSettingsScene(LobbyPath, true));
+            if (System.IO.File.Exists(DowntownPath)) list.Add(new EditorBuildSettingsScene(DowntownPath, true));
+            if (System.IO.File.Exists(FactoryPath)) list.Add(new EditorBuildSettingsScene(FactoryPath, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
 
@@ -397,10 +407,10 @@ namespace L4D.EditorTools
             range.SetParent(level, false);
 
             // 무기 테이블 (스폰 왼쪽 앞)
-            Box(range, "WeaponTable", new Vector3(-3.2f, 0.45f, -26f), new Vector3(1.2f, 0.9f, 3.6f), table);
-            WeaponData[] rack = { db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle };
+            Box(range, "WeaponTable", new Vector3(-3.2f, 0.45f, -25.7f), new Vector3(1.2f, 0.9f, 4.4f), table);
+            WeaponData[] rack = { db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle, db.vector };
             for (int i = 0; i < rack.Length; i++)
-                Pickup(range, rack[i], new Vector3(-3.2f, 0.97f, -27.3f + i * 0.9f));
+                if (rack[i] != null) Pickup(range, rack[i], new Vector3(-3.2f, 0.97f, -27.4f + i * 0.85f));
             // 근접무기 테이블 (무기 테이블 왼쪽)
             Box(range, "MeleeTable", new Vector3(-4.7f, 0.45f, -26.3f), new Vector3(1.2f, 0.9f, 2.8f), table);
             WeaponData[] melee = { db.fireAxe, db.baseballBat, db.machete };

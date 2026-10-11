@@ -11,6 +11,9 @@ namespace L4D
     public class GearPickup : Interactable
     {
         public GearData gear;
+        [Tooltip("비어 있게 된 뒤 처음 장비가 다시 놓이는 시간 (초, 0 = 안 생김 — 데스매치 맵). 맞바꿔 내려놓은 장비가 있으면 그대로")]
+        public float respawnTime;
+        float _respawnAt = -1f;
 
         readonly NetworkVariable<sbyte> _gearIndex = new NetworkVariable<sbyte>(-1, Everyone, ServerWrite);
         // 놓인 방탄복에 남은 방어막 (< 0 = 가득 — 새 장비). 방어막은 자동으로 차지 않으므로 벗었다 다시 입어도 그대로
@@ -72,6 +75,18 @@ namespace L4D
             _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(old);
             _shield.Value = old != null && old.slot == GearSlot.Armor ? oldShield : -1f; // 벗은 방탄복의 남은 방어막을 이 자리가 기억
             if (!IsSpawned) Show(old);
+            if (old == null && respawnTime > 0f) _respawnAt = Time.time + respawnTime;
+        }
+
+        // 서버: 빈 자리에 처음 장비를 다시 놓는다 (새것 — 방어막 가득)
+        void Update()
+        {
+            if (_respawnAt < 0f || !Auth || Time.time < _respawnAt) return;
+            _respawnAt = -1f;
+            if (Current != null) return;
+            _shield.Value = -1f;
+            _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(gear);
+            if (!IsSpawned) Show(gear);
         }
 
         // ---------------- 모형 ----------------

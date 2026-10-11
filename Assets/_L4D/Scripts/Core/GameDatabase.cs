@@ -33,10 +33,15 @@ namespace L4D
         public WeaponData pumpShotgun;
         public WeaponData assaultRifle;
         public WeaponData huntingRifle;
+        [Tooltip("벡터 (KRISS Vector .45, 소음기 기관단총 — 2026-10-11 추가된 새 무기)")]
+        public WeaponData vector;
         [Tooltip("근접무기 (보조 슬롯, 권총 대신)")]
         public WeaponData fireAxe;
         public WeaponData baseballBat;
         public WeaponData machete;
+        [Tooltip("조준경 PiP 렌즈 (ScopeView): 조준경 카메라 렌더 텍스처를 보여 주는 원판 (Unlit, 양면) / 십자선·렌즈 그늘 (Unlit 반투명, 양면)")]
+        public Material scopeLensMaterial;
+        public Material scopeReticleMaterial;
 
         [Header("Infected")]
         public GameObject commonInfected;
@@ -88,7 +93,7 @@ namespace L4D
         public string firstChapterScene = "L4D_Chapter1";
 
         // 네트워크로 무기를 주고받을 때 쓰는 번호 순서 (모든 피어 동일)
-        public WeaponData[] Weapons => new[] { pistol, smg, pumpShotgun, assaultRifle, huntingRifle, fireAxe, baseballBat, machete };
+        public WeaponData[] Weapons => new[] { pistol, smg, pumpShotgun, assaultRifle, huntingRifle, fireAxe, baseballBat, machete, vector };
 
         public int IndexOf(WeaponData data)
         {
@@ -101,12 +106,13 @@ namespace L4D
             if (data == fireAxe) return 5;
             if (data == baseballBat) return 6;
             if (data == machete) return 7;
+            if (data == vector) return 8;
             return -1;
         }
 
         public WeaponData WeaponAt(int index) => index switch
         {
-            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, _ => null,
+            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, 8 => vector, _ => null,
         };
 
         public int IndexOf(GearData g) => g == null || gear == null ? -1 : System.Array.IndexOf(gear, g);

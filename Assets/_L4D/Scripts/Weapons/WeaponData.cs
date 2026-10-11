@@ -54,6 +54,8 @@ namespace L4D
         public float sway = 0.6f;
         [Tooltip("이동 시 조준점 보빙 배율 (WeaponHandler 의 bobPitch/bobYaw 에 곱함). 이동은 탄퍼짐 대신 보빙으로 조준을 흔든다")]
         public float moveBobScale = 1f;
+        [Tooltip("총성이 좀비·인간형 적에게 들리는 거리 (m, 0 = 기본 총성 35m) — 소음기 무기는 짧게")]
+        public float noiseRadius;
 
         [Header("Sniper Steady (저격소총 — 팔 스테미나)")]
         [Tooltip("가만히 있으면 흔들림(보빙)과 조준 관성이 없다 (조준점이 움직인 만큼 총구도 바로 — 반동은 그대로 끌려 돌아온다). 팔 스테미나가 0 이 되면 다시 생긴다")]
@@ -73,6 +75,10 @@ namespace L4D
         public float scopeFov = 11f;
         [Tooltip("눈 위치 (총 모델 로컬, +Z 총구). WeaponFactory 가 모델의 Scope 부품 뒤쪽으로 계산해 넣는다")]
         public Vector3 scopeEye;
+        [Tooltip("PiP 렌즈: 조준경 부품 뒤끝(렌즈 원판 자리) / 앞끝(조준경 카메라 자리), 총 모델 로컬. WeaponFactory 가 Scope 부품에서 계산")]
+        public Vector3 scopeRear, scopeFront;
+        [Tooltip("PiP 렌즈 반지름 (m). 0 이면 예전 방식 — 본 카메라를 scopeFov 로 줌하고 화면 전체를 조준경 텍스처로 덮음")]
+        public float scopeLensRadius;
 
         [Header("Melee (근접무기: 보조 슬롯, 탄약 없음, roundsPerMinute = 휘두르는 주기)")]
         public bool melee;

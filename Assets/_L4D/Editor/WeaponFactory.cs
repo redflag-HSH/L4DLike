@@ -87,7 +87,7 @@ namespace L4D.EditorTools
                 d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
                 d.damage = 33f; d.range = 150f; d.falloffStart = 60f; d.minDamageScale = 0.7f; d.penetration = 2;
                 d.roundsPerMinute = 700f; d.magazineSize = 30; d.maxReserve = 90;
-                d.reloadTime = 3f; d.drawTime = 0.5f; // 전술 재장전 + 장전 손잡이 당김 (GSR, 이전 2.3)
+                d.reloadTime = 2.6f; d.drawTime = 0.5f; // 스피드 리로드(기존 탄창을 떨굼) + 장전 손잡이 당김 (GSR, 2026-10-11 — 이전 3.0 전술식, 그 전 2.3)
                 d.hipSpread = 2.4f; d.aimSpread = 0.5f; d.bloomPerShot = 0.3f; d.maxBloom = 3.5f; d.bloomRecovery = 6f;
                 d.aimSmoothTime = 0.14f; d.maxAimSpeed = 750f; d.sway = 0.65f; d.moveBobScale = 1.1f;
                 d.recoilPitch = 1.3f; d.recoilYaw = 0.55f; d.cameraKick = 0.25f;
@@ -105,6 +105,21 @@ namespace L4D.EditorTools
                 d.recoilPitch = 5f; d.recoilYaw = 1f; d.cameraKick = 0.8f;
                 d.scoped = true; d.scopeFov = 11f;
                 d.steadyWhenStill = true; d.aimHoldStaminaDrain = 0.16f; // 저격소총: 가만히 있으면 흔들림·관성 없음, 대신 조준 중 팔 스테미나
+            });
+
+            // 벡터 (2026-10-11 새 무기, KRISS Vector .45 + 소음기): 아주 빠른 연사·낮은 반동·짧은 사거리, 총성이 작아 멀리 있는 좀비를 덜 부른다
+            GameObject vectorModel = CharacterModelFactory.LoadOrBuildVector(flash);
+            db.vector = vectorModel == null ? null : Weapon("Vector", resetStats, vectorModel, d =>
+            {
+                d.displayName = "벡터";
+                d.slot = WeaponSlot.Primary; d.fireMode = FireMode.Auto;
+                d.damage = 19f; d.range = 70f; d.falloffStart = 18f; d.minDamageScale = 0.45f; d.penetration = 1;
+                d.roundsPerMinute = 1150f; d.magazineSize = 25; d.maxReserve = 75;
+                d.reloadTime = 2.1f; d.drawTime = 0.4f;
+                d.hipSpread = 2.3f; d.aimSpread = 1.1f; d.bloomPerShot = 0.18f; d.maxBloom = 2.6f; d.bloomRecovery = 9f;
+                d.aimSmoothTime = 0.075f; d.maxAimSpeed = 1150f; d.sway = 0.45f; d.moveBobScale = 0.85f;
+                d.recoilPitch = 0.55f; d.recoilYaw = 0.45f; d.cameraKick = 0.12f;
+                d.noiseRadius = 14f; // 소음기 (기본 총성 35m)
             });
 
             // 근접무기 (보조 슬롯, 권총 대신. 탄약 없음, roundsPerMinute = 휘두르는 주기). 커먼은 한 방, 특수 감염자는 피해만큼
@@ -128,8 +143,9 @@ namespace L4D.EditorTools
                 d.drawTime = 0.35f; d.aimSmoothTime = 0.08f; d.maxAimSpeed = 1100f; d.moveBobScale = 0.7f; d.cameraKick = 0.35f;
             });
 
-            // 조준경 눈 위치 (모델에 Scope 부품이 있는 총)
-            foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle }) ApplyScope(d);
+            // 조준경 눈 위치 (모델에 Scope 부품이 있는 총) + PiP 렌즈 머티리얼
+            foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle, db.vector }) ApplyScope(d);
+            ScopeLensMaterials(db);
 
             // 총 정렬 = 오른쪽 어깨 관절 기준 (규칙이라 매번 덮어씀, GunAlignment)
             GunAlignment.Apply(db);
@@ -196,6 +212,7 @@ namespace L4D.EditorTools
         {
             var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(DatabasePath);
             var sb = new System.Text.StringBuilder();
+            ScopeLensMaterials(db);
             foreach (WeaponData d in new[] { db.pistol, db.smg, db.pumpShotgun, db.assaultRifle, db.huntingRifle })
             {
                 ApplyScope(d);
@@ -207,6 +224,21 @@ namespace L4D.EditorTools
 
         // 조준경 1인칭 시점의 눈 = 모델의 Scope 부품 뒤 끝에서 8cm 뒤, 조준경 축 위 (모델이 바뀌어도 맞게 매번 계산).
         // 처음 계산할 때만 조준경 무기로 지정 — 이후 인스펙터에서 끈 값은 유지
+        // 조준경 PiP 렌즈 머티리얼 (에셋으로 만들어 빌드에 셰이더 변형이 들어가게): 렌즈 = Unlit 불투명, 십자선 = Unlit 반투명, 둘 다 양면
+        static void ScopeLensMaterials(GameDatabase db)
+        {
+            Material lens = UnlitMat("Scope_Lens", Color.white, false);
+            Material reticle = UnlitMat("Scope_Reticle", Color.white, true);
+            foreach (Material m in new[] { lens, reticle })
+            {
+                m.SetFloat("_Cull", 0f);
+                EditorUtility.SetDirty(m);
+            }
+            db.scopeLensMaterial = lens;
+            db.scopeReticleMaterial = reticle;
+            EditorUtility.SetDirty(db);
+        }
+
         static void ApplyScope(WeaponData d)
         {
             if (d == null || d.modelPrefab == null) return;
@@ -223,6 +255,10 @@ namespace L4D.EditorTools
                 b.Encapsulate(m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
             bool first = d.scopeEye == Vector3.zero;
             d.scopeEye = new Vector3(b.center.x, b.center.y, b.min.z - 0.08f);
+            // PiP 렌즈: 뒤끝 = 렌즈 원판, 앞끝 = 조준경 카메라, 반지름 = 원통 단면
+            d.scopeRear = new Vector3(b.center.x, b.center.y, b.min.z);
+            d.scopeFront = new Vector3(b.center.x, b.center.y, b.max.z);
+            d.scopeLensRadius = Mathf.Min(b.extents.x, b.extents.y);
             if (first) d.scoped = true;
             EditorUtility.SetDirty(d);
         }

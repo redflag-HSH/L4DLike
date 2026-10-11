@@ -75,6 +75,8 @@ namespace L4D.EditorTools
             bool realPistolMag = pistolMag != null;
             if (pistolMag == null) pistolMag = BoxMag("ReloadProp_PistolMag", new Vector3(0.022f, 0.11f, 0.03f), metal, brass);
             GameObject huntMag = BoxMag("ReloadProp_HuntingMag", new Vector3(0.03f, 0.065f, 0.075f), metal, brass);
+            GameObject vectorMag = db.vector != null ? BakeMag("ReloadProp_VectorMag", db.vector, CharacterModelFactory.VectorMag) : null;
+            if (db.vector != null && vectorMag == null) vectorMag = BoxMag("ReloadProp_VectorMag", new Vector3(0.026f, 0.2f, 0.035f), polymer, brass);
             GameObject shell = Shell("ReloadProp_Shell", red, brass);
 
             // 총의 탄창 부품 (손에 든 탄창과 겹치지 않게 숨길 것). GSR 은 총 자체 애니메이션이 숨긴다
@@ -87,16 +89,11 @@ namespace L4D.EditorTools
 
             int set = 0;
             set += Defaults(db.smg, reset, MagProp(smgMag, 0.66f), new Vector2(0.2f, 0.66f));
-            // 돌격소총(장전 손잡이 부품이 있으면): 전술 재장전 — 뺀 탄창은 버리지 않고 주머니에 넣는다 (팔 클립과 같은 시점)
-            if (arRig)
-            {
-                var tac = MagProp(rifleMag, 0.6f);
-                tac.windows = new[] { new Vector2(0.14f, 0.36f), new Vector2(0.43f, 0.6f) };
-                tac.dropWindow = -1;
-                set += Defaults(db.assaultRifle, reset, tac, new Vector2(0.14f, 0.6f));
-            }
+            // 돌격소총(장전 손잡이 부품이 있으면): 스피드 리로드 — 기존 탄창은 놓아 떨어뜨리고 새 탄창을 꺼내 끼운다 (팔 클립과 같은 시점)
+            if (arRig) set += RifleSpeedDefaults(db.assaultRifle, reset, rifleMag);
             else set += Defaults(db.assaultRifle, reset, MagProp(rifleMag, 0.62f), new Vector2(0.2f, 0.62f));
             set += Defaults(db.huntingRifle, reset, MagProp(huntMag, 0.66f), new Vector2(0.2f, 0.66f));
+            if (vectorMag != null) set += Defaults(db.vector, reset, MagProp(vectorMag, 0.6f), new Vector2(0.2f, 0.6f));
             if (realPistolMag) set += PistolDefaults(db.pistol, reset, pistolMag);
             else set += Defaults(db.pistol, reset, new ReloadProp
             {
@@ -144,6 +141,27 @@ namespace L4D.EditorTools
             AlignMagProp(d, fresh);
             // 빠지는 탄창: 손잡이를 쥔 오른손 기준으로 총의 탄창 자리
             if (d.arms.HasReload && MagCenter(d, out Vector3 center)) AlignAt(d.arms.SampleReload(0.045f).right, center, dropped);
+            EditorUtility.SetDirty(d);
+            return 1;
+        }
+
+        // 돌격소총(GSR) 기본 재장전 = 스피드 리로드: 시작하자마자 오른손 엄지로 놓은 탄창이 빠져 떨어지고(오른손 기준 0.05~0.08 → 물리, 남은 탄 표시),
+        // 왼손이 허리에서 꺼낸 새 탄창(0.22~)을 끼운다(0.6). 총 탄창은 0.05~0.6 숨김
+        static int RifleSpeedDefaults(WeaponData d, bool reset, GameObject mag)
+        {
+            if (d == null || mag == null) return 0;
+            if (d.arms == null) d.arms = new WeaponArmPose();
+            reset |= _resetOnly != null && string.Equals(_resetOnly, d.name, System.StringComparison.OrdinalIgnoreCase);
+            if (!reset && d.arms.reloadProps != null && d.arms.reloadProps.Length > 0) return 0;
+            ReloadProp fresh = MagProp(mag, 0.6f);
+            fresh.windows = new[] { new Vector2(0.22f, 0.6f) };
+            fresh.dropWindow = -1;
+            var dropped = new ReloadProp { prefab = mag, hand = 1, windows = new[] { new Vector2(0.05f, 0.08f) }, position = new Vector3(0f, 0f, 0.1f), dropWindow = 0, spent = true };
+            d.arms.reloadProps = new[] { fresh, dropped };
+            d.arms.hideMagazine = new Vector2(0.05f, 0.6f);
+            AlignMagProp(d, fresh);
+            // 떨어지는 탄창: 손잡이를 쥔 오른손 기준으로 총의 탄창 자리
+            if (d.arms.HasReload && MagCenter(d, out Vector3 center)) AlignAt(d.arms.SampleReload(0.06f).right, center, dropped);
             EditorUtility.SetDirty(d);
             return 1;
         }

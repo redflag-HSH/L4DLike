@@ -23,5 +23,14 @@ namespace L4D
 
         // 줍기 소리 (모두에게, 주운 사람에겐 가깝게)
         protected static void PickupSound(Interactor who, SoundDef def) => NetFx.SoundAttached(def, who, Vector3.up * 1f);
+
+        // 씬에 배치된 줍기가 다 떨어졌을 때 모양·트리거를 끈다. 디스폰하지 않는다 —
+        // NGO 는 in-scene 오브젝트를 클라이언트에서 디스폰만 하고 숨기지 않아 클라이언트 화면에 남던 버그(2026-10-02 보고).
+        // 서버는 바로, 다른 피어는 복제된 남은 수량(0)으로 같은 함수를 부른다 (중간 참가자도 스폰 때 그 값으로)
+        protected void ShowDepleted(bool depleted)
+        {
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) r.enabled = !depleted;
+            foreach (Collider c in GetComponentsInChildren<Collider>(true)) c.enabled = !depleted;
+        }
     }
 }

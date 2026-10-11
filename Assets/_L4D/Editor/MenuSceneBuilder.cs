@@ -42,6 +42,37 @@ namespace L4D.EditorTools
             Debug.Log("[L4D] Scene built: " + L4DSceneBuilder.MenuPath);
         }
 
+        // PVP 로비 씬 (L4D_Lobby): 카메라 + PvpLobby(네트워크, in-scene NetworkObject) + PvpLobbyUI(방식별 맵 미리보기 = 각 맵의 미니맵)
+        [MenuItem("L4DLike/Build Lobby Scene (PVP 로비)", priority = 4)]
+        public static void BuildLobby()
+        {
+            L4DSceneBuilder.SetupProject();
+            EnsureFolder(SceneDir);
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.035f, 0.04f, 0.05f);
+            camGo.AddComponent<UniversalAdditionalCameraData>();
+            camGo.AddComponent<AudioListener>();
+
+            new GameObject("[Lobby]").AddComponent<PvpLobby>();
+            var ui = new GameObject("LobbyUI").AddComponent<PvpLobbyUI>();
+            Texture2D br = AssetDatabase.LoadAssetAtPath<Texture2D>(Generated + "/Textures/BR_Minimap.png");
+            Texture2D arena = AssetDatabase.LoadAssetAtPath<Texture2D>(Generated + "/Textures/Arena_Minimap.png");
+            ui.previews = new[] { br, arena, arena };
+            // 데스매치 맵 미리보기 (PvpMatch.MapScenes 순서)
+            ui.mapPreviews = new[]
+            {
+                arena,
+                AssetDatabase.LoadAssetAtPath<Texture2D>(Generated + "/Textures/Downtown_Minimap.png"),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(Generated + "/Textures/Factory_Minimap.png"),
+            };
+
+            L4DSceneBuilder.SaveScene(scene, L4DSceneBuilder.LobbyPath);
+        }
+
         public const string PlayerPath = "Builds/Windows/L4DLike.exe";
 
         // 개발 빌드 (DEBUG 정의 → DevTools/PlayerBridge 포함). 멀티 테스트의 두 번째 클라이언트용

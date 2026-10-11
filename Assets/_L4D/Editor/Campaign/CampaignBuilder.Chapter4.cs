@@ -191,7 +191,8 @@ namespace L4D.EditorTools
             for (float z = 62f; z < 75f; z += 4f)
                 Box(e1, "Display", new Vector3(30f, 0.6f, z), new Vector3(6f, 1.2f, 1.2f), m.table);
             Transform e2 = Store(s, m, "SportingGoods", 14f, 40f, 76.3f, 94f, 81f, 89f, m.containerGreen, true);
-            WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun);
+            if (c.db.vector != null) WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun, c.db.vector);
+            else WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun);
             AmmoPile(e2, m, new Vector3(26f, 0f, 90.5f));
             for (float z = 79f; z < 93f; z += 4.5f)
                 Box(e2, "Shelf", new Vector3(35f, 1.1f, z), new Vector3(6f, 2.2f, 1f), m.shelf);

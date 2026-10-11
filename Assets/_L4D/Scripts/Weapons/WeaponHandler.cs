@@ -9,7 +9,7 @@ namespace L4D
     //
     // Drag 관성: 총구(aimPivot)는 조준점(AimPoint)을 즉시 보지 않고 SmoothDampAngle 로 따라간다.
     // 반동은 총구 각도에 직접 더해지고 같은 드래그로 다시 조준점으로 끌려온다. 탄은 총구 방향으로 나간다.
-    // 팔 스테미나 (2026-10-10): 조준점을 빠르고 크게 움직일수록 줄고 쉬면 찬다. 관성(SmoothTime)이 줄어든 만큼 정비례로 강해진다 (가득 = 지금의 절반, 0 = 그대로).
+    // 팔 스테미나 (2026-10-10): 조준점을 빠르고 크게 움직일수록 줄고 쉬면 찬다. 관성(SmoothTime)이 줄어든 만큼 정비례로 강해진다 (가득 = 무기 값 ×0.7, 0 = ×2 — 같은 날 강화, 처음엔 ×0.5~×1).
     //   저격소총(WeaponData.steadyWhenStill)은 가만히 있으면 흔들림·조준 관성이 없고(조준점이 움직인 만큼 총구도 바로, 반동은 그대로 끌려 돌아옴),
     //   대신 조준 중 스테미나가 줄며 0 이 되면 흔들림·관성이 다시 생긴다 (armExhaustRecover 까지 회복해야 다시 고정). 소유자 로컬 (복제 안 함)
     // 컨트롤러(PlayerController/봇)는 매 프레임 입력 필드를 채우고, 실제 처리는 카메라 이후 LateUpdate 에서 한다.
@@ -51,9 +51,9 @@ namespace L4D
 
         [Header("Arm Stamina (팔 스테미나)")]
         [Tooltip("스테미나가 가득일 때 관성(SmoothTime) 배율 — 줄어든 만큼 정비례로 armInertiaMax 까지")]
-        [Range(0f, 1f)] public float armInertiaMin = 0.5f;
-        [Tooltip("스테미나가 0 일 때 관성 배율 (1 = 지금 무기 값 그대로)")]
-        public float armInertiaMax = 1f;
+        [Range(0f, 1f)] public float armInertiaMin = 0.7f;
+        [Tooltip("스테미나가 0 일 때 관성 배율 (1 = 무기 값 그대로, 2 = 두 배 무겁게)")]
+        public float armInertiaMax = 2f;
         [Tooltip("이 속도(도/초) 아래의 조준 움직임은 소모 없음 (미세 조정)")]
         public float armFreeSpeed = 40f;
         [Tooltip("조준점이 움직인 1도당 소모 (1 = 전부). 실제 = 이 값 × (1 + 속도/armDrainSpeedRef) — 빠를수록 1도당 더 든다")]
@@ -553,7 +553,7 @@ namespace L4D
             // 펌프 액션: 다음 탄을 약실에 넣는 소리
             if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay, LocalSound);
             if (aimCamera != null) aimCamera.AddKick(-d.cameraKick, UnityEngine.Random.Range(-0.5f, 0.5f) * d.cameraKick);
-            if (Auth) Noise.Emit(ownerRoot.position, Noise.GunshotRadius, _survivor);
+            if (Auth) Noise.Emit(ownerRoot.position, GunshotRadius(d), _survivor);
 
             // 결과를 서버(피해)와 다른 피어(표현)로
             if (IsSpawned && Net.IsOnline) ShotRpc((sbyte)Db.IndexOf(d), origin, cycle, Impacts.ToArray());
@@ -586,6 +586,13 @@ namespace L4D
 
                 bool head = hb != null && hb.isHead;
                 BodyPart part = hb != null ? hb.Part : BodyPart.None;
+                float partScale = hb != null ? hb.damageMultiplier : 1f;
+                // PVP: 생존자는 머리 판정 콜라이더가 없다 → 캡슐 윗부분(머리 높이)에 맞으면 머리
+                if (GameRules.Pvp && hb == null && target is SurvivorHealth && h.collider is CharacterController cc && h.point.y > cc.bounds.max.y - PvpHeadHeight)
+                {
+                    head = true;
+                    partScale = GameRules.PvpHeadshotScale;
+                }
                 // 차량 등 중립 물체: 피해만 전달하고 벽처럼 멈춘다
                 if (target.Team == Team.Neutral)
                 {
@@ -607,7 +614,7 @@ namespace L4D
                 }
                 var info = new DamageInfo
                 {
-                    amount = d.damage * Falloff(d, h.distance) * (hb != null ? hb.damageMultiplier : 1f),
+                    amount = d.damage * Falloff(d, h.distance) * partScale,
                     type = DamageType.Bullet,
                     point = h.point,
                     direction = dir,
@@ -630,8 +637,9 @@ namespace L4D
                 AddImpact(ShotImpact.Kind.Flesh, h.point, h.normal, target, info.amount, head, part);
                 InfectedVisual.React(target as Component, part, dir, info.amount);
 
-                if (target.Team != team) HitConfirmed?.Invoke(head, killed);
-                if (target.Team == team || penetration-- <= 0)
+                bool enemy = GameRules.Hostile(team, target, ownerRoot);
+                if (enemy) HitConfirmed?.Invoke(head, killed);
+                if (!enemy || penetration-- <= 0)
                 {
                     end = h.point;
                     break;
@@ -658,6 +666,12 @@ namespace L4D
                 target = target is Component c ? Net.IdOf(c) : Net.NoClient,
             });
         }
+
+        // 총성이 들리는 거리 (소음기 무기 = WeaponData.noiseRadius)
+        static float GunshotRadius(WeaponData d) => d.noiseRadius > 0f ? d.noiseRadius : Noise.GunshotRadius;
+
+        // PVP 머리 판정: 생존자 캡슐 꼭대기에서 이만큼 아래까지 (선 키 1.8m 의 위 30cm, 앉으면 캡슐이 줄어 함께 내려간다)
+        const float PvpHeadHeight = 0.3f;
 
         static float Falloff(WeaponData d, float distance)
         {
@@ -697,7 +711,7 @@ namespace L4D
             }
 
             if (!IsServer) return;
-            Noise.Emit(ownerRoot.position, Noise.GunshotRadius, _survivor);
+            Noise.Emit(ownerRoot.position, GunshotRadius(d), _survivor);
             foreach (ShotImpact im in impacts)
             {
                 if (im.target == Net.NoClient || (im.kind != ShotImpact.Kind.Flesh && im.kind != ShotImpact.Kind.Metal)) continue;
@@ -762,7 +776,7 @@ namespace L4D
                 Collider c = Overlap[i];
                 if (c.transform.IsChildOf(ownerRoot)) continue;
                 IDamageable target = Hitbox.Resolve(c, out Hitbox hb);
-                if (target == null || !target.IsAlive || target.Team == team || target.Team == Team.Neutral) continue;
+                if (target == null || !target.IsAlive || !GameRules.Hostile(team, target, ownerRoot) || target.Team == Team.Neutral) continue;
                 Vector3 p = c.ClosestPoint(origin);
                 Vector3 to = p - origin;
                 float dist = to.magnitude;
@@ -866,7 +880,7 @@ namespace L4D
                 if (im.kind != ShotImpact.Kind.Flesh || im.target == Net.NoClient) continue;
                 NetworkObject no = Net.Find(im.target);
                 var target = no != null ? no.GetComponent<IDamageable>() : null;
-                if (target == null || !target.IsAlive || target.Team == team) continue;
+                if (target == null || !target.IsAlive || !GameRules.Hostile(team, target, ownerRoot)) continue;
                 if ((no.transform.position - ownerRoot.position).sqrMagnitude > reach * reach) continue;
                 target.TakeDamage(new DamageInfo
                 {
@@ -1048,6 +1062,27 @@ namespace L4D
             _slots[i].reserve = MaxReserve(_slots[i]);
             if (_current == i) _current = -1; // 같은 슬롯 모델 교체
             Equip(data.slot);
+        }
+
+        // 무기를 처음 상태로 (데스매치 부활): 슬롯을 비우고 권총 + primary 를 가득 채워 primary 를 든다. 서버 → 소유자
+        public void ResetLoadout(WeaponData primary)
+        {
+            if (Owner) ResetLoadoutLocal(primary);
+            else if (IsSpawned && Auth) ResetLoadoutRpc((sbyte)(primary != null ? Db.IndexOf(primary) : -1));
+        }
+
+        [Rpc(SendTo.Owner)]
+        void ResetLoadoutRpc(sbyte primary) => ResetLoadoutLocal(Db.WeaponAt(primary));
+
+        void ResetLoadoutLocal(WeaponData primary)
+        {
+            CancelReload();
+            _stowedMelee = null;
+            _stunArmed = false;
+            _slots[0] = _slots[1] = null;
+            _current = _previous = -1;
+            GiveLocal(Db.pistol);
+            if (primary != null) GiveLocal(primary);
         }
 
         // 이전 챕터 탄약 (서버 → 소유자)
@@ -1345,7 +1380,7 @@ namespace L4D
         void ApplyShove(IShoveable s, Vector3 dir, Vector3 point)
         {
             s.Shove(dir, ownerRoot.gameObject);
-            if (s is IDamageable dmg && dmg.Team != team)
+            if (s is IDamageable dmg && GameRules.Hostile(team, dmg, ownerRoot))
                 dmg.TakeDamage(new DamageInfo
                 {
                     amount = shoveDamage,

@@ -9,7 +9,7 @@ namespace L4D
     //   메뉴 씬: 생성만 하고 메뉴가 호스트/참가를 고른다 (명령줄 -l4dhost / -l4dclient 가 있으면 바로 시작)
     //   게임 씬을 직접 플레이 (에디터에서 챕터를 열고 Play): 자동으로 호스트를 시작해 혼자 테스트할 수 있게 한다
     //     (-l4dclient 가 있으면 그 주소로 참가)
-    // 명령줄: -l4dhost | -l4dclient <ip> | -l4dport <n> | -l4dname <닉네임> | -l4dchapter <n> (1~5 챕터, 6 오픈 미션)
+    // 명령줄: -l4dhost | -l4dclient <ip> | -l4dport <n> | -l4dname <닉네임> | -l4dchapter <n> (게임 번호, GameScenes) | -l4dlobby (호스트로 PVP 로비)
     public static class NetBootstrap
     {
         public static bool AutoStartDisabled;
@@ -44,15 +44,18 @@ namespace L4D
             }
             if (menu)
             {
-                if (HasFlag("-l4dhost"))
+                if (HasFlag("-l4dlobby"))
+                    NetSession.I.StartHost(PvpMatch.LobbyScene, port, Net.MaxSlots);
+                else if (HasFlag("-l4dhost"))
                 {
                     int chapter = int.TryParse(Arg("-l4dchapter"), out int c) ? c : 1;
-                    NetSession.I.StartHost(GameScenes.ForIndex(Mathf.Clamp(chapter, 1, GameScenes.Count)), port);
+                    NetSession.I.StartHost(GameScenes.Choose(Mathf.Clamp(chapter, 1, GameScenes.Count)), port);
                 }
                 return;
             }
-            // 게임 씬 직접 실행: 이미 로드된 씬 그대로 호스트 (씬 오브젝트가 스폰된다)
-            NetSession.I.StartHost(null, port);
+            // 게임 씬 직접 실행: 이미 로드된 씬 그대로 호스트 (씬 오브젝트가 스폰된다). PVP 로비 씬이면 정원 8
+            bool lobby = SceneManager.GetActiveScene().name == PvpMatch.LobbyScene;
+            NetSession.I.StartHost(null, port, lobby ? Net.MaxSlots : Net.MaxPlayers);
         }
 
         public static NetworkManager Ensure()

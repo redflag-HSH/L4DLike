@@ -169,3 +169,7 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+# 바이너리로 저장되는 생성 에셋 (지형 데이터·NavMesh) — unity-yaml 의 eol=lf 정규화가 데이터 안의 CR LF 바이트를 지워 손상시킨다
+# (2026-10-10: 커밋된 L4D_OpenField_TerrainData.asset 이 3바이트 짧아져 불러오지 못함)
+*TerrainData.asset      binary
+*NavMesh.asset          binary

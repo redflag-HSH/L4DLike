@@ -11,6 +11,10 @@ namespace L4D
         [Tooltip("-1 = 무한 (무기 테이블), 1 = 한 번 줍고 사라짐 (드롭)")]
         public int count = -1;
         public Transform visual;
+        [Tooltip("다 떨어진 뒤 다시 생기는 시간 (초, 0 = 안 생김 — 데스매치 맵)")]
+        public float respawnTime;
+
+        float _respawnAt = -1f;
 
         readonly NetworkVariable<int> _remaining = new NetworkVariable<int>(-1, Everyone, ServerWrite);
         // 떨군 무기(동적 스폰)의 종류. -1 = 씬에 배치된 픽업 (weapon 필드 사용)
@@ -26,6 +30,18 @@ namespace L4D
         public override void OnNetworkSpawn()
         {
             if (_weaponIndex.Value >= 0) ApplyWeapon(GameDatabase.I.WeaponAt(_weaponIndex.Value));
+            _remaining.OnValueChanged += OnRemainingChanged;
+            if (_remaining.Value == 0 && !Dropped) ShowDepleted(true);
+        }
+
+        public override void OnNetworkDespawn() => _remaining.OnValueChanged -= OnRemainingChanged;
+
+        // 떨군 무기(동적 스폰)는 다 주우면 디스폰, 씬에 배치된 픽업은 숨긴다 (Interactable.ShowDepleted)
+        bool Dropped => _weaponIndex.Value >= 0;
+
+        void OnRemainingChanged(int previous, int current)
+        {
+            if (!Dropped) ShowDepleted(current == 0);
         }
 
         void ApplyWeapon(WeaponData data)
@@ -74,7 +90,24 @@ namespace L4D
             if (dropped != null)
                 SpawnDropped(dropped, who.transform.position + who.transform.forward * 0.6f + Vector3.up * 0.3f, who.transform.rotation);
 
-            if (_remaining.Value > 0 && --_remaining.Value == 0) Net.Despawn(gameObject);
+            if (_remaining.Value > 0 && --_remaining.Value == 0)
+            {
+                if (Dropped) Net.Despawn(gameObject);
+                else
+                {
+                    ShowDepleted(true);
+                    if (respawnTime > 0f) _respawnAt = Time.time + respawnTime;
+                }
+            }
+        }
+
+        // 서버: 씬의 픽업이 다시 생김
+        void Update()
+        {
+            if (_respawnAt < 0f || !Auth || Time.time < _respawnAt) return;
+            _respawnAt = -1f;
+            _remaining.Value = count;
+            ShowDepleted(false);
         }
 
         // 서버: 떨군 무기 스폰

@@ -5,7 +5,8 @@ namespace L4D
     // Human = 인간형 적(HumanNPC). 중립 물체(Neutral, 경보차)와 달리 총알이 맞고 관통한다
     public enum Team { Survivor, Infected, Neutral, Human }
 
-    public enum DamageType { Bullet, Melee, Shove, Explosion, Fire, Infected, Fall, Bleed }
+    // Zone = PVP 자기장 (방탄복 방어막을 무시한다)
+    public enum DamageType { Bullet, Melee, Shove, Explosion, Fire, Infected, Fall, Bleed, Zone }
 
     // 맞은 부위 (Hitbox.part). 커먼 좀비는 팔/다리가 부위 체력을 가져 파괴된다
     public enum BodyPart : byte { None, Torso, Head, ArmL, ArmR, LegL, LegR }

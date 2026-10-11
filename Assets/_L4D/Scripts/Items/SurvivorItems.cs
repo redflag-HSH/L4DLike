@@ -91,6 +91,17 @@ namespace L4D
 
         public bool Has(ItemType type) => type == ItemType.Medkit ? HasMedkit : type == ItemType.Pills && HasPills;
 
+        // 모두 버린다 (데스매치 부활). 서버
+        public void ServerClear()
+        {
+            if (!Auth) return;
+            CancelUse();
+            if (Equipped != ItemType.None) HolsterServer();
+            _hasMedkit.Value = false;
+            _hasPills.Value = false;
+            Changed?.Invoke();
+        }
+
         // ---------------- Input (소유자/봇) ----------------
 
         public void Equip(ItemType type)

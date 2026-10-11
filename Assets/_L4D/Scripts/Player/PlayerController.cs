@@ -210,6 +210,13 @@ namespace L4D
 
         void UpdateSpectate(bool dead)
         {
+            // 되살아났으면 (데스매치 부활) 카메라를 내 생존자로 되돌린다
+            if (!dead && Spectating != null)
+            {
+                Spectating = null;
+                cam.SetTarget(GetComponent<Survivor>());
+                return;
+            }
             if (!dead || (Spectating != null && Spectating.IsAlive)) return;
             Spectating = null;
             foreach (Survivor s in Survivor.All)

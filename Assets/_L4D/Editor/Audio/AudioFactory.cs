@@ -91,6 +91,7 @@ namespace L4D.EditorTools
             Gen("Weapons/Rifle_Fire", 4, (r, v) => S.Gunshot(S.Rifle, r));
             Gen("Weapons/Shotgun_Fire", 3, (r, v) => S.Gunshot(S.Shotgun, r));
             Gen("Weapons/Hunting_Fire", 3, (r, v) => S.Gunshot(S.Hunting, r));
+            Gen("Weapons/Vector_Fire", 4, (r, v) => S.SuppressedShot(r));
             Gen("Weapons/Pistol_MagOut", r => S.MagOut(r, 0f));
             Gen("Weapons/Pistol_MagIn", r => S.MagIn(r, 0f));
             Gen("Weapons/Pistol_Rack", r => S.Rack(r, 0f));
@@ -423,6 +424,13 @@ namespace L4D.EditorTools
                 fire = Def("Weapons/Rifle_Fire", 0.75f, 6f, 130f, 8, 20, 0.96f, 1.04f, 0f, true),
                 dryFire = dry, draw = drawHeavy,
                 reloadStart = Foley("Weapons/Rifle_MagOut"), reloadMid = Foley("Weapons/Rifle_MagIn"), reloadEnd = Foley("Weapons/Rifle_Rack"),
+            });
+            // 벡터: 소음기 총성 (작고 가깝게만 들림), 재장전은 SMG 소리
+            SetWeapon(db.vector, new WeaponSounds
+            {
+                fire = Def("Weapons/Vector_Fire", 0.55f, 3f, 45f, 8, 30, 0.96f, 1.04f, 0f, true),
+                dryFire = dry, draw = drawLight,
+                reloadStart = Foley("Weapons/SMG_MagOut"), reloadMid = Foley("Weapons/SMG_MagIn"), reloadEnd = Foley("Weapons/SMG_Rack"),
             });
             SetWeapon(db.pumpShotgun, new WeaponSounds
             {

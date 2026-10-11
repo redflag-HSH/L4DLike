@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -13,8 +14,21 @@ namespace L4D.EditorTools
     //   목표: A 발전기 가동(홀드 4초 → 패닉) / B 교회 중계기 업로드(방어 45초) / C 급수탑 안테나 정렬(홀드 8초)
     public static partial class CampaignBuilder
     {
-        const float FieldHalf = 160f, PlayHalf = 140f, FieldHeight = 40f;
-        const int HeightRes = 257, AlphaRes = 512;
+        // 크기는 빌드마다 정한다 (오픈 미션 = 아래 기본값, PVP 배틀로얄 = 바깥 고리까지 넓힘 — SetFieldSize)
+        static float FieldHalf = 160f, PlayHalf = 140f;
+        const float FieldHeight = 40f;
+        static int HeightRes = 257, AlphaRes = 512;
+        // PVP 배틀로얄: 가운데 = 오픈 미션 지도 그대로, 바깥 고리에 거점·도로·숲을 더 (CampaignBuilder.BattleRoyaleOuter)
+        static bool _brOuter;
+
+        static void SetFieldSize(float fieldHalf, float playHalf, int heightRes, int alphaRes, bool outer)
+        {
+            FieldHalf = fieldHalf;
+            PlayHalf = playHalf;
+            HeightRes = heightRes;
+            AlphaRes = alphaRes;
+            _brOuter = outer;
+        }
 
         struct Pad
         {
@@ -40,11 +54,17 @@ namespace L4D.EditorTools
         }
 
         static Field _f;
+        // 지형 데이터 에셋 이름 — 씬마다 따로 (같은 경로를 지우고 다시 만들면 다른 씬의 지형이 바뀐다). PVP 배틀로얄이 바꿔 부른다
+        static string _terrainAsset = "L4D_OpenField_TerrainData";
+        // 이번 빌드에서 지은 집 (루트, 폭, 깊이) — PVP 배틀로얄이 실내 전리품을 놓는다
+        static readonly List<(Transform root, float w, float d)> _houses = new List<(Transform, float, float)>();
 
         [MenuItem("L4DLike/Build Open Mission (외곽 농촌 지대)", priority = 6)]
         public static void BuildOpenField()
         {
             _rng = new System.Random(77);
+            _terrainAsset = "L4D_OpenField_TerrainData";
+            SetFieldSize(160f, 140f, 257, 512, false);
             GameDatabase db = L4DSceneBuilder.BeginScene(out Scene scene);
             _sounds = db.sounds;
             var c = new Ctx
@@ -100,6 +120,7 @@ namespace L4D.EditorTools
                 new Color(0.52f, 0.53f, 0.58f), new Color(0.4f, 0.38f, 0.36f), new Color(0.17f, 0.15f, 0.12f), new Color(0.5f, 0.49f, 0.48f), 0.0105f);
 
             _f = new Field { sx = Rand(0f, 500f), sz = Rand(0f, 500f) };
+            _houses.Clear();
             FieldMats(_f);
             DefineLayout(_f);
             BuildTerrain(c, _f);
@@ -134,6 +155,7 @@ namespace L4D.EditorTools
             om.extraction = extraction;
             om.extractionPoint = lzMarker;
 
+            if (_brOuter) OuterRing(c, props);
             RoadsideClutter(c, props);
             Nature(c, nature);
 
@@ -142,6 +164,7 @@ namespace L4D.EditorTools
             {
                 G(0f, -122f), G(-74f, -77f), G(96f, -45f), G(24f, 20f), G(-99f, 19f), G(-40f, 108f), G(56f, 98f),
             };
+            if (_brOuter) c.flow = c.flow.Concat(OuterFlow()).ToArray();
         }
 
         // ---------------- Layout / terrain ----------------
@@ -173,6 +196,7 @@ namespace L4D.EditorTools
             R(2.4f, true, -12f, 104f, -28f, 107f);                            // 착륙장 진입
             R(2.4f, true, -4f, -62f, -30f, -66f, -56f, -72f, -68f, -74f);     // 급수탑 오르막
 
+            if (_brOuter) DefineOuterLayout(f);
             f.plots.Add(new Rect(98f, -40f, 28f, 20f));
             f.plots.Add(new Rect(103f, -90f, 24f, 24f));
             f.plots.Add(new Rect(50f, -99f, 22f, 16f));
@@ -202,6 +226,7 @@ namespace L4D.EditorTools
         {
             float h = 6f + 4.5f * Fbm(x, z, 130f, 2);
             h += Bump(x, z, -78f, -74f, 48f, 10f) + Bump(x, z, 58f, 104f, 42f, 8f) + Bump(x, z, -125f, 70f, 40f, 6f) + Bump(x, z, 125f, 40f, 35f, 5f);
+            if (_brOuter) h += OuterBumps(x, z);
             float e = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) - (PlayHalf - 2f);
             if (e > 0f) h += 14f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(e / 20f));
             return h;
@@ -290,9 +315,15 @@ namespace L4D.EditorTools
                 alpha[zi, xi, 3] = asphalt;
             }
 
-            string dataPath = dir + "/L4D_OpenField_TerrainData.asset";
-            AssetDatabase.DeleteAsset(dataPath);
-            var td = new TerrainData();
+            // 있는 에셋은 지우지 않고 그 자리에서 고친다 — 같은 경로를 지우고 다시 만들면 칠(알파맵)이 저장되지 않아 지형이 전부 풀이었다
+            // (도로·흙길·밭 칠이 사라짐, 2026-10-10 발견). 새로 만들 때도 에셋을 만든 뒤 칠을 넣는다
+            string dataPath = $"{dir}/{_terrainAsset}.asset";
+            var td = AssetDatabase.LoadAssetAtPath<TerrainData>(dataPath);
+            if (td == null)
+            {
+                td = new TerrainData();
+                AssetDatabase.CreateAsset(td, dataPath);
+            }
             td.heightmapResolution = HeightRes;
             td.alphamapResolution = AlphaRes;
             td.baseMapResolution = 512;
@@ -300,7 +331,8 @@ namespace L4D.EditorTools
             td.SetHeights(0, 0, heights);
             td.terrainLayers = layers;
             td.SetAlphamaps(0, 0, alpha);
-            AssetDatabase.CreateAsset(td, dataPath);
+            EditorUtility.SetDirty(td);
+            AssetDatabase.SaveAssetIfDirty(td);
 
             GameObject tgo = Terrain.CreateTerrainGameObject(td);
             tgo.name = "Terrain";
@@ -329,18 +361,34 @@ namespace L4D.EditorTools
 
         static TerrainLayer Layer(string dir, string name, Color color, float tile)
         {
+            // 있으면 그 자리에서 고친다 (지우고 다시 만들면 그 레이어를 쓰는 다른 씬의 지형 칠이 사라질 수 있다 — 지형 데이터와 같은 이유)
             string texPath = $"{dir}/T_{name}.asset", layerPath = $"{dir}/L_{name}.terrainlayer";
-            AssetDatabase.DeleteAsset(texPath);
-            AssetDatabase.DeleteAsset(layerPath);
-            Texture2D tex = NoiseTexture(color, name.GetHashCode());
-            AssetDatabase.CreateAsset(tex, texPath);
-            // 매끈함은 상수로 (기본값 = 텍스처 알파 → 알파 1 이면 거울처럼 하늘을 비춰 하얗게 보인다)
-            var layer = new TerrainLayer
+            Texture2D noise = NoiseTexture(color, name.GetHashCode());
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null || tex.width != noise.width || !tex.isReadable)
             {
-                diffuseTexture = tex, tileSize = new Vector2(tile, tile), smoothness = 0.05f, metallic = 0f,
-                smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly,
-            };
-            AssetDatabase.CreateAsset(layer, layerPath);
+                if (tex != null) AssetDatabase.DeleteAsset(texPath);
+                tex = noise;
+                AssetDatabase.CreateAsset(tex, texPath);
+            }
+            else
+            {
+                tex.SetPixels(noise.GetPixels());
+                tex.Apply();
+                EditorUtility.SetDirty(tex);
+                Object.DestroyImmediate(noise);
+            }
+            var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
+            bool created = layer == null;
+            if (created) layer = new TerrainLayer();
+            // 매끈함은 상수로 (기본값 = 텍스처 알파 → 알파 1 이면 거울처럼 하늘을 비춰 하얗게 보인다)
+            layer.diffuseTexture = tex;
+            layer.tileSize = new Vector2(tile, tile);
+            layer.smoothness = 0.05f;
+            layer.metallic = 0f;
+            layer.smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
+            if (created) AssetDatabase.CreateAsset(layer, layerPath);
+            else EditorUtility.SetDirty(layer);
             return layer;
         }
 
@@ -445,6 +493,7 @@ namespace L4D.EditorTools
             float doorX = 0f, float doorW = 1.4f, float pitch = 32f, bool windows = true)
         {
             Transform r = Root(parent, name, pos, yaw);
+            _houses.Add((r, w, d));
             const float t = 0.25f, y0 = 0.1f;
             Box(r, "Foundation", new Vector3(0f, -0.5f, 0f), new Vector3(w + 0.5f, 1.2f, d + 0.5f), _f.stone);
             Box(r, "WallBack", new Vector3(0f, y0 + h * 0.5f, -d * 0.5f + t * 0.5f), new Vector3(w, h, t), wall);
@@ -862,7 +911,8 @@ namespace L4D.EditorTools
             Box(store, "Counter", new Vector3(2.6f, 0.55f, 1.4f), new Vector3(3f, 0.9f, 0.8f), c.m.shelf);
             Box(store, "Shelf", new Vector3(-1.5f, 0.9f, -2.5f), new Vector3(4f, 1.6f, 0.6f), c.m.shelf);
             LocalItems(store, c.m, new Vector3(2.8f, 0.1f, -2.2f), 90f, ItemType.Pills, ItemType.Pills);
-            LocalTable(store, c.m, new Vector3(-3.6f, 0.1f, 0.5f), 0f, c.db.smg);
+            if (c.db.vector != null) LocalTable(store, c.m, new Vector3(-3.6f, 0.1f, 0.5f), 0f, c.db.smg, c.db.vector);
+            else LocalTable(store, c.m, new Vector3(-3.6f, 0.1f, 0.5f), 0f, c.db.smg);
             LocalAmmo(store, c.m, new Vector3(3.8f, 0.1f, 2.6f));
             Car(props, c.m, o + new Vector3(-4f, 0f, -6.5f), 90f, true);
             Car(props, c.m, o + new Vector3(-6f, 0f, 7f), 260f);
@@ -1061,9 +1111,10 @@ namespace L4D.EditorTools
                 }
             }
             int rocks = 0;
-            for (int i = 0; i < 400 && rocks < 40; i++)
+            float area = PlayHalf / 140f * (PlayHalf / 140f); // 넓어진 만큼 더 (배틀로얄)
+            for (int i = 0; i < 400 * area && rocks < 40 * area; i++)
             {
-                float x = Rand(-135f, 135f), z = Rand(-135f, 135f);
+                float x = Rand(-PlayHalf + 5f, PlayHalf - 5f), z = Rand(-PlayHalf + 5f, PlayHalf - 5f);
                 if (!FreeSpot(x, z, 3f)) continue;
                 Rock(props, x, z, Rand(0.8f, 2.4f));
                 rocks++;
@@ -1078,6 +1129,7 @@ namespace L4D.EditorTools
                 (-105f, 72f, 28f, 46), (105f, 58f, 26f, 40), (-40f, -28f, 18f, 22), (100f, -114f, 22f, 26), (-112f, -116f, 22f, 26), (10f, 126f, 14f, 14),
                 (-60f, 60f, 16f, 16),
             };
+            if (_brOuter) forests = forests.Concat(OuterForests).ToArray();
             foreach (var fo in forests)
             {
                 int placed = 0;
@@ -1090,15 +1142,16 @@ namespace L4D.EditorTools
                     placed++;
                 }
             }
-            for (int i = 0, placed = 0; i < 300 && placed < 45; i++)
+            float area = PlayHalf / 140f * (PlayHalf / 140f);
+            for (int i = 0, placed = 0; i < 300 * area && placed < 45 * area; i++)
             {
-                float x = Rand(-132f, 132f), z = Rand(-132f, 132f);
+                float x = Rand(-PlayHalf + 8f, PlayHalf - 8f), z = Rand(-PlayHalf + 8f, PlayHalf - 8f);
                 if (!FreeSpot(x, z, 5f)) continue;
                 Tree(parent, x, z, Rand(0.8f, 1.4f), _rng.NextDouble() < 0.3 ? 1 : 0);
                 placed++;
             }
             // 경계 숲 (보이지 않는 벽 안팎으로 두 줄)
-            foreach (float band in new[] { 137f, 148f })
+            foreach (float band in new[] { PlayHalf - 3f, PlayHalf + 8f })
                 for (float t = -FieldHalf + 4f; t < FieldHalf - 4f; t += Rand(7f, 10f))
                 for (int side = 0; side < 4; side++)
                 {

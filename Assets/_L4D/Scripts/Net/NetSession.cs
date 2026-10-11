@@ -35,6 +35,8 @@ namespace L4D
         public static event Action SceneLoaded;          // 서버: 모든 클라이언트가 새 씬 로드를 마침
 
         public IReadOnlyDictionary<ulong, int> Slots => _slots;
+        // 서버: 이 세션의 정원 (협동 = 4, PVP 로비 = 8 — StartHost 에서 정함, 슬롯 0 ~ Capacity-1)
+        public int Capacity { get; private set; } = Net.MaxPlayers;
 
         void Awake()
         {
@@ -65,10 +67,12 @@ namespace L4D
 
         // ---------------- Start / Stop ----------------
 
-        // 호스트 시작. firstScene 을 주면 접속 직후 그 씬을 네트워크로 로드한다 (이미 게임 씬이면 null)
-        public bool StartHost(string firstScene, ushort port = Net.DefaultPort)
+        // 호스트 시작. firstScene 을 주면 접속 직후 그 씬을 네트워크로 로드한다 (이미 게임 씬이면 null).
+        // capacity = 정원 (협동 4, PVP 로비 8)
+        public bool StartHost(string firstScene, ushort port = Net.DefaultPort, int capacity = Net.MaxPlayers)
         {
             if (Manager.IsListening) return false;
+            Capacity = Mathf.Clamp(capacity, 1, Net.MaxSlots);
             Transport.SetConnectionData("127.0.0.1", port, "0.0.0.0");
             Hook();
             Manager.NetworkConfig.ConnectionApproval = true;
@@ -193,10 +197,10 @@ namespace L4D
                 response.Approved = true;
                 return;
             }
-            if (Manager.ConnectedClientsIds.Count >= Net.MaxPlayers)
+            if (Manager.ConnectedClientsIds.Count >= Capacity)
             {
                 response.Approved = false;
-                response.Reason = "방이 가득 찼습니다 (최대 4명)";
+                response.Reason = $"방이 가득 찼습니다 (최대 {Capacity}명)";
                 return;
             }
             string nick = request.Payload != null && request.Payload.Length > 0 ? Encoding.UTF8.GetString(request.Payload) : "생존자";
@@ -235,7 +239,8 @@ namespace L4D
                 _slots.Remove(clientId);
                 _names.Remove(clientId);
                 ClientLeft?.Invoke(clientId);
-                NetFx.Toast($"{nick} 님이 나갔습니다. 봇이 대신합니다", 3f);
+                bool bots = Deathmatch.I == null || Deathmatch.I.Bots;
+                NetFx.Toast(bots ? $"{nick} 님이 나갔습니다. 봇이 대신합니다" : $"{nick} 님이 나갔습니다", 3f);
                 Debug.Log($"[Net] client {clientId} left");
                 return;
             }
@@ -250,7 +255,7 @@ namespace L4D
         int AssignSlot(ulong clientId)
         {
             if (_slots.TryGetValue(clientId, out int s)) return s;
-            for (int slot = 0; slot < Net.MaxPlayers; slot++)
+            for (int slot = 0; slot < Capacity; slot++)
             {
                 if (_slots.ContainsValue(slot)) continue;
                 _slots[clientId] = slot;

@@ -12,7 +12,7 @@ namespace L4D.EditorTools
 {
     // 에디터 개발용 파일 브릿지. Temp/ClaudeBridge/cmd.txt 에 한 줄에 하나씩 명령을 쓰면
     // 실행 후 result.txt 에 결과를 남긴다. 콘솔 로그/컴파일 에러는 console.log 에 누적된다.
-    //   refresh | resolve | menu <path> | play | stop | open <scene> | shot <png> | invoke <Type.Method> [arg] | status | clearlog
+    //   refresh | resolve | reimport <asset> | menu <path> | play | stop | open <scene> | shot <png> | invoke <Type.Method> [arg] | status | clearlog
     [InitializeOnLoad]
     static class ClaudeBridge
     {
@@ -126,6 +126,11 @@ namespace L4D.EditorTools
                 case "status":
                     sb.AppendLine($"playing={EditorApplication.isPlaying} compiling={EditorApplication.isCompiling} " +
                                   $"scene={EditorSceneManager.GetActiveScene().path} time={Time.time:F1}");
+                    break;
+                case "reimport":
+                    // 에셋을 디스크에서 강제로 다시 읽기 (새로 추가한 필드가 메모리의 옛 값으로 남아 있을 때 — 초기값을 다시 적용)
+                    AssetDatabase.ImportAsset(arg, ImportAssetOptions.ForceUpdate);
+                    sb.AppendLine($"ok reimport {arg}");
                     break;
                 case "resolve":
                     // manifest.json 을 바꾼 뒤 패키지 다시 해석 (포커스 없이)

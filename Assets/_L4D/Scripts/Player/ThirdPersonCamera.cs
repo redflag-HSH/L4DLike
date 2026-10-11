@@ -80,6 +80,10 @@ namespace L4D
         float _extraDrop;
         // 조준경 시점 진행도 (ScopeView 가 매 프레임 넣음, 0 = 어깨 너머, 1 = 조준경 안) + 그때의 눈 위치
         public float ScopeAmount { get; set; }
+        // PiP 조준경 시점에서 내 캐릭터를 지울 때 남길 것 (총 모델 — 눈앞의 조준경 몸통·렌즈), ScopeView 가 넣음
+        public Transform ScopeKeep { get; set; }
+        // 조준경 시점에서 내 캐릭터를 지울지 (PiP 는 머리 뼈만 접고 지우지 않음 — ScopeView)
+        public bool ScopeFadeSelf { get; set; } = true;
         public Vector3 ScopeEye { get; set; }
         public float ScopeSensitivity { get; set; } = 1f;
         // 마우스가 정한 조준 광선 (카메라 리그 위치·회전). 조준경 시점에선 카메라가 총을 따라가므로 transform 대신 이것으로 조준점을 잡는다
@@ -238,7 +242,7 @@ namespace L4D
             if (ignoreRoot == null) return;
             if (ScopeAmount > 0.01f)
             {
-                _fader.Request(ignoreRoot, 1f - Mathf.InverseLerp(0f, 0.5f, ScopeAmount), 4f);
+                if (ScopeFadeSelf) _fader.Request(ignoreRoot, 1f - Mathf.InverseLerp(0f, 0.5f, ScopeAmount), 4f, ScopeKeep);
                 return;
             }
             Vector3 a = ignoreRoot.position + Vector3.up * 0.9f;

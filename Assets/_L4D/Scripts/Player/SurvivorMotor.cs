@@ -82,11 +82,11 @@ namespace L4D
         public float diveHeight = 0.9f;
         [Tooltip("착지 후 배로 미끄러지며 줄어드는 속도 (m/s²)")]
         public float proneSlideDecel = 10f;
-        [Tooltip("엎드린 뒤 이 시간이 지나야 입력으로 일어선다 (착지 직후 이동 입력으로 바로 서지 않게)")]
+        [Tooltip("엎드린 뒤 이 시간이 지나야 점프로 일어선다 (착지 직후 두 번째 Space 로 바로 서지 않게)")]
         public float proneMinTime = 0.35f;
         public float getUpDuration = 0.45f;
         public float diveCooldown = 0.5f;
-        [Tooltip("엎드린 채 일어설 틈(앉은 키)도 없을 때 기어서 빠져나가는 속도 (m/s)")]
+        [Tooltip("엎드린 채 WASD 로 기어가는 속도 (m/s) — 일어서기는 점프(Space)로만")]
         public float proneCrawlSpeed = 1.0f;
         public float proneCrawlTurn = 140f;
 
@@ -125,7 +125,9 @@ namespace L4D
         public bool IsProne => Parkour.kind == ParkourKind.Prone || Parkour.kind == ParkourKind.GetUp;
         // 낮은 틈 밑에 엎드려 있어 기어가는 중 (일어설 공간이 없을 때)
         public bool IsCrawling => _crawl && Parkour.kind == ParkourKind.Prone;
-        bool _crawl;
+        // 엎드려 있는데 머리 위가 낮아 앉은 키로도 못 일어선다 (낮은 틈 밑 — 이때만 기어갈 수 있다, 소유자)
+        public bool UnderLowCeiling => _lowCeiling && Parkour.kind == ParkourKind.Prone;
+        bool _crawl, _lowCeiling;
         public bool IsGettingUp => Parkour.kind == ParkourKind.GetUp;
         // 몸을 눕힌 정도 0~1 (다운 자세 포함, 카메라 낮춤용)
         public float LieAmount => _prone;
@@ -263,6 +265,27 @@ namespace L4D
         [Rpc(SendTo.Owner)]
         void TeleportRpc(Vector3 position) => Teleport(position);
 
+        // 순간이동 + 그 방향을 본다 (데스매치 부활). 조종하는 플레이어면 카메라도 그쪽으로
+        public void Teleport(Vector3 position, float yaw)
+        {
+            if (!Owner)
+            {
+                if (IsSpawned && Auth) TeleportYawRpc(position, yaw);
+                return;
+            }
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            Teleport(position);
+            var pc = GetComponent<PlayerController>();
+            if (pc != null && pc.enabled && pc.cam != null)
+            {
+                pc.cam.Yaw = yaw;
+                pc.cam.Pitch = 0f;
+            }
+        }
+
+        [Rpc(SendTo.Owner)]
+        void TeleportYawRpc(Vector3 position, float yaw) => Teleport(position, yaw);
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -343,10 +366,11 @@ namespace L4D
             if (diving) { } // 공중에서는 뛰어든 속도 그대로 (방향 조종 없음)
             else if (prone && IsCrawling)
             {
-                // 기기: 입력 방향으로 천천히, 몸(다리)도 그쪽으로 돈다
+                // 기기: 입력 방향으로 천천히. 앞쪽으로 기면 몸(다리)도 그쪽으로 돌고, 옆·뒤로는 몸 방향 그대로 (뒤로 기면 돌아눕지 않는다)
                 Vector3 cd = _desiredDirection.normalized;
                 _planar = Vector3.MoveTowards(_planar, cd * proneCrawlSpeed, groundAcceleration * dt);
-                if (cd.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(cd), proneCrawlTurn * dt);
+                if (cd.sqrMagnitude > 0.01f && Vector3.Dot(cd, transform.forward) > 0.3f)
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(cd), proneCrawlTurn * dt);
             }
             else if (prone) _planar = Vector3.MoveTowards(_planar, Vector3.zero, proneSlideDecel * dt);
             else _planar = Vector3.MoveTowards(_planar, target, accel * dt);
@@ -842,18 +866,18 @@ namespace L4D
             _jumpRequested = false;
             if (_pk.kind == ParkourKind.Prone)
             {
-                bool crouchPress = _wantCrouch && !_prevWantCrouch;
-                bool wantUp = _pkElapsed >= proneMinTime && (_desiredDirection.sqrMagnitude > 0.25f || jump || _wantSprint || crouchPress);
-                _crawl = false;
-                if (!wantUp) return;
-                // 설 공간이 없으면 앉은 채로 일어서고, 앉을 틈도 없으면(낮은 틈 밑) 기어서 빠져나간다 — 예전엔 그대로 갇혔다
+                // 일어서기는 점프(Space)로만 (2026-10-11 사용자 요청 — 예전엔 이동·스프린트·앉기 입력으로도 일어섰다).
+                // 기어가기는 낮은 틈 밑(앉은 키로도 못 일어섬)에서만 — 빠져나갈 길 (같은 날 사용자 요청: 평소엔 엎드린 채 움직이지 않는다).
+                // 배로 미끄러지는 속도가 기는 속도 근처까지 줄었거나 엎드린 지 1.2초가 지나면
+                _lowCeiling = !HasHeadroom(crouchHeight);
+                bool move = _desiredDirection.sqrMagnitude > 0.25f;
+                _crawl = move && _lowCeiling && (_planar.magnitude <= proneCrawlSpeed * 1.5f || _pkElapsed >= 1.2f);
+                if (!jump || _pkElapsed < proneMinTime) return;
+                // 설 공간이 없으면 앉은 채로 일어서고, 앉을 틈도 없으면(낮은 틈 밑) 엎드린 채 — 기어서 빠져나간다
                 bool standOk = HasHeadroom(standHeight);
                 _getUpCrouch = _wantCrouch || !standOk;
-                if (!HasHeadroom(_getUpCrouch ? crouchHeight : standHeight))
-                {
-                    _crawl = _desiredDirection.sqrMagnitude > 0.25f;
-                    return;
-                }
+                if (!HasHeadroom(_getUpCrouch ? crouchHeight : standHeight)) return;
+                _crawl = false;
                 _pkElapsed = 0f;
                 SetParkour(new ParkourNet { kind = ParkourKind.GetUp, start = Net.Now, duration = getUpDuration, dir = _pk.dir, hand = _pk.hand, top = _pk.top });
             }
