@@ -42,6 +42,7 @@ namespace L4D.EditorTools
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             EditorUtility.SetDirty(mat);
+            EnvTextures.Style(mat); // 레벨 머티리얼이면 질감 텍스처 + 3면 투영 셰이더
             return mat;
         }
 
@@ -83,6 +84,7 @@ namespace L4D.EditorTools
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = mat;
             go.isStatic = true;
+            EnvMeshes.Style(go, PrimitiveType.Cube, name, mat); // 씬 빌드 중이면 이름·크기에 맞는 절차 메시로 (콜라이더는 그대로)
             return go;
         }
 
@@ -99,6 +101,7 @@ namespace L4D.EditorTools
             var r = go.GetComponent<Renderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            EnvMeshes.Style(go, type, name, mat);
             return go;
         }
 

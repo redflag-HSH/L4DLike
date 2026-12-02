@@ -4,6 +4,7 @@ namespace L4D
     // 오픈 미션에서는 목표를 모두 끝내야 쓸 수 있다 (탈출 신호탄)
     public class FinaleRadio : Interactable
     {
+        public override UnityEngine.Vector3 GesturePoint => TriggerCenter(); // 손은 장치 가운데로
         public FinaleController finale;
 
         void Reset() => prompt = "무전기로 구조 요청";

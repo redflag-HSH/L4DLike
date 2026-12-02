@@ -7,6 +7,8 @@ namespace L4D
     // PVP 데스매치 HUD (각 피어 로컬, HUD 캔버스 아래):
     //   위 가운데 점수 막대(팀전 = 알파 : 브라보 / 개인전 = 1위·나) + 남은 시간 · 오른쪽 위 점수판(이름·처치/사망) → 미니맵(나 + 우리 팀) → 처치 피드
     //   팀전이면 우리 팀원 머리 위에 팀 색 ▼ + 이름 (벽 너머로도). 가운데 큰 글씨(시작 카운트다운·처치당함/부활·결과)는 SurvivorHUD 가 Overlay() 로 묻는다
+    //   팀 라운드전: 점수 막대 = 라운드 승리 수 + 라운드 남은 시간, 그 아래 팀별 생존 표시(● 살아 있음 / ○ 사망)·라운드 번호,
+    //   가운데 큰 글씨 = 준비 카운트다운 / 라운드 결과 / 사망하면 관전 안내
     [DefaultExecutionOrder(206)]
     public class DeathmatchHUD : MonoBehaviour
     {
@@ -29,6 +31,7 @@ namespace L4D
         // 나를 마지막으로 처치한 정보 (처치 피드에서 — 처치당함 화면)
         static PvpFeed.Kill _lastDeath;
         static bool _hasLastDeath;
+        static int _lastDeathRound; // 라운드전: 처치당한 라운드 (이번 라운드에 기록이 없는데 죽어 있으면 = 도중에 들어와 쉬는 중)
 
         void OnEnable() => PvpFeed.Killed += OnKilled;
 
@@ -39,9 +42,10 @@ namespace L4D
         static void OnKilled(PvpFeed.Kill k)
         {
             Survivor me = Survivor.Local;
-            if (me == null || k.victim != me.Slot) return;
+            if (me == null || k.victim != me.Slot || k.cause == 4) return; // 다운은 죽음이 아님
             _lastDeath = k;
             _hasLastDeath = true;
+            _lastDeathRound = Deathmatch.I != null ? Deathmatch.I.Round : 0;
         }
 
         void LateUpdate()
@@ -121,6 +125,14 @@ namespace L4D
         {
             Survivor me = Survivor.Local;
             string clock = Clock(dm.TimeLeft);
+            if (dm.Rounds)
+            {
+                string a = ColorUtility.ToHtmlStringRGB(GameRules.TeamColors[0]), b = ColorUtility.ToHtmlStringRGB(GameRules.TeamColors[1]);
+                _score.text = $"<color=#{a}>알파 {dm.RoundWins(0)}</color>   {Clock(dm.RoundTimeLeft)}   <color=#{b}>{dm.RoundWins(1)} 브라보</color>";
+                string mine = me != null ? $"우리 팀 = {GameRules.TeamNames[GameRules.TeamOf(me.Slot)]} · " : "";
+                _scoreSub.text = $"<color=#{a}>{Pips(0)}</color>   {mine}라운드 {Mathf.Max(1, dm.Round)} · 먼저 {dm.roundsToWin}승   <color=#{b}>{Pips(1)}</color>";
+                return;
+            }
             if (dm.Teams)
             {
                 string a = ColorUtility.ToHtmlStringRGB(GameRules.TeamColors[0]), b = ColorUtility.ToHtmlStringRGB(GameRules.TeamColors[1]);
@@ -138,6 +150,18 @@ namespace L4D
             }
         }
 
+        // 팀원 생존 표시 (슬롯 순서): ● 서 있음 / ◐ 다운 / ○ 사망
+        static string Pips(int team)
+        {
+            var list = new List<Survivor>();
+            foreach (Survivor s in Survivor.All)
+                if (GameRules.TeamOf(s.Slot) == team) list.Add(s);
+            list.Sort((x, y) => x.Slot.CompareTo(y.Slot));
+            var sb = new System.Text.StringBuilder();
+            foreach (Survivor s in list) sb.Append(!s.IsAlive ? "○" : s.IsIncapacitated ? "◐" : "●");
+            return sb.ToString();
+        }
+
         void UpdateBoard(Deathmatch dm)
         {
             _boardHeader.text = $"{dm.ModeName} · {dm.mapName}        처치 / 사망";
@@ -149,7 +173,7 @@ namespace L4D
                 _board[i].enabled = on;
                 if (!on) continue;
                 Survivor s = list[i];
-                string dead = s.IsAlive ? "" : $" <color=#ff6659>({dm.RespawnIn(s.Slot):0})</color>";
+                string dead = s.IsAlive ? (s.IsIncapacitated ? " <color=#ffb36b>(다운)</color>" : "") : dm.Rounds ? " <color=#ff6659>(사망)</color>" : $" <color=#ff6659>({dm.RespawnIn(s.Slot):0})</color>";
                 _board[i].text = $"{PvpFeed.Colored(s)}{dead}";
                 // 처치/사망은 같은 줄 오른쪽 끝에 따로 (KdText)
                 Text kd = KdText(i);
@@ -275,7 +299,8 @@ namespace L4D
                 {
                     bool mine = me != null && w == GameRules.TeamOf(me.Slot);
                     big = w == -2 ? "무승부" : mine ? $"승리! {GameRules.TeamNames[w]} 팀" : w >= 0 ? $"패배 — {GameRules.TeamNames[w]} 팀 승리" : "경기 종료";
-                    sub = $"알파 {dm.TeamScore(0)} : {dm.TeamScore(1)} 브라보 · 내 처치 {kills} / 사망 {deaths} · {sec}초 후 {(dm.FromLobby ? "로비로" : "다음 경기")}";
+                    string score = dm.Rounds ? $"라운드 알파 {dm.RoundWins(0)} : {dm.RoundWins(1)} 브라보" : $"알파 {dm.TeamScore(0)} : {dm.TeamScore(1)} 브라보";
+                    sub = $"{score} · 내 처치 {kills} / 사망 {deaths} · {sec}초 후 {(dm.FromLobby ? "로비로" : "다음 경기")}";
                 }
                 else
                 {
@@ -286,6 +311,7 @@ namespace L4D
                 }
                 return true;
             }
+            if (dm.Rounds) return RoundOverlay(dm, me, out big, out sub);
             if (dm.InCountdown)
             {
                 big = dm.ModeName;
@@ -299,6 +325,48 @@ namespace L4D
                 big = killer != null ? "처치당함" : "사망";
                 string by = killer != null ? $"{PvpFeed.NameOf(killer)}{(weapon != null ? $" [{weapon.displayName}{(_lastDeath.headshot ? " · 헤드샷" : "")}]" : "")} · " : "";
                 sub = $"{by}{Mathf.CeilToInt(dm.RespawnIn(me.Slot))}초 후 부활";
+                return true;
+            }
+            return false;
+        }
+
+        // 팀 라운드전: 준비(라운드 번호·카운트다운) / 라운드 결과 / 사망 → 관전 안내 (살아서 싸우는 중이면 없음)
+        static bool RoundOverlay(Deathmatch dm, Survivor me, out string big, out string sub)
+        {
+            big = sub = null;
+            string score = $"알파 {dm.RoundWins(0)} : {dm.RoundWins(1)} 브라보";
+            if (!dm.Started)
+            {
+                big = dm.ModeName;
+                sub = dm.mapName;
+                return true;
+            }
+            if (dm.InPrep)
+            {
+                big = $"라운드 {dm.Round}";
+                sub = $"{Mathf.CeilToInt(dm.PrepLeft)}초 후 시작 · {score} · 먼저 {dm.roundsToWin}승{(dm.Round == 1 ? $" · {dm.mapName}" : "")}";
+                return true;
+            }
+            if (dm.RoundDecided)
+            {
+                int w = dm.RoundWinner;
+                bool mine = me != null && w == GameRules.TeamOf(me.Slot);
+                big = w < 0 ? "라운드 무승부" : mine ? "라운드 승리!" : me != null ? "라운드 패배" : $"{GameRules.TeamNames[w]} 팀 라운드 승리";
+                string who = w >= 0 ? $"{GameRules.TeamNames[w]} 팀 · " : "";
+                sub = $"{who}{Deathmatch.CauseText(dm.RoundCause)} · {score} · {Mathf.CeilToInt(dm.NextRoundIn)}초 후 라운드 {dm.Round + 1}";
+                return true;
+            }
+            if (me != null && !me.IsAlive)
+            {
+                bool satOut = !_hasLastDeath || _lastDeathRound != dm.Round;
+                Survivor killer = !satOut && _lastDeath.killer >= 0 ? Survivor.BySlot(_lastDeath.killer) : null;
+                WeaponData weapon = killer != null && GameDatabase.I != null ? GameDatabase.I.WeaponAt(_lastDeath.weapon) : null;
+                big = satOut ? "다음 라운드부터 참가" : killer != null ? "처치당함" : "사망";
+                string by = killer != null ? $"{PvpFeed.NameOf(killer)}{(weapon != null ? $" [{weapon.displayName}{(_lastDeath.headshot ? " · 헤드샷" : "")}]" : "")} · " : "";
+                var pc = me.GetComponent<PlayerController>();
+                string watch = pc != null && pc.Spectating != null ? $" · 관전 중: {PvpFeed.NameOf(pc.Spectating)} ([{GameInput.KeyName(GameInput.I.Fire)}] 다음)" : "";
+                int team = GameRules.TeamOf(me.Slot);
+                sub = $"{by}남은 아군 {dm.AliveIn(team)} : 적 {dm.AliveIn(1 - team)}{watch}";
                 return true;
             }
             return false;

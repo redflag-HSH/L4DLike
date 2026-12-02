@@ -43,6 +43,9 @@ namespace L4D
             return !Physics.Raycast(from, d, d.magnitude, Layers.SightMask, QueryTriggerInteraction.Ignore);
         }
 
+        // AI 의 눈: 지오메트리 + 연막 (연막탄 — SmokeVolume). 몸이 닿는 판정(부머 구토·스모커 혀)은 HasLineOfSight 그대로
+        public static bool CanSee(Vector3 from, Vector3 to) => HasLineOfSight(from, to) && !SmokeVolume.BlocksSight(from, to);
+
         sealed class Comparer : IComparer<RaycastHit>
         {
             public static readonly Comparer Instance = new Comparer();

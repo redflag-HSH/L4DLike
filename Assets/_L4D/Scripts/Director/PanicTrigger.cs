@@ -7,6 +7,7 @@ namespace L4D
     // 크레센도 장치 (무전기/리프트 버튼 등): E 로 작동 → 패닉 이벤트. 한 번만 쓸 수 있다 (사용 여부는 복제)
     public class PanicTrigger : Interactable
     {
+        public override Vector3 GesturePoint => TriggerCenter(); // 손은 장치 가운데로
         public string message = "구조 요청! 버텨라!";
         [Tooltip("연결된 크레센도 셔터 (선택)")]
         public CrescendoGate gate;

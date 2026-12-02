@@ -22,8 +22,8 @@ namespace L4D.EditorTools
             Block(c.level, "SR1_Upper", -9f, -12f, 9f, -1.7f, 3.45f, 9f, m.beige);
             Transform props = new GameObject("SR1_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.fireAxe);
-            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.fireAxe, c.db.pumpShotgun, c.db.baseballBat, c.db.machete);
+            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
             SaferoomGear(props, m, c.db, "Armor_Light", "Belt_Sidearm", "Belt_Sidearm"); // 인벤토리 장비
 
@@ -87,6 +87,7 @@ namespace L4D.EditorTools
             Crates(s, m, new Vector3(-7.8f, 0.15f, 12f));
             Crates(s, m, new Vector3(7.2f, 0.15f, 44f));
             Box(s, "BusStop", new Vector3(-7.6f, 1.3f, 38f), new Vector3(1.2f, 2.3f, 3.5f), m.metal);
+            KeyFactory.PlaceKey(s, KeyCatalog.Red, new Vector3(-8.55f, 0.15f, 36.7f), 70f); // 정류장 뒤 (안뜰 녹슨 창고 열쇠)
 
             for (float z = 4f; z < 62f; z += 16f)
             {
@@ -115,7 +116,12 @@ namespace L4D.EditorTools
             Building(a, m, "CourtW_S", 22f, 30f, 30f, 54f, 10f, m.beige);
             Building(a, m, "CourtS", 30f, 36f, 60f, 46f, 9f, m.concrete, float.NaN, 46f);
             Building(a, m, "CourtE", 52f, 46f, 66f, 72f, 11f, m.brick, 52f);
-            Box(a, "Shed", new Vector3(47f, 1.4f, 52f), new Vector3(4f, 2.8f, 3f), m.rust);
+            // 녹슨 창고: 빨간 열쇠로 잠김 (열쇠 = 거리 A 버스 정류장 뒤). 안 = GSR · 구급상자 · 진통제 · 화염병 (선택 보급 — 흐름 경로 밖)
+            KeyFactory.LockedRoom(c.level, c.dyn, "KeyShed", 44.6f, 49.2f, 49.8f, 53.6f, true, 46.4f, 47.8f, KeyCatalog.Red, m.floor, m.rust, m.metal);
+            Transform shed = new GameObject("KeyShedLoot").transform;
+            shed.SetParent(a, false);
+            WeaponTable(shed, m, new Vector3(45.3f, 0f, 51.4f), c.db.assaultRifle);
+            ItemTable(shed, m, new Vector3(49.1f, 0f, 51.4f), new[] { ItemType.Medkit, ItemType.Pills }, ThrowableType.Molotov);
             Box(a, "Fence1", new Vector3(38f, 1f, 60f), new Vector3(6f, 2f, 0.12f), m.metal, 0f);
             Crates(a, m, new Vector3(33f, 0f, 49f));
             Car(a, m, new Vector3(44f, 0f, 64f), 95f);
@@ -160,9 +166,9 @@ namespace L4D.EditorTools
             Box(w, "ForkliftBody", new Vector3(50.5f, 0.9f, 80f), new Vector3(1.4f, 1.8f, 2.4f), m.stripe, 25f);
 
             // 아이템: T2 무기, 탄약, 진통제, 구급상자
-            WeaponTable(w, m, new Vector3(35.2f, 0f, 80f), c.db.assaultRifle, c.db.huntingRifle);
+            WeaponTable(w, m, new Vector3(35.2f, 0f, 80f), c.db.assaultRifle, c.db.fireAxe, c.db.huntingRifle, c.db.machete);
             AmmoPile(w, m, new Vector3(35.6f, 0f, 84f));
-            ItemTable(w, m, new Vector3(58.8f, 0f, 84f), ItemType.Pills, ItemType.Pills, ItemType.Medkit);
+            ItemTable(w, m, new Vector3(58.8f, 0f, 84f), new[] { ItemType.Pills, ItemType.Pills, ItemType.Medkit, ItemType.Medkit }, ThrowableType.Molotov, ThrowableType.PipeBomb);
 
             for (int i = 0; i < 4; i++)
                 PointLight(w, "WarehouseLight", new Vector3(i % 2 == 0 ? 41f : 53f, h - 0.6f, 78f + i * 9f), new Color(0.75f, 0.85f, 1f), 20f, 4f, i == 3, i == 3);
@@ -170,6 +176,8 @@ namespace L4D.EditorTools
             CrescendoGate gate = Gate(c, "CrescendoGate", new Vector3(47f, 2f, z1 + t * 0.5f), new Vector3(6f, 4f, 0.25f), m.shutter,
                 new Vector3(0f, 3.4f, 0f), 40f);
             PanicButton(w, m, new Vector3(52f, 1.3f, z1 - 0.25f), 180f, "셔터 개방 버튼 누르기", "셔터가 열리는 소리에 호드가 몰려온다!", gate, 4);
+            // 거치 무기: 창고 가운데 미니건 (한 바퀴 — 크레센도 호드가 사방에서)
+            Mounted(c, MountedType.Minigun, new Vector3(46f, 0f, 100.5f), 0f, 180f);
 
             Hint(c.events, new Vector3(47f, 1.5f, 76f), new Vector3(8f, 3f, 5f), "창고 북쪽 셔터 옆 버튼으로 셔터를 열어라");
             Hint(c.events, new Vector3(49f, 1.5f, 108f), new Vector3(10f, 3f, 6f), "버튼을 누르면 호드가 몰려온다. 준비하고 눌러라!");

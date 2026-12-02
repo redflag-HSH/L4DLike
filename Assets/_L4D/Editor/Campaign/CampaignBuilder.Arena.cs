@@ -124,6 +124,7 @@ namespace L4D.EditorTools
             b.transform.localScale = new Vector3(0.6f, 0.5f, 0.6f);
             b.GetComponent<Renderer>().sharedMaterial = m.barrel;
             b.isStatic = true;
+            EnvMeshes.MakeDrum(b);
         }
 
         // 다시 생기는 줍기 (count 1 + respawnTime)
@@ -140,6 +141,9 @@ namespace L4D.EditorTools
 
         static void ArenaItem(Transform parent, Vector3 pos, ItemType type, float respawn) =>
             L4DSceneBuilder.Item(parent, type, pos + Vector3.up * 0.02f, 1).respawnTime = respawn;
+
+        static void ArenaThrow(Transform parent, Vector3 pos, ThrowableType type, float respawn) =>
+            L4DSceneBuilder.Throwable(parent, type, pos + Vector3.up * 0.02f, 1).respawnTime = respawn;
 
         static void ArenaGear(Transform parent, GameDatabase db, Vector3 pos, string id, float respawn)
         {
@@ -185,7 +189,9 @@ namespace L4D.EditorTools
             Box(props, "Pallets", MP(s, -11.5f, 0.55f, -9.8f), new Vector3(1.2f, 1.1f, 1.2f), m.pallet);
             AmmoPile(props, m, MP(s, -13f, 0f, -10.6f));
             ArenaItem(props, MP(s, -27f, 0f, 9.2f), ItemType.Medkit, 40f);
+            ArenaThrow(props, MP(s, -26.2f, 0f, 9.2f), ThrowableType.Frag, 45f);
             ArenaItem(props, MP(s, -21f, 0f, -9f), ItemType.Pills, 25f);
+            ArenaThrow(props, MP(s, -20.2f, 0f, -9f), ThrowableType.Smoke, 40f);
 
             // ---- 북쪽 마당: 컨테이너 두 줄 (골목 z 15.3~20.7) + 벽 쪽 길 ----
             Container(props, m, MP(s, -27f, 0f, 14f), MY(s, 90f), true, 1);

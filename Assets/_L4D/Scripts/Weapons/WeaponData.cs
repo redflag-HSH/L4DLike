@@ -104,6 +104,24 @@ namespace L4D
         [Tooltip("한 번에 맞히는 최대 대상 수")]
         public int meleeMaxTargets = 5;
 
+        [Header("Mounted (거치 무기 — MountedGun 이 쓰는 데이터. 탄약 대신 과열, GameDatabase.mounted)")]
+        public bool mounted;
+        [Tooltip("한 발마다 오르는 과열 (0~1, 1 = 과열 — 식을 때까지 못 쏨)")]
+        public float heatPerShot = 0.01f;
+        [Tooltip("초당 식는 양 (마지막 사격 뒤 coolDelay 가 지나면)")]
+        public float coolRate = 0.3f;
+        public float coolDelay = 0.4f;
+        [Tooltip("과열되면 이 값까지 식어야 다시 쏜다")]
+        [Range(0f, 0.9f)] public float overheatResume = 0.2f;
+        [Tooltip("총열 회전 (미니건): 이 시간 동안 돌아야 쏘기 시작한다 (0 = 바로)")]
+        public float spinUpTime;
+        [Tooltip(">0 = 유탄 발사 (히트스캔 대신 ThrowableType.Grenade40 투사체를 이 속도로, m/s)")]
+        public float launchSpeed;
+        [Tooltip("연사 소리를 한 발씩이 아니라 루프로 (미니건 — sounds.fireLoop)")]
+        public bool loopFireSound;
+        [Tooltip("트레이서를 그리는 간격 (n 발마다 한 번)")]
+        [Min(1)] public int tracerEvery = 1;
+
         [Header("Audio (AudioFactory 가 매 빌드 덮어씀)")]
         public WeaponSounds sounds = new WeaponSounds();
 
@@ -127,11 +145,22 @@ namespace L4D
         public SoundDef reloadStart;
         public SoundDef reloadMid;
         public SoundDef reloadEnd;
+        [Tooltip("장전 손잡이·슬라이드를 당기기 시작할 때 (WeaponArmPose.charge.y — 장전 손잡이가 있는 총만, 놓는 소리는 reloadEnd)")]
+        public SoundDef chargePull;
         [Tooltip("샷건: 한 발 넣을 때마다")]
         public SoundDef shellInsert;
         [Tooltip("발사 후 cycleDelay 뒤에 재생 (펌프 액션)")]
         public SoundDef cycle;
         public float cycleDelay = 0.3f;
+        [Header("거치 무기")]
+        [Tooltip("연사 루프 (미니건 — WeaponData.loopFireSound)")]
+        public SoundDef fireLoop;
+        public SoundDef spinUp;
+        public SoundDef spinDown;
+        [Tooltip("과열됐을 때 (증기 쉭)")]
+        public SoundDef overheat;
+        [Tooltip("붙잡을 때 / 놓을 때 (철컥)")]
+        public SoundDef mount;
     }
 
     // 무기 1정의 런타임 탄약 상태

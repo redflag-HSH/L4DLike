@@ -6,7 +6,7 @@ namespace L4D
     // 생존자는 여기서만 스폰한다(챕터 시작·재시작). 봇의 따라잡기 순간이동은 스폰이 아니라 이동이라 별개(SurvivorBot.TryTeleportNear)
     public class TeamSpawn : MonoBehaviour
     {
-        [Tooltip("슬롯별 시작 주무기 (비우면 권총만, 캠페인 규칙)")]
+        [Tooltip("슬롯별 시작 주무기 (비우면 권총만 — 2026-12-01 부터 협동 씬은 모두 비움: 캠페인·오픈 미션·테스트 야드)")]
         public WeaponData[] startPrimary = new WeaponData[4];
 
         public Transform Point(int slot)

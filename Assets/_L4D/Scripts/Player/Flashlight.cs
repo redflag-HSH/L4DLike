@@ -7,6 +7,8 @@ namespace L4D
     // 팀원 구별: 다른 사람 화면에는 슬롯 색의 빛줄기(가산 블렌드 원뿔)와 렌즈가 보이고, 빛도 슬롯 색이 살짝 섞인다.
     // 네트워크: 켜짐 상태는 소유자 쓰기 NetworkVariable (봇은 서버가 리더의 손전등을 따라 켠다).
     //   그림자는 비용 때문에 내 손전등만 (L4D 와 같은 방식), 빛줄기는 내 화면에선 숨긴다 (시야를 뿌옇게 하지 않게).
+    // 실행 순서 125: SurvivorModel(120)이 조준 피벗을 어깨로 옮긴 뒤 — 거치 무기를 잡은 동안 손전등을 그 총에 옮겨 단다
+    [DefaultExecutionOrder(125)]
     public class Flashlight : NetBehaviour
     {
         public Light spot;
@@ -31,11 +33,24 @@ namespace L4D
         float _beamFade = -1f;
         static Mesh _cone;
         static Camera _cam;
+        // 거치 무기를 잡은 동안: 손전등(빛·렌즈·빛줄기 묶음)을 거치 무기 총 몸통 오른쪽에 (총구 방향을 비춤). 내리면 원래 자리(조준 피벗)로
+        static readonly Vector3 MountOffset = new Vector3(0.13f, 0.07f, 0.3f);
+        Transform _root;
+        Vector3 _rootLocalPos;
+        Quaternion _rootLocalRot;
+        bool _rootMoved;
 
         void Awake()
         {
             _survivor = GetComponent<Survivor>();
             _mpb = new MaterialPropertyBlock();
+            _root = spot != null ? spot.transform : null; // "Flashlight" 묶음 (빛이 그 자체에, 렌즈·빛줄기는 자식)
+            if (_root == transform) _root = null;
+            if (_root != null)
+            {
+                _rootLocalPos = _root.localPosition;
+                _rootLocalRot = _root.localRotation;
+            }
             if (beam != null)
             {
                 var mf = beam.GetComponent<MeshFilter>();
@@ -81,6 +96,23 @@ namespace L4D
             UpdateBeamFade();
         }
 
+        void LateUpdate()
+        {
+            if (_root == null) return;
+            MountedGun g = _survivor != null && _survivor.Weapons != null ? _survivor.Weapons.Mount : null;
+            if (g != null && g.pitchPivot != null)
+            {
+                _root.SetPositionAndRotation(g.pitchPivot.TransformPoint(MountOffset), g.pitchPivot.rotation);
+                _rootMoved = true;
+            }
+            else if (_rootMoved)
+            {
+                _root.localPosition = _rootLocalPos;
+                _root.localRotation = _rootLocalRot;
+                _rootMoved = false;
+            }
+        }
+
         // 카메라가 빛줄기 원뿔 안이나 근처에 들어오면(팀원이 나를 비추면) 화면 전체가 뿌옇게 덮이지 않게 흐린다
         void UpdateBeamFade()
         {
@@ -119,11 +151,11 @@ namespace L4D
         void Apply(bool on)
         {
             bool mine = _survivor != null && _survivor.IsMine;
-            int slot = _survivor != null ? _survivor.Slot : 0;
-            if (_visualInit && slot == _appliedSlot && spot != null && spot.enabled == on && (spot.shadows != LightShadows.None) == (on && mine))
+            int look = _survivor != null ? _survivor.Slot * 100000 + _survivor.LookVersion : 0; // 슬롯이나 고른 색이 바뀌면 다시 칠한다
+            if (_visualInit && look == _appliedSlot && spot != null && spot.enabled == on && (spot.shadows != LightShadows.None) == (on && mine))
                 return;
             _visualInit = true;
-            _appliedSlot = slot;
+            _appliedSlot = look;
             Color slotColor = _survivor != null ? _survivor.color : Color.white;
 
             if (spot != null)

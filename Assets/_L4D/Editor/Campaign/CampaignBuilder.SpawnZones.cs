@@ -15,7 +15,7 @@ namespace L4D.EditorTools
             GameObject old = GameObject.Find("SpawnZones");
             if (old != null) Object.DestroyImmediate(old);
             if (chapter == 6) OpenFieldSpawnZones();
-            else SpawnZones(chapter);
+            else SpawnZones(chapter == 17 ? 6 : chapter); // 17 = 챕터 6 "폭주 열차" (게임 번호 — 6 은 오픈 미션)
         }
 
         static void SpawnZones(int chapter)
@@ -55,6 +55,18 @@ namespace L4D.EditorTools
                     SpawnZoneBuilder.Zone(r, 7, "공사장_남", new Vector3(-47f, -8f, 132f), new Vector2(34f, 22f), CHS);
                     SpawnZoneBuilder.Zone(r, 8, "공사장_북", new Vector3(-47f, -8f, 160f), new Vector2(34f, 30f), CHS);
                     SpawnZoneBuilder.Zone(r, 9, "북쪽거리", new Vector3(-48f, -8f, 198f), new Vector2(18f, 36f), CHS);
+                    break;
+                case 6: // 폭주 열차 (갑판 1.2, 화차 길이 18 + 연결부 1.6 — 호드는 뒤따라오거나 앞 화차 안에서 나온다)
+                    SpawnZoneBuilder.Zone(r, 1, "무개화차1", new Vector3(0f, 1.2f, 28.6f), new Vector2(5f, 18f), SpawnZoneBuilder.H | SpawnZoneBuilder.S);
+                    SpawnZoneBuilder.Zone(r, 2, "유개화차", new Vector3(0f, 1.2f, 48.2f), new Vector2(5f, 18f), CHS);
+                    SpawnZoneBuilder.Zone(r, 3, "컨테이너", new Vector3(0f, 1.2f, 67.8f), new Vector2(5f, 18f), CHS);
+                    SpawnZoneBuilder.Zone(r, 4, "탱크화차", new Vector3(0f, 1.2f, 87.4f), new Vector2(5f, 18f), CH);
+                    SpawnZoneBuilder.Zone(r, 5, "차량화차", new Vector3(0f, 1.2f, 107f), new Vector2(5f, 18f), CHS);
+                    SpawnZoneBuilder.Zone(r, 6, "객차", new Vector3(0f, 1.2f, 126.6f), new Vector2(5f, 18f), CHS);
+                    SpawnZoneBuilder.Zone(r, 7, "장갑차_뒤", new Vector3(0f, 1.2f, 141.6f), new Vector2(5f, 8f), CH);
+                    SpawnZoneBuilder.Zone(r, 8, "무기고", new Vector3(0f, 1.2f, 150.6f), new Vector2(5f, 8f), SpawnZoneBuilder.H | SpawnZoneBuilder.S);
+                    SpawnZoneBuilder.Zone(r, 9, "무개화차2_탱크", new Vector3(0f, 1.2f, 165.8f), new Vector2(5f, 18f), CHST);
+                    SpawnZoneBuilder.Zone(r, 10, "지붕", new Vector3(0f, 4.35f, 185.4f), new Vector2(5f, 18f), CHST);
                     break;
                 case 4: // 쇼핑몰 (질주: 아트리움 경보 → 호드는 양옆 매장에서 쏟아져 나온다)
                     SpawnZoneBuilder.Zone(r, 1, "주차장_남", new Vector3(0f, 0f, 20f), new Vector2(76f, 14f), CHS);

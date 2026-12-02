@@ -42,6 +42,7 @@ namespace L4D
 
         public override float PoseArmsUp => CurPhase == Phase.Throw ? 1f : CurPhase == Phase.Punch ? 0.5f : 0f;
         public override float PoseArmsForward => CurPhase == Phase.Punch ? 1f : 0.35f;
+        protected override bool Omniscient => true; // 이벤트 등장 — 처음부터 끝까지 위치를 안다
 
         static readonly Collider[] Buffer = new Collider[16];
 

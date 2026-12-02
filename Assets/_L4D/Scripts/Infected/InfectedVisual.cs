@@ -26,6 +26,9 @@ namespace L4D
         public AnimationClip idle;
         public AnimationClip shamble, sprint, sprintFlail, limpL, limpR, crawl;
         public AnimationClip attackR, attackL, headbutt, crawlAttackR, crawlAttackL, crawlBite, stagger;
+        public AnimationClip roar; // 포효 (2026-12-01, 끝까지 지르면 호드)
+        public AnimationClip sleep, sleepWarn; // 잠듦 (고개를 떨군 채 꿈틀거림, 반복) / 경고 인식 (크게 꿈틀 → 멈춰 섬) — 2026-12-01
+        public AnimationClip leap; // 링크 건너기 (웅크렸다 몸을 날려 팔을 뻗고 착지) — 2026-12-01
 
         [Header("Procedural correction")]
         [Tooltip("팔 휘두름 노이즈 최대 각도 (도). 달릴수록 커진다")]
@@ -43,7 +46,7 @@ namespace L4D
             new Color(0.3f, 0.22f, 0.22f), new Color(0.22f, 0.3f, 0.24f), new Color(0.5f, 0.45f, 0.3f),
         };
 
-        enum C { Idle, Shamble, Sprint, SprintFlail, LimpL, LimpR, Crawl, AttackR, AttackL, Headbutt, CrawlAttackR, CrawlAttackL, CrawlBite, Stagger, Count }
+        enum C { Idle, Shamble, Sprint, SprintFlail, LimpL, LimpR, Crawl, AttackR, AttackL, Headbutt, CrawlAttackR, CrawlAttackL, CrawlBite, Stagger, Roar, Sleep, SleepWarn, Leap, Count }
         const int Locomotion = (int)C.Crawl; // 0~Crawl = 보행 주기를 공유하는 루프 클립
 
         PlayableGraph _graph;
@@ -91,18 +94,37 @@ namespace L4D
             transform.localScale = new Vector3(scale, scale * Range(0.96f, 1.04f), scale);
             if (shirtRenderer != null)
             {
-                var mpb = new MaterialPropertyBlock();
-                mpb.SetColor("_BaseColor", shirtColors[rng.Next(shirtColors.Length)] * Range(0.8f, 1.1f));
-                shirtRenderer.SetPropertyBlock(mpb);
+                _shirt = shirtColors[rng.Next(shirtColors.Length)] * Range(0.8f, 1.1f);
+                _shirtBiled = false;
+                ApplyShirt();
             }
             _cadence = Range(0.9f, 1.18f);
             _flailBias = Range(0f, 1f);
             _flailAmp = Range(0.75f, 1.45f);
         }
 
+        // 풀에서 다시 꺼낼 때 (각 피어): 잘린 자리·피격 반동·가중치를 처음대로. reseed = 오프라인이면 체격·셔츠 색을 새로 (온라인은 OnNetworkSpawn 이 id 로)
+        public void ResetForReuse(bool reseed)
+        {
+            if (reseed) Init(Random.Range(0, int.MaxValue));
+            foreach (GameObject s in stumps)
+                if (s != null) s.SetActive(false);
+            System.Array.Clear(_w, 0, _w.Length);
+            _w[(int)C.Idle] = 1f;
+            if (_mixer.IsValid())
+                for (int i = 0; i < _w.Length; i++) _mixer.SetInputWeight(i, _w[i]);
+            System.Array.Clear(_rOff, 0, _rOff.Length);
+            System.Array.Clear(_rVel, 0, _rVel.Length);
+            _skipDt = 0f;
+            _lean = Vector2.zero;
+            _lastYaw = transform.eulerAngles.y;
+            _lastSpeed = 0f;
+        }
+
         void BuildGraph()
         {
-            AnimationClip[] src = { idle, shamble, sprint, sprintFlail, limpL, limpR, crawl, attackR, attackL, headbutt, crawlAttackR, crawlAttackL, crawlBite, stagger };
+            AnimationClip[] src = { idle, shamble, sprint, sprintFlail, limpL, limpR, crawl, attackR, attackL, headbutt, crawlAttackR, crawlAttackL, crawlBite, stagger, roar != null ? roar : stagger,
+                sleep != null ? sleep : idle, sleepWarn != null ? sleepWarn : idle, leap != null ? leap : stagger };
             foreach (AnimationClip c in src)
                 if (c == null) return; // 클립이 없으면 바인드 자세 그대로 (빌더를 다시 돌릴 것)
 
@@ -128,17 +150,26 @@ namespace L4D
         }
 
         // 갱신 빈도 (미리 깔린 좀비가 많아져서): 평온한 좀비가 화면 밖이면 0.25초, 카메라에서 35m 밖이면 1/12초마다만 평가 (그 사이 자세 유지)
+        // AI LOD (CommonInfected.LodEnabled): 추적 중이어도 카메라에서 40m 밖이거나, 화면 밖이면서 20m 밖이면 15Hz
+        //   (그 거리에선 팔다리 판정 위치 차이가 몇 cm — 가까운 좀비는 늘 매 프레임)
         float _skipDt;
         Renderer _lodRenderer;
         static ThirdPersonCamera _cam;
 
         bool Throttled(float pending)
         {
-            if (!ai.IsCalm) return false;
             if (_lodRenderer == null) _lodRenderer = GetComponentInChildren<Renderer>();
-            if (_lodRenderer != null && !_lodRenderer.isVisible) return pending < 0.25f;
             if (_cam == null) _cam = FindAnyObjectByType<ThirdPersonCamera>();
-            if (_cam != null && (_cam.transform.position - transform.position).sqrMagnitude > 35f * 35f) return pending < 1f / 12f;
+            bool visible = _lodRenderer == null || _lodRenderer.isVisible;
+            float d2 = _cam != null ? (_cam.transform.position - transform.position).sqrMagnitude : 0f;
+            if (ai.IsCalm)
+            {
+                if (!visible) return pending < 0.25f;
+                if (d2 > 35f * 35f) return pending < 1f / 12f;
+                return false;
+            }
+            if (!CommonInfected.LodEnabled) return false;
+            if (d2 > 40f * 40f || (!visible && d2 > 20f * 20f)) return pending < 1f / 15f;
             return false;
         }
 
@@ -146,8 +177,27 @@ namespace L4D
         static readonly Unity.Profiling.ProfilerMarker s_LateUpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.InfectedVisual.LateUpdate");
         void LateUpdate() { using (s_LateUpdateMarker.Auto()) LateUpdateBody(); }
 
+        // 담즙병에 맞은 좀비: 셔츠가 녹색 (각 피어, 복제된 담즙 시각)
+        Color _shirt;
+        bool _shirtBiled;
+        MaterialPropertyBlock _shirtMpb;
+
+        void ApplyShirt()
+        {
+            if (shirtRenderer == null) return;
+            if (_shirtMpb == null) _shirtMpb = new MaterialPropertyBlock();
+            _shirtMpb.SetColor("_BaseColor", _shirtBiled ? Color.Lerp(_shirt, new Color(0.35f, 0.62f, 0.08f), 0.8f) : _shirt);
+            shirtRenderer.SetPropertyBlock(_shirtMpb);
+        }
+
         void LateUpdateBody()
         {
+            if (ai != null && ai.IsBiled != _shirtBiled)
+            {
+                _shirtBiled = !_shirtBiled;
+                ApplyShirt();
+                if (_shirtBiled) FX.Bile(transform.position + Vector3.up * 1.5f, Vector3.up);
+            }
             if (ai == null || ai.IsDead || !_graph.IsValid()) return;
             _skipDt += Time.deltaTime;
             if (_skipDt <= 0f || Throttled(_skipDt)) return;
@@ -172,7 +222,8 @@ namespace L4D
 
             // 2) 보행 가중치
             System.Array.Clear(_target, 0, _target.Length);
-            if (crawling) _target[(int)C.Crawl] = 1f;
+            if (state == CommonInfected.State.Sleep && !crawling) _target[(int)C.Sleep] = 1f;
+            else if (crawling) _target[(int)C.Crawl] = 1f;
             else if (limping)
             {
                 float m = Mathf.Clamp01(speed / 1f);
@@ -203,6 +254,28 @@ namespace L4D
                 actionW = Mathf.Clamp01(attack / 0.1f) * Mathf.Clamp01((1f - attack) / 0.25f);
                 actionT = attack;
             }
+            else if (state == CommonInfected.State.Leap && !crawling)
+            {
+                float lp = ai.LeapPhase;
+                action = (int)C.Leap;
+                actionW = Mathf.Clamp01(lp / 0.08f) * Mathf.Clamp01((1f - lp) / 0.12f);
+                actionT = lp;
+            }
+            else if (state == CommonInfected.State.Sleep && !crawling && ai.SleepWarnElapsed >= 0f)
+            {
+                // 경고 인식: 크게 꿈틀(클립 앞부분) → 마지막 자세로 멈춰 선다 (용서가 끝나면 꿈틀거림으로 섞여 돌아감)
+                float e = ai.SleepWarnElapsed;
+                action = (int)C.SleepWarn;
+                actionW = Mathf.Clamp01(e / 0.06f);
+                actionT = Mathf.Clamp01(e / Mathf.Max(0.1f, _lengths[(int)C.SleepWarn]));
+            }
+            else if (ai.CurrentState == CommonInfected.State.Roar && !crawling)
+            {
+                float r = ai.RoarPhase;
+                action = (int)C.Roar;
+                actionW = Mathf.Clamp01(r / 0.08f) * Mathf.Clamp01((1f - r) / 0.12f);
+                actionT = r;
+            }
             else if (ai.StaggerAmount > 0f && !crawling)
             {
                 float s = ai.StaggerAmount;
@@ -231,6 +304,9 @@ namespace L4D
                 float u = i == (int)C.Idle ? Mathf.Repeat(_idleTime / _lengths[i], 1f) : _cycle;
                 _clips[i].SetTime(u * _lengths[i]);
             }
+            // 잠든 좀비의 꿈틀거림 (개체마다 다른 시점부터 반복)
+            if (_w[(int)C.Sleep] > 0.001f)
+                _clips[(int)C.Sleep].SetTime(Mathf.Repeat(_idleTime, _lengths[(int)C.Sleep]));
             if (action >= 0) _clips[action].SetTime(actionT * _lengths[action]);
             _graph.Evaluate(0f);
 
@@ -240,7 +316,7 @@ namespace L4D
             float t = Time.time * flailFrequency * _cadence;
             // 팔: 달릴수록 크게, 몸 바깥으로 (부위 사격 유도). 한 팔만 남으면 그 팔이 더 크게 휘두른다
             float amp = flailAngle * _flailAmp * calm * (armsLost == 1 ? 1.4f : 1f) *
-                        (crawling ? 0.25f : chasing ? 0.35f + 0.9f * speed01 : 0.25f);
+                        (crawling ? 0.25f : chasing ? 0.35f + 0.9f * speed01 : state == CommonInfected.State.Sleep ? 0.08f : 0.25f);
             if (amp > 0.01f)
             {
                 Post(armL, new Vector3(N(0, t) * amp, N(6, t) * amp * 0.3f, -Mathf.Abs(N(1, t)) * amp * 0.9f));

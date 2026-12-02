@@ -15,10 +15,14 @@ namespace L4D
             public float health, tempHealth;
             public int incapCount;
             public bool medkit, pills;
+            public ThrowableType throwable;
             public WeaponData primary;
             public int magazine, reserve;
             public WeaponData melee; // 보조 슬롯의 근접무기 (권총이면 null)
             public GearData armor, backpack, belt; // 인벤토리 (사망하면 잃는다)
+            public ulong bag;                      // 가방 내용물 (ItemCatalog 압축)
+            public BagWeaponNet bagWeapon;         // 무기 가방의 무기 칸 (총 + 남은 탄)
+            public int lockpicks;                  // 지닌 락픽 (2026-12-01)
             public float shield;
             public bool pistol;                    // 권총 탄 (2026-10-08 부터 권총도 예비탄이 유한)
             public int pistolMag, pistolReserve;
@@ -61,6 +65,7 @@ namespace L4D
                     {
                         st.medkit = s.Items.HasMedkit;
                         st.pills = s.Items.HasPills;
+                        st.throwable = s.Items.Throwable;
                     }
                     if (s.Inventory != null)
                     {
@@ -68,6 +73,9 @@ namespace L4D
                         st.backpack = s.Inventory.Backpack;
                         st.belt = s.Inventory.Belt;
                         st.shield = s.Inventory.Shield;
+                        st.bag = s.Inventory.Bag;
+                        st.bagWeapon = s.Inventory.BagWeaponState;
+                        st.lockpicks = s.Inventory.Lockpicks;
                     }
                     WeaponData sec = s.Weapons != null ? s.Weapons.CarriedSecondary : null;
                     if (sec != null && sec.melee) st.melee = sec;
@@ -116,9 +124,14 @@ namespace L4D
             {
                 if (st.medkit) s.Items.Give(ItemType.Medkit);
                 if (st.pills) s.Items.Give(ItemType.Pills);
+                if (st.throwable != ThrowableType.None) s.Items.Give(st.throwable);
             }
             // 장비 먼저 (방탄복 여분 탄창이 예비탄 최대치에 들어가야 아래 탄약이 잘리지 않음)
-            if (s.Inventory != null) s.Inventory.ApplyCarried(st.armor, st.backpack, st.belt, st.shield);
+            if (s.Inventory != null)
+            {
+                s.Inventory.ApplyCarried(st.armor, st.backpack, st.belt, st.shield, st.bag, st.bagWeapon);
+                s.Inventory.ServerSetLockpicks(st.lockpicks);
+            }
             // 근접무기 먼저 (지급하면 그 슬롯을 꺼내므로 주무기를 나중에)
             if (st.melee != null && s.Weapons != null) s.Weapons.Give(st.melee);
             if (st.primary != null && s.Weapons != null)

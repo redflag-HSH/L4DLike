@@ -51,11 +51,25 @@ namespace L4D
         public SoundDef pickupAmmo;
         public SoundDef pickupItem;
         public SoundDef flashlightClick;
+        public SoundDef inventoryOpen;   // 인벤토리 열기·닫기 = 가방 지퍼 (InventoryView)
+        public SoundDef inventoryClose;
+
+        [Header("투척물")]
+        public SoundDef grenadePin;     // 핀 뽑기 (수류탄·연막탄·파이프 폭탄 — 팔을 젖힐 때)
+        public SoundDef lighterFlick;   // 화염병 심지에 불붙이기
+        public SoundDef grenadeBounce;  // 금속 통이 바닥에 튕김
+        public SoundDef explosion;      // 수류탄·파이프 폭탄 폭발
+        public SoundDef pipeBeep;       // 파이프 폭탄 삐삐
+        public SoundDef smokePop;       // 연막탄 터짐 + 쉬익
+        public SoundDef glassBreak;     // 병 깨짐 (화염병·담즙병)
+        public SoundDef fireIgnite;     // 화염병 불이 확 붙음
 
         [Header("Common Infected")]
         public SoundDef zombieGroan;
         public SoundDef zombieSnarl;
         public SoundDef zombieAlert;
+        public SoundDef zombieRoar;      // 포효 (발견한 좀비가 서서 지르면 호드 — 2026-12-01 좀비 개편)
+        public SoundDef zombieSleepWarn;  // 잠든 좀비가 경고 인식할 때 짧게 그르렁 (크게 꿈틀 → 멈춰 섬)
         public SoundDef zombieAttack;
         public SoundDef zombieHit;
         public SoundDef zombieStagger;
@@ -97,6 +111,12 @@ namespace L4D
         public SoundDef carAlarm;
         public SoundDef doorOpen;
         public SoundDef doorClose;
+        public SoundDef doorLocked;  // 열쇠로 잠긴 문 손잡이 덜컥 (열쇠 없이 E)
+        public SoundDef doorUnlock;  // 열쇠를 돌려 자물쇠가 풀림
+        public SoundDef keyPickup;   // 열쇠 줍기 (짤랑)
+        public SoundDef lockpickFiddle; // 락픽: 자물쇠에 도구를 꽂아 더듬음 (시작)
+        public SoundDef lockpickTick;   // 락픽: 피스가 원판 홈을 지나 딸깍 (하는 사람만)
+        public SoundDef lockpickSnap;   // 락픽 실패: 픽이 튕겨 스프링 쇳소리 (소음)
         public SoundDef shutterMotor;
         public SoundDef shutterStop;
         public SoundDef panicButton;
@@ -106,6 +126,7 @@ namespace L4D
         public SoundDef boatHorn;
         public SoundDef boatEngine;  // 구조 보트 엔진 (루프)
         public SoundDef heliRotor;   // 구조 헬기 로터 (루프, 오픈 미션)
+        public SoundDef trainLoop;   // 달리는 열차 주행음 (루프, 챕터 6)
 
         [Header("Music / Ambience (2D)")]
         public AudioClip ambience;

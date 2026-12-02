@@ -20,6 +20,8 @@ namespace L4D
         readonly NetworkVariable<NetworkBehaviourReference> _hold = new NetworkVariable<NetworkBehaviourReference>(default, Everyone, ServerWrite);
         readonly NetworkVariable<float> _holdStart = new NetworkVariable<float>(0f, Everyone, ServerWrite);
         readonly NetworkVariable<float> _holdDuration = new NetworkVariable<float>(0f, Everyone, ServerWrite);
+        // 마지막 즉시 사용의 손짓 (서버가 사용한 순간 씀 → 모든 피어가 같은 동작)
+        readonly NetworkVariable<GestureNet> _gesture = new NetworkVariable<GestureNet>(default, Everyone, ServerWrite);
 
         public Interactable Focus { get; private set; }
         public WeaponHandler Weapons { get; private set; }
@@ -43,18 +45,38 @@ namespace L4D
         // 소유자 클라이언트: 시작 요청을 보냈다
         bool _sentBegin;
         SurvivorHealth _health;
+        SurvivorMotor _motor;
+        SurvivorInventory _inventory;
         static readonly Collider[] Buffer = new Collider[24];
 
         void Awake()
         {
             Weapons = GetComponent<WeaponHandler>();
             _health = GetComponent<SurvivorHealth>();
+            _inventory = GetComponent<SurvivorInventory>();
+            _motor = GetComponent<SurvivorMotor>();
+        }
+
+        // 손짓하는 동안 몸을 대상 쪽으로 돌린다 (옆에 있는 물건에 왼손이 가슴을 가로질러 뻗지 않게).
+        // 몸 방향은 소유자(플레이어 = 그 클라이언트, 봇 = 서버)가 정하고 NetworkTransform 으로 퍼진다. 움직이는 중·파쿠르·엎드림엔 안 돌린다
+        void LateUpdate()
+        {
+            if (!Owner || !CanAct || !GetGesture(out Vector3 p, out _, out float w, out _) || w < 0.05f) return;
+            if (_motor != null && (_motor.IsParkouring || _motor.InDive || new Vector2(_motor.Velocity.x, _motor.Velocity.z).sqrMagnitude > 1f)) return;
+            Vector3 to = p - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.04f) return;
+            float cur = transform.eulerAngles.y, target = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+            if (Mathf.Abs(Mathf.DeltaAngle(cur, target)) < 8f) return;
+            transform.rotation = Quaternion.Euler(0f, Mathf.MoveTowardsAngle(cur, target, 300f * w * Time.deltaTime), 0f);
         }
 
         void Update()
         {
             if (readInput) UpdateInput();
             else Focus = null;
+
+            UpdateGesture();
 
             // 서버: 플레이어 입력으로 시작한 홀드 진행
             if (Auth && _holdTarget != null && _inputHold)
@@ -67,7 +89,14 @@ namespace L4D
         void UpdateInput()
         {
             InteractHighlight.Ensure(); // 내 생존자의 포커스/주변 물건 하이라이트 (로컬)
-            if (!CanAct || PauseMenu.BlocksInput)
+            // 거치 무기를 잡은 동안 E 는 내리기 (PlayerController) — 방금 내린 E 로 다시 붙잡지 않게 잠깐 더
+            if (Weapons != null && (Weapons.Mounted || Weapons.JustDismounted))
+            {
+                Focus = null;
+                if (IsHolding || _sentBegin) RequestCancel();
+                return;
+            }
+            if (!CanAct || PauseMenu.BlocksInput || LockpickGame.Active)
             {
                 Focus = null;
                 if (IsHolding || _sentBegin) RequestCancel();
@@ -82,6 +111,14 @@ namespace L4D
                 return;
             }
             if (Focus == null || !input.Pressed(input.Interact)) return;
+            if (Focus.UseLocally)
+            {
+                Focus.LocalInteract(this);
+                Predict(Focus);
+                if (IsSpawned) GestureRpc(Focus.GesturePoint, (byte)Focus.Motion); // 다른 사람 화면에도 누르는 손
+                return;
+            }
+            if (Focus.holdDuration <= 0f) Predict(Focus); // 즉시 사용: 서버 답을 기다리지 않고 손을 뻗는다
             RequestBegin(Focus);
         }
 
@@ -126,6 +163,10 @@ namespace L4D
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         void CancelRpc() => CancelHold();
 
+        // 각 피어에서 바로 쓴 대상(로비 시설)의 손짓만 서버로 (모습만, 게임 규칙 없음)
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        void GestureRpc(Vector3 point, byte kind) => ServerGesture(point, (InteractMotion)kind);
+
         // ---------------- Server ----------------
 
         // 봇/서버에서: 즉시 사용하거나 홀드 시작
@@ -134,7 +175,10 @@ namespace L4D
             if (!Auth || target == null || !CanAct || !target.CanInteract(this)) return;
             if (target.holdDuration <= 0f)
             {
+                Vector3 point = target.GesturePoint; // 줍기는 Interact 뒤에 숨거나 사라질 수 있어 먼저
+                InteractMotion motion = target.Motion;
                 target.Interact(this);
+                ServerGesture(point, motion);
                 return;
             }
             CancelHold();
@@ -186,6 +230,90 @@ namespace L4D
             _inputHold = false;
             if (IsSpawned && IsServer) _hold.Value = default;
         }
+
+        // ---------------- 손짓 (상호작용 모션) ----------------
+        // 즉시 사용 = 짧은 손짓 한 번(잡기 0.62초 · 누르기 0.5초), 홀드(장치·무전기 — 소생 빼고) = 하는 동안 왼손이 장치를 만진다(Work).
+        // 서버가 _gesture 를 쓰면 모든 피어가 재생하고, 조종하는 플레이어는 E 를 누른 순간 미리 재생한다(그 뒤 오는 서버 값은 건너뜀).
+        // 그리는 쪽은 SurvivorModel(왼손 IK·상체 숙임·무릎 굽힘), 총 내리기는 WeaponHandler
+        public const float GrabTime = 0.62f, PressTime = 0.5f;
+        float _gStart = -10f, _predictedAt = -10f, _lastGestureStart = -1f, _work;
+        Vector3 _gPoint, _workPoint;
+        InteractMotion _gKind, _workKind = InteractMotion.Work;
+
+        void ServerGesture(Vector3 point, InteractMotion kind)
+        {
+            if (!Auth) return;
+            if (IsSpawned) _gesture.Value = new GestureNet { point = point, start = Net.Now, kind = (byte)kind };
+            else StartGesture(point, kind, 0f); // 오프라인
+        }
+
+        void Predict(Interactable target)
+        {
+            _predictedAt = Time.time;
+            StartGesture(target.GesturePoint, target.Motion, 0f);
+        }
+
+        void StartGesture(Vector3 point, InteractMotion kind, float age)
+        {
+            _gPoint = point;
+            _gKind = kind;
+            _gStart = Time.time - Mathf.Max(0f, age);
+        }
+
+        void UpdateGesture()
+        {
+            if (IsSpawned)
+            {
+                GestureNet g = _gesture.Value;
+                if (g.start != _lastGestureStart)
+                {
+                    _lastGestureStart = g.start;
+                    float age = Net.Now - g.start;
+                    bool predicted = readInput && Time.time - _predictedAt < 0.8f;
+                    if (!predicted && g.start > 0f && age < 0.5f) StartGesture(g.point, (InteractMotion)g.kind, age);
+                }
+            }
+            // 장치 홀드: 붙잡는 동안 왼손을 장치에 (소생은 두 손으로 어깨 — SurvivorModel 이 따로)
+            // 락픽: 따는 동안 두 손을 자물쇠에 (Pick — 복제된 SurvivorInventory.PickTarget)
+            Interactable hold = HoldTarget;
+            Interactable pick = _inventory != null ? _inventory.PickTarget : null;
+            bool working = pick != null || (hold != null && !(hold is ReviveTarget));
+            if (pick != null)
+            {
+                _workPoint = pick is ILockpickable l ? l.LockPoint : pick.GesturePoint;
+                _workKind = InteractMotion.Pick;
+            }
+            else if (working)
+            {
+                _workPoint = hold.GesturePoint;
+                _workKind = InteractMotion.Work;
+            }
+            _work = Mathf.MoveTowards(_work, working ? 1f : 0f, Time.deltaTime * 4f);
+        }
+
+        // 지금 손짓 (없으면 false). weight = 손이 대상까지 간 정도 0~1, phase = 한 번짜리 손짓의 진행도(조작은 시각)
+        public bool GetGesture(out Vector3 point, out InteractMotion kind, out float weight, out float phase)
+        {
+            float duration = _gKind == InteractMotion.Grab ? GrabTime : PressTime;
+            float t = (Time.time - _gStart) / duration;
+            if (t >= 0f && t < 1f)
+            {
+                point = _gPoint;
+                kind = _gKind;
+                phase = t;
+                // 뻗기 0~38% → 닿아 있음 → 60~100% 거둬들임
+                weight = t < 0.38f ? Mathf.SmoothStep(0f, 1f, t / 0.38f) : t < 0.6f ? 1f : Mathf.SmoothStep(1f, 0f, (t - 0.6f) / 0.4f);
+                return true;
+            }
+            point = _workPoint;
+            kind = _workKind;
+            phase = Time.time;
+            weight = Mathf.SmoothStep(0f, 1f, _work);
+            return weight > 0.001f;
+        }
+
+        // 손짓 동안 총구를 내린다 (WeaponHandler)
+        public bool GestureLowers => GetGesture(out _, out _, out float w, out _) && w > 0.02f;
 
         bool InRange(Interactable i, float slack = 0.5f) => (i.FocusPoint - transform.position).sqrMagnitude <= (range + slack) * (range + slack);
 

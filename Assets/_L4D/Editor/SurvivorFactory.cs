@@ -96,6 +96,16 @@ namespace L4D.EditorTools
             medkit.SetActive(false);
             GameObject pills = Part(aimPivot, PrimitiveType.Cylinder, "PillsModel", new Vector3(-0.12f, -0.08f, 0.32f), new Vector3(0.06f, 0.06f, 0.06f), pillsOrange);
             pills.SetActive(false);
+            // 투척물 (슬롯 3): 오른손에 든다 — 자리는 SurvivorItems 가 젖힘·휘두름에 맞춰 매 프레임 옮긴다
+            var throwModels = new GameObject[Throwables.Count];
+            for (int i = 1; i < Throwables.Count; i++)
+            {
+                if (!Throwables.IsItem((ThrowableType)i)) continue; // 40mm 유탄은 손에 들지 않는다
+                GameObject tm = ThrowableFactory.BuildModel((ThrowableType)i, aimPivot);
+                tm.transform.localPosition = new Vector3(0f, -0.1f, 0.3f);
+                tm.SetActive(false);
+                throwModels[i] = tm;
+            }
 
             // 손전등: 총 앞쪽에 달린 스포트라이트 + 렌즈 + 원격용 빛줄기 (Flashlight 가 켜고 끈다)
             Transform flashRoot = Empty(aimPivot, "Flashlight", new Vector3(-0.035f, -0.045f, 0.58f));
@@ -147,6 +157,7 @@ namespace L4D.EditorTools
             var items = root.AddComponent<SurvivorItems>();
             items.medkitModel = medkit;
             items.pillsModel = pills;
+            items.throwableModels = throwModels;
             root.AddComponent<SurvivorInventory>(); // 방탄복·가방·벨트
 
             var arms = root.AddComponent<ArmRig>();

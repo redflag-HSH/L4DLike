@@ -53,7 +53,11 @@ namespace L4D
         }
         public float Total => Current + TempHealth;
         public bool IsIncapacitated => (_flags.Value & FlagIncap) != 0;
-        public float IncapHealth => IsIncapacitated ? Mathf.Max(0f, _incap.Value - incapBleedRate * Mathf.Max(0f, Net.Now - _incapStamp.Value)) : 0f;
+        public float IncapHealth => IsIncapacitated ? Mathf.Max(0f, _incap.Value - BleedRate * Mathf.Max(0f, Net.Now - _incapStamp.Value)) : 0f;
+        // 다운 체력 최대·초당 출혈: PVP 다운(팀 라운드전)이면 그 모드 값, 아니면 L4D 값
+        bool PvpDown => GameRules.Pvp && GameRules.PvpDowns;
+        public float MaxIncapHealth => PvpDown ? GameRules.PvpDownHealth : maxIncapHealth;
+        float BleedRate => PvpDown ? GameRules.PvpDownBleed : incapBleedRate;
         public int IncapCount => _incapCount.Value;
         public bool IsBlackAndWhite => IncapCount >= maxIncaps;
         public bool IsDead => (_flags.Value & FlagDead) != 0;
@@ -73,6 +77,7 @@ namespace L4D
 
         // 끌면서 소생해 주는 팀원 (끌려가는 동안 스스로 몸을 돌리지 않는다). 서버에서 설정
         Survivor _draggedByLocal;
+        Survivor _self;
         public Survivor DraggedBy
         {
             get => Auth ? _draggedByLocal : Resolve<Survivor>(_draggedBy.Value);
@@ -114,6 +119,10 @@ namespace L4D
         public event Action Healed;
         // 서버: 사망 순간 (막타 정보 포함 — PVP 처치 기록·처치 피드)
         public static event Action<SurvivorHealth, DamageInfo> ServerKilled;
+        // 서버: 다운된 순간 (PVP 다운 처치 피드)
+        public static event Action<SurvivorHealth, DamageInfo> ServerDowned;
+        // 서버: 이번에 다운시킨 쪽 (출혈사하면 그 적에게 처치 — 소생·초기화하면 지움)
+        [System.NonSerialized] public GameObject DownedBy;
         // 서버: 이 시각까지 다른 생존자의 공격을 받지 않는다 (데스매치 부활 직후 보호)
         [System.NonSerialized] public float ProtectedUntil = -1f;
 
@@ -154,7 +163,7 @@ namespace L4D
 
         public override void TakeDamage(in DamageInfo info)
         {
-            if (!Auth || IsDead || info.amount <= 0f) return;
+            if (!Auth || IsDead || info.amount <= 0f || GameRules.SafeZone) return;
             float amount = info.amount;
             // 생존자끼리: 협동 = 아군 사격 10%, PVP = 적 (휴전·부활 보호 중엔 0, 팀전 같은 팀은 PvpFriendlyFire)
             if (info.attackerTeam == Team.Survivor && info.attacker != gameObject)
@@ -175,7 +184,7 @@ namespace L4D
                 return;
             }
 
-            // 방탄복 방어막 → 임시 HP → 영구 HP 순서로 깎는다 (PVP 자기장은 방어막을 무시)
+            // 방탄복 방어막 → 임시 HP → 영구 HP 순서로 깎는다 (환경 피해 Zone — 모닥불 추위 — 는 방어막을 무시)
             if (_inventory != null && info.type != DamageType.Zone) amount = _inventory.Absorb(amount);
             if (amount <= 0f)
             {
@@ -190,9 +199,9 @@ namespace L4D
 
             if (Current <= 0f && TempHealth <= 0f)
             {
-                // PVP 는 다운 없이 바로 탈락 (살려 줄 팀원이 없다)
-                if (IncapCount >= maxIncaps || GameRules.Pvp) Kill(applied);
-                else Incapacitate();
+                // PVP 는 다운 없이 바로 탈락 (살려 줄 팀원이 없다) — 팀 라운드전은 다운 (PvpDowns)
+                if (IncapCount >= maxIncaps || GameRules.Pvp && !GameRules.PvpDowns) Kill(applied);
+                else Incapacitate(applied);
             }
         }
 
@@ -247,13 +256,15 @@ namespace L4D
             RaiseFlagEvents(old, f);
         }
 
-        void Incapacitate()
+        void Incapacitate(in DamageInfo info)
         {
-            SetIncap(maxIncapHealth);
+            SetIncap(MaxIncapHealth);
             _incapCount.Value = (byte)Mathf.Min(255, IncapCount + 1);
             Current = 0f;
             SetTemp(0f);
+            DownedBy = info.attacker;
             SetFlags(true, false);
+            ServerDowned?.Invoke(this, info);
         }
 
         void Kill(in DamageInfo info)
@@ -271,6 +282,7 @@ namespace L4D
         {
             if (!Auth || !IsIncapacitated || IsDead) return;
             BeingRevivedProgress = 0f;
+            DownedBy = null;
             Current = 1f;
             SetTemp(reviveTempHealth - 1f);
             SetFlags(false, false);
@@ -309,7 +321,20 @@ namespace L4D
             base.ResetHealth();
             SetTemp(0f);
             _incapCount.Value = 0;
+            DownedBy = null;
             SetFlags(false, false);
+        }
+
+        // 서버, 스폰 전: 이번 라운드는 쉬는 생존자 (PVP 라운드전 도중에 들어온 사람) — 사망 상태로 스폰해 관전,
+        // 다음 라운드에 ResetHealth 로 살아난다. 사망 이벤트·목소리·처치 기록 없음 (스폰 메시지의 초기값이라 클라이언트도 조용함)
+        public void ServerSitOut()
+        {
+            if (!Auth) return;
+            Current = 0f;
+            SetTemp(0f);
+            SetIncap(0f);
+            _flags.Value = FlagDead;
+            _seenFlags = FlagDead;
         }
 
         // ---------------- Events from state ----------------
@@ -343,6 +368,12 @@ namespace L4D
             {
                 float speed = Total < limpThreshold ? limpSpeed : 1f;
                 if (Time.time - LastDamageTime < hitSlowTime) speed *= hitSlow;
+                // 모드 배율 (모닥불: 추위·든 장작)
+                if (GameRules.MoveScale != null)
+                {
+                    if (_self == null) _self = GetComponent<Survivor>();
+                    speed *= GameRules.MoveScale(_self);
+                }
                 _motor.SpeedMultiplier = speed;
                 _motor.InputLocked = IsIncapacitated || IsPinned;
                 SpecialInfected pinner = PinnedBy;

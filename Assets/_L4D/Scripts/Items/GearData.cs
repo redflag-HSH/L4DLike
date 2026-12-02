@@ -12,7 +12,7 @@ namespace L4D
         AmmoRetention,  // 재장전 때 탄창에 남은 탄을 버리지 않음 (기본은 남은 탄을 버리고 예비탄에서 장탄수만큼 소모)
     }
 
-    // 인벤토리 장비: 방탄복(방어막 + 여분탄) / 가방(아직 효과 없음, 자리만) / 벨트(특수 행동). 생존자마다 슬롯당 하나 (SurvivorInventory),
+    // 인벤토리 장비: 방탄복(방어막 + 여분탄) / 가방(소지품 인벤토리 — 종류별로 받는 아이템이 다르고 무게로 제한, 2026-12-01) / 벨트(특수 행동). 생존자마다 슬롯당 하나 (SurvivorInventory),
     // 줍기 = GearPickup. 네트워크 번호 = GameDatabase.gear 배열 순서. 값은 GearFactory 가 처음 만들 때만 넣는다 (인스펙터 튜닝 보존)
     [CreateAssetMenu(menuName = "L4DLike/Gear", fileName = "Gear")]
     public class GearData : ScriptableObject
@@ -29,10 +29,19 @@ namespace L4D
         [Tooltip("여분탄 추가 소지량 = 주무기 탄창 n개분 (예비탄 최대치에 더함, 무한 탄약 무기는 무관)")]
         public int extraMagazines;
 
+        [Header("가방")]
+        [Tooltip("받는 아이템: 다목적 = 전부 · 의료품 = 구급상자·진통제 · 탄약 = 투척물 · 무기 = 주무기 한 정(무기 칸) + 탄약 가방과 같은 물건 (ItemCatalog.Accepts)")]
+        public BagKind bagKind;
+        [Tooltip("담을 수 있는 무게 (kg) — 아이템 무게는 ItemCatalog.Weight")]
+        public float capacity;
+
         [Header("벨트")]
         public BeltAbility ability;
 
         public static string SlotName(GearSlot s) => s == GearSlot.Armor ? "방탄복" : s == GearSlot.Backpack ? "가방" : "벨트";
+
+        // 무기 칸이 있는 가방 (무기 가방)
+        public bool HoldsWeapon => slot == GearSlot.Backpack && bagKind == BagKind.Weapon;
 
         // 한 줄 효과 요약 (프롬프트·HUD)
         public string Summary
@@ -46,7 +55,7 @@ namespace L4D
                     case GearSlot.Belt:
                         return ability == BeltAbility.DownedPistol ? "다운·끌려갈 때 권총 사용" : ability == BeltAbility.AmmoRetention ? "재장전 때 남은 탄 보존" : "효과 없음";
                     default:
-                        return "효과 없음 · 추후 추가";
+                        return $"{ItemCatalog.KindName(bagKind)} · 용량 {capacity:0.#}kg";
                 }
             }
         }

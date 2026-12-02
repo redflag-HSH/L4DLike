@@ -51,10 +51,10 @@ namespace L4D.EditorTools
             Block(s, "SR_Upper", -12f, -14f, 12f, -1.7f, 3.45f, 9f, m.beige);
             Transform props = new GameObject("SR_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.baseballBat);
-            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.baseballBat, c.db.pumpShotgun, c.db.fireAxe, c.db.machete);
+            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
-            SaferoomGear(props, m, c.db, "Armor_AmmoRig", "Belt_Ammo", "Backpack_Small");
+            SaferoomGear(props, m, c.db, "Armor_AmmoRig", "Belt_Ammo", "Backpack_Medical");
 
             // 광장을 둘러싼 건물 (지하 공간의 천장 겸용)
             Building(s, m, "W", -32f, -14f, -20f, 60f, 12f, m.brick, -20f, float.NaN, C2Ceil);
@@ -79,6 +79,7 @@ namespace L4D.EditorTools
             Car(s, m, new Vector3(9.5f, 0f, 12f), 170f, true);
             Car(s, m, new Vector3(-12f, 0f, 15f), 20f);
             Box(s, "Kiosk", new Vector3(-13.5f, 1.2f, 1.5f), new Vector3(2.4f, 2.4f, 2.4f), m.trainStripe);
+            KeyFactory.PlaceKey(s, KeyCatalog.Blue, new Vector3(-15.3f, 0.02f, 1.0f), 25f); // 매표소 사무실 열쇠
             Box(s, "BarrierP1", new Vector3(6f, 0.5f, 4f), new Vector3(3.6f, 1f, 0.6f), m.concrete, 25f);
             Crates(s, m, new Vector3(14f, 0.15f, 2f));
             Lamp(s, m, new Vector3(-17.5f, 0.15f, 8f), true);
@@ -110,8 +111,12 @@ namespace L4D.EditorTools
                 float x = -10.8f + i * 2.4f;
                 Box(s, "Turnstile", new Vector3(x, f + 0.5f, 43f), new Vector3(1.2f, 1f, 0.5f), m.metal);
             }
-            Box(s, "TicketBooth", new Vector3(-9.5f, f + 1.25f, 36f), new Vector3(4f, 2.5f, 4f), m.trainStripe);
-            Deco(s, "BoothWindow", -7.52f, 35f, -7.45f, 37f, f + 1.1f, f + 2f, m.glass);
+            // 매표소 사무실: 파란 열쇠로 잠김 (열쇠 = 시작 광장 키오스크 뒤). 문 = 동쪽 벽 남쪽 끝 (열린 문짝이 기둥에 걸리지 않게)
+            KeyFactory.LockedRoom(s, c.dyn, "BoothOffice", -11.5f, 34f, -7.5f, 38f, KeyFactory.Side.East, 35f, 1.4f, KeyCatalog.Blue, m.tile, m.trainStripe, m.metal, f);
+            Deco(s, "BoothWindow", -7.17f, 36.3f, -7.12f, 37.6f, f + 1.1f, f + 2f, m.glass);
+            if (c.db.vector != null) WeaponTable(s, m, new Vector3(-10.9f, f, 36.6f), c.db.vector);
+            else WeaponTable(s, m, new Vector3(-10.9f, f, 36.6f), c.db.smg);
+            ItemTable(s, m, new Vector3(-9f, f, 37f), new[] { ItemType.Medkit, ItemType.Pills }, ThrowableType.Smoke);
             foreach (float x in new[] { -6f, 6f })
             foreach (float z in new[] { 36.5f, 47f })
                 Box(s, "Pillar", new Vector3(x, (f + C2Ceil) * 0.5f, z), new Vector3(0.8f, C2Ceil - f, 0.8f), m.tile);
@@ -119,7 +124,6 @@ namespace L4D.EditorTools
             Box(s, "Vending2", new Vector3(11.4f, f + 0.95f, 37f), new Vector3(1f, 1.9f, 1f), m.carBlue);
             Box(s, "Bench1", new Vector3(-11.3f, f + 0.25f, 46f), new Vector3(0.8f, 0.5f, 3f), m.metal);
             Box(s, "CeilingCollapse", new Vector3(8f, f + 0.8f, 47f), new Vector3(3f, 1.6f, 2.5f), m.rubble, 25f, 10f);
-            L4DSceneBuilder.Item(s, ItemType.Pills, new Vector3(-9.5f, f + 2.5f, 36f), 1);
 
             float ly = C2Ceil - 0.2f;
             Fluorescent(s, m, new Vector3(-6f, ly, 40f));
@@ -171,7 +175,7 @@ namespace L4D.EditorTools
                 Box(s, "Pillar", new Vector3(0f, (f + C2Ceil) * 0.5f, z), new Vector3(0.7f, C2Ceil - f, 0.7f), m.tile);
             Box(s, "Bench1", new Vector3(-1.8f, f + 0.25f, 68f), new Vector3(0.7f, 0.5f, 2.4f), m.metal);
             Box(s, "Bench2", new Vector3(1.8f, f + 0.25f, 76f), new Vector3(0.7f, 0.5f, 2.4f), m.metal);
-            WeaponTable(s, m, new Vector3(2.2f, f, 70f), c.db.assaultRifle, c.db.pumpShotgun);
+            WeaponTable(s, m, new Vector3(2.2f, f, 70f), c.db.assaultRifle, c.db.machete, c.db.pumpShotgun, c.db.fireAxe);
             AmmoPile(s, m, new Vector3(-2.1f, f, 84f));
 
             float ly = C2Ceil - 0.2f;
@@ -211,7 +215,7 @@ namespace L4D.EditorTools
             Block(s, "AlcoveW", -10.3f, 109.7f, -10f, 116.3f, t - 0.6f, C2Ceil, m.concrete);
             Block(s, "AlcoveS", -10.3f, 109.7f, -6f, 110f, t - 0.6f, C2Ceil, m.concrete);
             Block(s, "AlcoveN", -10.3f, 116f, -6f, 116.3f, t - 0.6f, C2Ceil, m.concrete);
-            ItemTable(s, m, new Vector3(-9.3f, t, 113f), ItemType.Pills, ItemType.Medkit);
+            ItemTable(s, m, new Vector3(-9.3f, t, 113f), new[] { ItemType.Pills, ItemType.Medkit, ItemType.Pills, ItemType.Medkit }, ThrowableType.PipeBomb, ThrowableType.Smoke);
             AmmoPile(s, m, new Vector3(-7.2f, t, 111f));
             EmergencyLight(s, m, new Vector3(-8f, -2.5f, 113f));
 
@@ -263,6 +267,8 @@ namespace L4D.EditorTools
             CrescendoGate gate = Gate(c, "SecurityGate", new Vector3(38f, t + 2f, 150.15f), new Vector3(6f, 4f, 0.3f), m.shutter,
                 new Vector3(0f, 3.6f, 0f), 45f, "보안 셔터가 열릴 때까지 버텨라! ({0}초)", "셔터가 열렸다! 계단으로 올라가라!");
             PanicButton(s, m, new Vector3(47.75f, t + 1.3f, 140f), -90f, "비상 발전기 가동", "발전기 소음에 호드가 몰려온다!", gate, 4);
+            // 거치 무기: 발전기실 중기관총 (정비 통로 입구 = 서쪽을 보고, 한 바퀴)
+            Mounted(c, MountedType.HeavyMG, new Vector3(38f, t, 141f), 270f, 180f);
             Deco(s, "HazardFloor", 35f, 148.5f, 41f, 150f, t, t + 0.01f, m.hazard);
 
             PointLight(s, "WorkLight1", new Vector3(32f, -2.2f, 131f), new Color(1f, 0.7f, 0.4f), 12f, 3f);

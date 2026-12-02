@@ -10,6 +10,7 @@ namespace L4D
     // 모형은 장비 종류·색으로 코드가 만드는 프리미티브 (조끼·가방·벨트)
     public class GearPickup : Interactable
     {
+        public override InteractMotion Motion => InteractMotion.Grab; // 손을 뻗어 집는다
         public GearData gear;
         [Tooltip("비어 있게 된 뒤 처음 장비가 다시 놓이는 시간 (초, 0 = 안 생김 — 데스매치 맵). 맞바꿔 내려놓은 장비가 있으면 그대로")]
         public float respawnTime;
@@ -18,6 +19,10 @@ namespace L4D
         readonly NetworkVariable<sbyte> _gearIndex = new NetworkVariable<sbyte>(-1, Everyone, ServerWrite);
         // 놓인 방탄복에 남은 방어막 (< 0 = 가득 — 새 장비). 방어막은 자동으로 차지 않으므로 벗었다 다시 입어도 그대로
         readonly NetworkVariable<float> _shield = new NetworkVariable<float>(-1f, Everyone, ServerWrite);
+        // 놓인 가방의 내용물 (ItemCatalog 압축 — 새 가방 = 비어 있음). 가방을 맞바꾸면 내용물도 그 가방과 함께 간다
+        readonly NetworkVariable<ulong> _bag = new NetworkVariable<ulong>(0UL, Everyone, ServerWrite);
+        // 놓인 무기 가방의 무기 칸 (총 + 남은 탄)
+        readonly NetworkVariable<BagWeaponNet> _bagWeapon = new NetworkVariable<BagWeaponNet>(BagWeaponNet.Empty, Everyone, ServerWrite);
 
         Transform _visual;
         GearData _shown;
@@ -61,8 +66,18 @@ namespace L4D
             var inv = who.GetComponent<SurvivorInventory>();
             GearData worn = inv != null ? inv.Get(g.slot) : null;
             string summary = g.slot == GearSlot.Armor && _shield.Value >= 0f
-                ? $"방어막 {Mathf.CeilToInt(Mathf.Min(_shield.Value, g.shield))}/{g.shield:0} · 여분 탄창 +{g.extraMagazines}" : g.Summary;
+                ? $"방어막 {Mathf.CeilToInt(Mathf.Min(_shield.Value, g.shield))}/{g.shield:0} · 여분 탄창 +{g.extraMagazines}"
+                : g.slot == GearSlot.Backpack ? BagSummary(g) : g.Summary;
             return worn != null ? $"{g.displayName} 착용 ({summary}) — {worn.displayName} 내려놓음" : $"{g.displayName} 착용 ({summary})";
+        }
+
+        // 가방 문구: 종류·용량 + 기억하는 내용물 (무기 칸의 총 먼저)
+        string BagSummary(GearData g)
+        {
+            string weapon = g.HoldsWeapon ? SurvivorInventory.Describe(_bagWeapon.Value) : "";
+            string items = _bag.Value != 0UL ? ItemCatalog.Describe(_bag.Value) : "";
+            string contents = weapon.Length > 0 && items.Length > 0 ? weapon + " · " + items : weapon + items;
+            return contents.Length > 0 ? $"{g.Summary} · {contents}" : g.Summary;
         }
 
         public override void Interact(Interactor who)
@@ -70,10 +85,16 @@ namespace L4D
             GearData g = Current;
             var inv = who.GetComponent<SurvivorInventory>();
             if (g == null || inv == null || inv.Get(g.slot) == g) return;
+            ulong oldBag = inv.Bag;
+            BagWeaponNet oldWeapon = inv.BagWeaponState;
             GearData old = inv.Equip(g, _shield.Value, out float oldShield);
+            if (g.slot == GearSlot.Backpack) inv.ServerSetBag(_bag.Value, _bagWeapon.Value); // 주운 가방의 내용물 (무기 칸 포함)
             PickupSound(who, Sfx.Bank.pickupItem);
             _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(old);
             _shield.Value = old != null && old.slot == GearSlot.Armor ? oldShield : -1f; // 벗은 방탄복의 남은 방어막을 이 자리가 기억
+            bool oldPack = old != null && old.slot == GearSlot.Backpack;
+            _bag.Value = oldPack ? oldBag : 0UL;   // 내려놓은 가방의 내용물도
+            _bagWeapon.Value = oldPack && old.HoldsWeapon ? oldWeapon : BagWeaponNet.Empty;
             if (!IsSpawned) Show(old);
             if (old == null && respawnTime > 0f) _respawnAt = Time.time + respawnTime;
         }
@@ -85,6 +106,20 @@ namespace L4D
             _respawnAt = -1f;
             if (Current != null) return;
             _shield.Value = -1f;
+            _bag.Value = 0UL;
+            _bagWeapon.Value = BagWeaponNet.Empty;
+            _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(gear);
+            if (!IsSpawned) Show(gear);
+        }
+
+        // 서버: 처음 놓인 장비(새것)로 (맞바꿔 내려놓은 장비가 있어도)
+        public override void ServerRestock()
+        {
+            if (!Auth || GameDatabase.I == null || Current == gear && _shield.Value < 0f && _bag.Value == 0UL && _bagWeapon.Value.IsEmpty) return;
+            _respawnAt = -1f;
+            _shield.Value = -1f;
+            _bag.Value = 0UL;
+            _bagWeapon.Value = BagWeaponNet.Empty;
             _gearIndex.Value = (sbyte)GameDatabase.I.IndexOf(gear);
             if (!IsSpawned) Show(gear);
         }
@@ -129,6 +164,15 @@ namespace L4D
                     }
                     break;
                 }
+                case GearSlot.Backpack when g.bagKind == BagKind.Weapon:
+                    // 무기 가방: 바닥에 눕힌 긴 총 가방 (길이 = 로컬 z — 테이블을 가로질러 놓인다) + 지퍼 줄 + 손잡이 + 앞 주머니 + 어깨끈
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0.06f, 0f), new Vector3(0.3f, 0.12f, 0.92f), main);
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0.121f, 0f), new Vector3(0.012f, 0.004f, 0.88f), strap);
+                    Part(root, PrimitiveType.Cube, new Vector3(0.06f, 0.15f, 0f), new Vector3(0.035f, 0.05f, 0.16f), strap);
+                    Part(root, PrimitiveType.Cube, new Vector3(-0.09f, 0.13f, 0.18f), new Vector3(0.12f, 0.035f, 0.26f), dark);
+                    Part(root, PrimitiveType.Cube, new Vector3(-0.09f, 0.13f, -0.2f), new Vector3(0.12f, 0.035f, 0.2f), dark);
+                    Part(root, PrimitiveType.Cube, new Vector3(0.155f, 0.07f, 0f), new Vector3(0.02f, 0.03f, 0.7f), strap);
+                    break;
                 case GearSlot.Backpack:
                     // 세운 가방: 몸통 + 덮개 + 옆 주머니 + 어깨끈
                     Part(root, PrimitiveType.Cube, new Vector3(0f, 0.21f, 0f), new Vector3(0.32f, 0.42f, 0.2f), main);

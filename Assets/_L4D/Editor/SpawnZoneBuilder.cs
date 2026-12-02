@@ -112,8 +112,9 @@ namespace L4D.EditorTools
                 UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
             }
             if (arg == "all" || arg == "main") One(L4DSceneBuilder.ScenePath, 0);
-            for (int n = 1; n <= L4DSceneBuilder.ChapterCount; n++)
+            for (int n = 1; n <= 5; n++)
                 if (arg == "all" || arg == n.ToString()) One(L4DSceneBuilder.ChapterPath(n), n);
+            if (arg == "all" || arg == "17") One(L4DSceneBuilder.ChapterPath(6), 17); // 챕터 6 "폭주 열차" (6 은 오픈 미션)
             if (arg == "all" || arg == "6") One(L4DSceneBuilder.OpenFieldPath, 6);
             return sb.ToString();
         }

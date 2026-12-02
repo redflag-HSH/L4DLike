@@ -45,6 +45,7 @@ namespace L4D
 
         public override float PoseArmsUp => CurPhase == Phase.Aim || CurPhase == Phase.Pull ? 0.6f : 0f;
         public override float PoseArmsForward => CurPhase == Phase.Choke ? 0.8f : 0.2f;
+        protected override float SightRange => 30f; // 멀리 본다 (높은 곳에서 혀)
 
         Vector3 MouthPos => mouth != null ? mouth.position : transform.position + Vector3.up * 1.7f;
 

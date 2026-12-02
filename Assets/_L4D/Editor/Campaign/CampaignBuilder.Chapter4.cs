@@ -47,10 +47,10 @@ namespace L4D.EditorTools
             Block(s, "SR_Upper", -14f, -16f, 14f, -1.7f, 3.45f, 8f, m.concrete);
             Transform props = new GameObject("SR_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle, c.db.baseballBat);
-            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.baseballBat, c.db.pumpShotgun, c.db.fireAxe, c.db.machete);
+            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
-            SaferoomGear(props, m, c.db, "Armor_AmmoRig", "Belt_Ammo", "Backpack_Tactical");
+            SaferoomGear(props, m, c.db, "Armor_AmmoRig", "Belt_Ammo", "Backpack_Ammo");
 
             // 주차장 둘레: 주차 빌딩
             Building(s, m, "GarageSW", -40f, -16f, -14f, -1.7f, 8f, m.concrete, float.NaN, -1.7f);
@@ -74,9 +74,10 @@ namespace L4D.EditorTools
             Box(s, "CartCorral1", new Vector3(-30f, 0.5f, 31f), new Vector3(1.2f, 1f, 4f), m.metal);
             Box(s, "CartCorral2", new Vector3(28f, 0.5f, 17f), new Vector3(1.2f, 1f, 4f), m.metal);
             Box(s, "Ambulance", new Vector3(13f, 1.2f, 43f), new Vector3(2.2f, 2.4f, 5f), m.saferoomWall, 70f);
-            ItemTable(s, m, new Vector3(16f, 0f, 45.5f), ItemType.Pills, ItemType.Medkit);
+            ItemTable(s, m, new Vector3(16f, 0f, 46f), new[] { ItemType.Pills, ItemType.Medkit, ItemType.Pills }, ThrowableType.Bile, ThrowableType.Smoke);
             foreach (float x in new[] { -20f, -10f, 10f, 20f })
                 Box(s, "Planter", new Vector3(x, 0.4f, 46.2f), new Vector3(3f, 0.8f, 1.2f), m.concrete);
+            KeyFactory.PlaceKey(s, KeyCatalog.Card, new Vector3(-20f, 0.81f, 46.2f), 10f); // 신발 매장 관리 사무실 카드키
             foreach (float x in new[] { -20f, 20f })
                 foreach (float z in new[] { 5f, 18f, 31f })
                 {
@@ -180,7 +181,7 @@ namespace L4D.EditorTools
             for (float x = -36f; x < -20f; x += 4f)
                 Box(w2, "Shelf", new Vector3(x, 1.1f, 85f), new Vector3(1f, 2.2f, 10f), m.shelf);
             Box(w2, "Counter", new Vector3(-17f, 0.55f, 91.5f), new Vector3(1f, 1.1f, 3f), m.marble);
-            ItemTable(w2, m, new Vector3(-17f, 0f, 78.8f), ItemType.Pills, ItemType.Pills, ItemType.Medkit);
+            ItemTable(w2, m, new Vector3(-17f, 0f, 79.2f), new[] { ItemType.Pills, ItemType.Pills, ItemType.Pills, ItemType.Medkit, ItemType.Medkit }, ThrowableType.PipeBomb, ThrowableType.Molotov);
             Transform w3 = Store(s, m, "Electronics", -14f, -40f, 94.3f, 112f, 99f, 107f, m.carBlue, false);
             for (float z = 97f; z < 111f; z += 4f)
                 Box(w3, "Shelf", new Vector3(-28f, 0.9f, z), new Vector3(12f, 1.8f, 0.8f), m.shelf);
@@ -190,9 +191,13 @@ namespace L4D.EditorTools
             Transform e1 = Store(s, m, "Shoes", 14f, 40f, 60f, 76f, 64f, 72f, m.containerOrange, false);
             for (float z = 62f; z < 75f; z += 4f)
                 Box(e1, "Display", new Vector3(30f, 0.6f, z), new Vector3(6f, 1.2f, 1.2f), m.table);
+            // 관리 사무실 (신발 매장 안쪽): 보안 카드키로 잠김 (카드 = 쇼핑몰 입구 화단 위) — 샷건·구급상자·파이프 폭탄
+            KeyFactory.LockedRoom(e1, c.dyn, "MallOffice", 35.2f, 66f, 39.7f, 71f, KeyFactory.Side.West, 68.5f, 1.4f, KeyCatalog.Card, m.tile, m.beige, m.metal);
+            WeaponTable(e1, m, new Vector3(39.1f, 0f, 68.5f), c.db.pumpShotgun);
+            ItemTable(e1, m, new Vector3(36.9f, 0f, 70f), new[] { ItemType.Medkit, ItemType.Pills }, ThrowableType.PipeBomb);
             Transform e2 = Store(s, m, "SportingGoods", 14f, 40f, 76.3f, 94f, 81f, 89f, m.containerGreen, true);
-            if (c.db.vector != null) WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun, c.db.vector);
-            else WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun);
+            if (c.db.vector != null) WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.baseballBat, c.db.vector, c.db.fireAxe, c.db.huntingRifle, c.db.baseballBat);
+            else WeaponTable(e2, m, new Vector3(22f, 0f, 85f), c.db.assaultRifle, c.db.baseballBat, c.db.huntingRifle, c.db.fireAxe, c.db.baseballBat);
             AmmoPile(e2, m, new Vector3(26f, 0f, 90.5f));
             for (float z = 79f; z < 93f; z += 4.5f)
                 Box(e2, "Shelf", new Vector3(35f, 1.1f, z), new Vector3(6f, 2.2f, 1f), m.shelf);
@@ -238,6 +243,9 @@ namespace L4D.EditorTools
 
             CrescendoGate gate = Gate(c, "ServiceShutter", new Vector3(0f, 1.5f, 132.15f), new Vector3(4f, 3f, 0.3f), m.shutter,
                 new Vector3(0f, 2.8f, 0f), 4f, "서비스 셔터 개방 중...", "셔터가 열렸다! 하역장으로!");
+
+            // 거치 무기: 푸드코트 보안실 앞 미니건 — 아트리움(남쪽)을 본다. 한 명이 경보를 끄러 간 동안 버티는 자리
+            Mounted(c, MountedType.Minigun, new Vector3(2.5f, 0f, 113.5f), 180f, 110f);
 
             var sw = new GameObject("AlarmSwitch") { layer = Layers.Interactable };
             sw.transform.SetParent(office, false);

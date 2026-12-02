@@ -1,0 +1,4217 @@
+{
+ "about": "게임 소리 이름 → Lumina 레시피. render.mjs 가 읽는다. layers = 모든 변형이 같은 레이어(시드만 다름), pool = 변형 n 이 pool[n % 길이]. 레이어: id·params·macros(pitchShift·distance·space·wetness…)·gainDb·offset(초)·start/end(초, 자르기)·eq. 항목: variants·trim(최대 길이)·fadeOut·eq·pitchSpread(변형마다 반음 흔들기)·loop·stereo·rmsDb(없으면 옛 합성 WAV 와 같은 active RMS)·matchDb·maxLimitDb·disabled",
+ "sounds": {
+  "Weapons/Pistol_Fire": {
+   "trim": 0.7,
+   "maxLimitDb": 6,
+   "fadeOut": 0.2,
+   "layers": [
+    {
+     "id": "pistol-9mm",
+     "params": {
+      "snap": 0.7
+     }
+    },
+    {
+     "id": "compact-service-sidearm-close-dry-report",
+     "end": 0.03,
+     "fade": 0.02,
+     "gainDb": 11,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 3000,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 4500,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "compact-service-sidearm-close-dry-report",
+     "env": [
+      [
+       0,
+       -4
+      ],
+      [
+       0.05,
+       -4
+      ],
+      [
+       0.25,
+       -8
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.62
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.08,
+     "fade": 0.048,
+     "gainDb": 3,
+     "macros": {
+      "pitchShift": 5
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "action-lever-cycle",
+     "offset": 0.012,
+     "gainDb": -17,
+     "macros": {
+      "pitchShift": 6
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ],
+     "end": 0.09,
+     "params": {
+      "firmness": 0.5
+     }
+    }
+   ],
+   "variants": 3,
+   "pitchSpread": 0.8,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음",
+   "matchDb": -2
+  },
+  "Weapons/SMG_Fire": {
+   "trim": 0.34,
+   "maxLimitDb": 6,
+   "fadeOut": 0.14,
+   "layers": [
+    {
+     "id": "pistol-9mm",
+     "params": {
+      "snap": 0.8
+     },
+     "macros": {
+      "pitchShift": -1
+     }
+    },
+    {
+     "id": "compact-machine-pistol-close-dry-report",
+     "end": 0.03,
+     "fade": 0.02,
+     "gainDb": 7,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 3000,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 4500,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "compact-machine-pistol-close-dry-report",
+     "env": [
+      [
+       0,
+       -5
+      ],
+      [
+       0.05,
+       -6
+      ],
+      [
+       0.15,
+       -12
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.62
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.036,
+     "gainDb": 3,
+     "macros": {
+      "pitchShift": 6
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "empty-action-click",
+     "offset": 0.018,
+     "gainDb": -13,
+     "macros": {
+      "pitchShift": -2
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ]
+    }
+   ],
+   "variants": 4,
+   "pitchSpread": 0.8,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Rifle_Fire": {
+   "trim": 0.5,
+   "maxLimitDb": 7,
+   "fadeOut": 0.18,
+   "layers": [
+    {
+     "id": "compact-carbine-shot",
+     "params": {
+      "bite": 0.7
+     }
+    },
+    {
+     "id": "patrol-autocarbine-close-dry-report",
+     "end": 0.045,
+     "fade": 0.02,
+     "gainDb": 13,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2800,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 4200,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "fictional-bullpup-carbine-close-dry-report",
+     "env": [
+      [
+       0,
+       -4
+      ],
+      [
+       0.06,
+       -4
+      ],
+      [
+       0.25,
+       -9
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.75
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.08,
+     "fade": 0.048,
+     "gainDb": 5,
+     "macros": {
+      "pitchShift": 3
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "empty-action-click",
+     "offset": 0.022,
+     "gainDb": -15,
+     "macros": {
+      "pitchShift": -4
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ]
+    }
+   ],
+   "variants": 4,
+   "pitchSpread": 0.8,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Shotgun_Fire": {
+   "trim": 1.0,
+   "maxLimitDb": 6,
+   "fadeOut": 0.3,
+   "layers": [
+    {
+     "id": "pump-shotgun",
+     "params": {
+      "weight": 0.8
+     }
+    },
+    {
+     "id": "pump-scattergun-close-dry-report",
+     "end": 0.04,
+     "fade": 0.02,
+     "gainDb": 10,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 3800,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "pump-scattergun-close-dry-report",
+     "env": [
+      [
+       0,
+       -7
+      ],
+      [
+       0.1,
+       -7
+      ],
+      [
+       0.4,
+       -12
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.82
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.18,
+     "fade": 0.108,
+     "gainDb": 9,
+     "macros": {
+      "pitchShift": 0
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    }
+   ],
+   "variants": 3,
+   "pitchSpread": 0.6,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Hunting_Fire": {
+   "trim": 1.3,
+   "maxLimitDb": 7,
+   "fadeOut": 0.4,
+   "layers": [
+    {
+     "id": "long-rifle-shot",
+     "params": {
+      "tail": 0.6
+     }
+    },
+    {
+     "id": "marksman-rifle-close-dry-report",
+     "end": 0.05,
+     "fade": 0.02,
+     "gainDb": 14,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2600,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 4000,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "marksman-rifle-close-dry-report",
+     "env": [
+      [
+       0,
+       -3
+      ],
+      [
+       0.1,
+       -2
+      ],
+      [
+       0.6,
+       -8
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.85
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.14,
+     "fade": 0.084,
+     "gainDb": 7,
+     "macros": {
+      "pitchShift": 0
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    }
+   ],
+   "variants": 3,
+   "pitchSpread": 0.5,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Vector_Fire": {
+   "trim": 0.26,
+   "fadeOut": 0.1,
+   "layers": [
+    {
+     "id": "suppressed-sidearm-shot",
+     "params": {
+      "action": 0.72
+     }
+    },
+    {
+     "id": "empty-action-click",
+     "offset": 0.008,
+     "gainDb": -9,
+     "macros": {
+      "pitchShift": -6
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ]
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.05,
+     "fade": 0.03,
+     "gainDb": -2,
+     "macros": {
+      "pitchShift": 7
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    }
+   ],
+   "variants": 4,
+   "pitchSpread": 0.8,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/HMG_Fire": {
+   "trim": 0.8,
+   "maxLimitDb": 7,
+   "fadeOut": 0.25,
+   "layers": [
+    {
+     "id": "long-rifle-shot",
+     "params": {
+      "tail": 0.4
+     },
+     "macros": {
+      "pitchShift": -5
+     }
+    },
+    {
+     "id": "arcade-drum-fed-support-gun-close-dry-report",
+     "end": 0.05,
+     "fade": 0.02,
+     "gainDb": 18,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2400,
+       "q": 0.7
+      },
+      {
+       "type": "peak",
+       "f": 3500,
+       "q": 1.2,
+       "db": 4
+      }
+     ]
+    },
+    {
+     "id": "arcade-drum-fed-support-gun-close-dry-report",
+     "env": [
+      [
+       0,
+       -3
+      ],
+      [
+       0.1,
+       -3
+      ],
+      [
+       0.4,
+       -8
+      ]
+     ],
+     "gainDb": 0,
+     "params": {
+      "force": 0.9
+     }
+    },
+    {
+     "id": "mounted-arcade-autocannon-close-dry-report",
+     "env": [
+      [
+       0,
+       -8
+      ],
+      [
+       0.2,
+       -14
+      ]
+     ],
+     "gainDb": 0,
+     "macros": {
+      "pitchShift": -3
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.13,
+     "fade": 0.078,
+     "gainDb": 8,
+     "macros": {
+      "pitchShift": -2
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "action-lever-cycle",
+     "offset": 0.03,
+     "gainDb": -13,
+     "macros": {
+      "pitchShift": -8
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ],
+     "end": 0.12,
+     "params": {
+      "firmness": 1
+     }
+    }
+   ],
+   "variants": 4,
+   "pitchSpread": 0.6,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Launcher_Fire": {
+   "trim": 0.6,
+   "fadeOut": 0.2,
+   "layers": [
+    {
+     "id": "pneumatic-launcher-practice-report"
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.12,
+     "fade": 0.072,
+     "gainDb": 5,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 120,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "action-lever-cycle",
+     "offset": 0.06,
+     "gainDb": -11,
+     "macros": {
+      "pitchShift": -6
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 600
+      }
+     ],
+     "end": 0.14,
+     "params": {
+      "firmness": 0.9
+     }
+    }
+   ],
+   "variants": 3,
+   "pitchSpread": 0.8,
+   "note": "총성 리메이크 (2026-11-28 사용자 \"웹·영상 참고해서\") — 앞 타격(스튜디오 원본) + 초음속 크랙(현장 녹음 첫 30~50ms 고역, 소총류) + 현장 녹음 몸통·반사(음량 곡선) + 짧은 저역 쿵(compact-blast 120Hz 아래) + 기계음"
+  },
+  "Weapons/Pistol_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.4,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2400
+    }
+   ],
+   "layers": [
+    {
+     "id": "compact-service-sidearm-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.55,
+      "space": "canyon_echo",
+      "wetness": 0.35
+     }
+    }
+   ]
+  },
+  "Weapons/SMG_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.4,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2400
+    }
+   ],
+   "layers": [
+    {
+     "id": "compact-machine-pistol-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.55,
+      "space": "canyon_echo",
+      "wetness": 0.35
+     }
+    }
+   ]
+  },
+  "Weapons/Rifle_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.5,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2200
+    }
+   ],
+   "layers": [
+    {
+     "id": "fictional-bullpup-carbine-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.55,
+      "space": "canyon_echo",
+      "wetness": 0.4
+     }
+    }
+   ]
+  },
+  "Weapons/Shotgun_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.5,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2000
+    }
+   ],
+   "layers": [
+    {
+     "id": "pump-scattergun-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.55,
+      "space": "canyon_echo",
+      "wetness": 0.4
+     }
+    }
+   ]
+  },
+  "Weapons/Hunting_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.6,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2200
+    }
+   ],
+   "layers": [
+    {
+     "id": "marksman-rifle-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.5,
+      "space": "canyon_echo",
+      "wetness": 0.45
+     }
+    }
+   ]
+  },
+  "Weapons/Vector_FireFar": {
+   "variants": 2,
+   "fadeOut": 0.3,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2200
+    }
+   ],
+   "layers": [
+    {
+     "id": "damped-arcade-sidearm-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.6
+     }
+    }
+   ]
+  },
+  "Weapons/HMG_FireFar": {
+   "variants": 3,
+   "fadeOut": 0.6,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 2000
+    }
+   ],
+   "layers": [
+    {
+     "id": "arcade-drum-fed-support-gun-return-from-a-quarry-wall",
+     "macros": {
+      "distance": 0.5,
+      "space": "canyon_echo",
+      "wetness": 0.45
+     }
+    }
+   ]
+  },
+  "Weapons/Mounted_Overheat": {
+   "fadeOut": 0.3,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 250
+    }
+   ],
+   "layers": [
+    {
+     "id": "truck-air-brake-release",
+     "params": {
+      "pace": 0.55
+     }
+    }
+   ]
+  },
+  "Weapons/Mounted_Clank": {
+   "fadeOut": 0.1,
+   "layers": [
+    {
+     "id": "action-lever-cycle",
+     "params": {
+      "firmness": 0.9
+     },
+     "macros": {
+      "pitchShift": -4
+     }
+    }
+   ]
+  },
+  "Weapons/Casing_Brass": {
+   "variants": 5,
+   "trim": 0.28,
+   "fadeOut": 0.12,
+   "pitchSpread": 1.5,
+   "pool": [
+    [
+     {
+      "id": "spent-brass-prop-bounces-on-concrete"
+     }
+    ],
+    [
+     {
+      "id": "shell-casing-drop",
+      "params": {
+       "ring": 0.7
+      }
+     }
+    ],
+    [
+     {
+      "id": "single-casing-lands-on-power-floated-concrete"
+     }
+    ]
+   ]
+  },
+  "Weapons/Casing_Shell": {
+   "variants": 3,
+   "trim": 0.22,
+   "fadeOut": 0.1,
+   "pitchSpread": 1.5,
+   "eq": [
+    {
+     "type": "lp",
+     "f": 3800
+    }
+   ],
+   "pool": [
+    [
+     {
+      "id": "single-casing-lands-on-dry-pine-floor",
+      "macros": {
+       "pitchShift": -6
+      }
+     }
+    ],
+    [
+     {
+      "id": "spent-brass-prop-drops-into-grass",
+      "macros": {
+       "pitchShift": -4
+      }
+     }
+    ]
+   ]
+  },
+  "Weapons/Pistol_MagOut": {
+   "layers": [
+    {
+     "id": "magazine-release-drop",
+     "seed": 3475516530,
+     "start": 0,
+     "end": 0.07,
+     "fade": 0.028,
+     "gainDb": 0,
+     "offset": 0.0
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.002,
+     "macros": {
+      "pitchShift": 3
+     }
+    },
+    {
+     "id": "prop-sidearm-reload-heavy-magazine-catch",
+     "seed": 2382011900,
+     "start": 0.111,
+     "end": 0.331,
+     "fade": 0.088,
+     "gainDb": -3,
+     "offset": 0.025,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -15,
+     "offset": 0.01
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -14,
+     "offset": 0.03,
+     "macros": {
+      "pitchShift": 6
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Pistol_MagIn": {
+   "layers": [
+    {
+     "id": "prop-sidearm-reload-short-slider-and-seat",
+     "seed": 244605474,
+     "start": 0.217,
+     "end": 0.377,
+     "fade": 0.064,
+     "gainDb": 0,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 1
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -9,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 6
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 5
+     }
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.008,
+     "macros": {
+      "pitchShift": 3
+     }
+    },
+    {
+     "id": "prop-sidearm-reload-heavy-magazine-catch",
+     "seed": 2382011900,
+     "start": 0.533,
+     "end": 0.623,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.015
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -12,
+     "offset": 0.012,
+     "macros": {
+      "pitchShift": 4
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Pistol_Rack": {
+   "layers": [
+    {
+     "id": "prop-launcher-empty-chamber-spring-release",
+     "seed": 1292028659,
+     "start": 0.339,
+     "end": 0.509,
+     "fade": 0.068,
+     "gainDb": 0,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 3
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -3,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -8,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 6
+     }
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 4
+     }
+    },
+    {
+     "id": "arcade-revolver-prop-cylinder-latches-shut",
+     "seed": 3303068573,
+     "start": 0.061,
+     "end": 0.121,
+     "fade": 0.024,
+     "gainDb": -6,
+     "offset": 0.045
+    },
+    {
+     "id": "metal-ricochet",
+     "seed": 2569199231,
+     "start": 0,
+     "end": 0.14,
+     "fade": 0.056,
+     "gainDb": -17,
+     "offset": 0.004,
+     "macros": {
+      "pitchShift": 6
+     },
+     "params": {
+      "ring": 0.8
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -10,
+     "offset": 0.046,
+     "macros": {
+      "pitchShift": 5
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/SMG_MagOut": {
+   "layers": [
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -11,
+     "offset": 0.0
+    },
+    {
+     "id": "modular-prop-empty-cradle-latch",
+     "seed": 3533584965,
+     "start": 0,
+     "end": 0.12,
+     "fade": 0.048,
+     "gainDb": 0,
+     "offset": 0.0
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -7,
+     "offset": 0.003,
+     "macros": {
+      "pitchShift": 1
+     }
+    },
+    {
+     "id": "carbine-prop-reload-heavy-alloy-slot",
+     "seed": 4255641521,
+     "start": 0.091,
+     "end": 0.291,
+     "fade": 0.08,
+     "gainDb": -4,
+     "offset": 0.05
+    },
+    {
+     "id": "chain-rattle-short",
+     "seed": 683128525,
+     "start": 0.053,
+     "end": 0.213,
+     "fade": 0.064,
+     "gainDb": -12,
+     "offset": 0.06,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 1500
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -12,
+     "offset": 0.05,
+     "macros": {
+      "pitchShift": 4
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/SMG_MagIn": {
+   "layers": [
+    {
+     "id": "keys-set-down-on-wood",
+     "seed": 402497486,
+     "start": 0.069,
+     "end": 0.209,
+     "fade": 0.056,
+     "gainDb": -15,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2000
+      }
+     ]
+    },
+    {
+     "id": "prop-sidearm-reload-heavy-magazine-catch",
+     "seed": 2382011900,
+     "start": 0.349,
+     "end": 0.549,
+     "fade": 0.08,
+     "gainDb": 0,
+     "offset": 0.02
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -7,
+     "offset": 0.02,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -8,
+     "offset": 0.02,
+     "macros": {
+      "pitchShift": 1
+     }
+    },
+    {
+     "id": "modular-prop-empty-cradle-latch",
+     "seed": 3533584965,
+     "start": 0.025,
+     "end": 0.095,
+     "fade": 0.028,
+     "gainDb": -4,
+     "offset": 0.032
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -10,
+     "offset": 0.034,
+     "macros": {
+      "pitchShift": 1
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/SMG_Rack": {
+   "layers": [
+    {
+     "id": "energy-rifle-hard-cell-reload-snap",
+     "seed": 4060500507,
+     "start": 0.329,
+     "end": 0.439,
+     "fade": 0.044,
+     "gainDb": -3,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 1
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 160
+      }
+     ]
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -10,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 1
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -12,
+     "offset": 0.0
+    },
+    {
+     "id": "prop-launcher-empty-chamber-spring-release",
+     "seed": 1292028659,
+     "start": 0.387,
+     "end": 0.497,
+     "fade": 0.044,
+     "gainDb": 0,
+     "offset": 0.008
+    },
+    {
+     "id": "carbine-prop-reload-heavy-alloy-slot",
+     "seed": 4255641521,
+     "start": 0.199,
+     "end": 0.269,
+     "fade": 0.028,
+     "gainDb": -4,
+     "offset": 0.004
+    },
+    {
+     "id": "workbench-clamp-sprung-loose",
+     "seed": 3521124332,
+     "start": 0.017,
+     "end": 0.157,
+     "fade": 0.056,
+     "gainDb": -9,
+     "offset": 0.004,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.006,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.002,
+     "macros": {
+      "pitchShift": 1
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Rifle_MagOut": {
+   "layers": [
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -12,
+     "offset": 0.0
+    },
+    {
+     "id": "modular-prop-empty-cradle-latch",
+     "seed": 3533584965,
+     "start": 0,
+     "end": 0.14,
+     "fade": 0.056,
+     "gainDb": 0,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -8,
+     "offset": 0.004
+    },
+    {
+     "id": "prop-sidearm-reload-heavy-magazine-catch",
+     "seed": 2382011900,
+     "start": 0.111,
+     "end": 0.371,
+     "fade": 0.104,
+     "gainDb": -2,
+     "offset": 0.035,
+     "macros": {
+      "pitchShift": -3
+     }
+    },
+    {
+     "id": "keys-set-down-on-wood",
+     "seed": 402497486,
+     "start": 0.069,
+     "end": 0.209,
+     "fade": 0.056,
+     "gainDb": -13,
+     "offset": 0.06,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2000
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -12,
+     "offset": 0.04,
+     "macros": {
+      "pitchShift": 3
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Rifle_MagIn": {
+   "layers": [
+    {
+     "id": "keys-set-down-on-wood",
+     "seed": 402497486,
+     "start": 0.069,
+     "end": 0.209,
+     "fade": 0.056,
+     "gainDb": -14,
+     "offset": 0.0,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2000
+      }
+     ]
+    },
+    {
+     "id": "carbine-prop-reload-heavy-alloy-slot",
+     "seed": 4255641521,
+     "start": 0.363,
+     "end": 0.583,
+     "fade": 0.088,
+     "gainDb": 0,
+     "offset": 0.02
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -7,
+     "offset": 0.02,
+     "macros": {
+      "pitchShift": 0
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0.02
+    },
+    {
+     "id": "small-door-latch-close",
+     "seed": 806493080,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -3,
+     "offset": 0.032
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.03,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -7,
+     "offset": 0.022
+    },
+    {
+     "id": "workbench-clamp-sprung-loose",
+     "seed": 3521124332,
+     "start": 0.165,
+     "end": 0.275,
+     "fade": 0.044,
+     "gainDb": -9,
+     "offset": 0.05,
+     "macros": {
+      "pitchShift": 2
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Rifle_Rack": {
+   "layers": [
+    {
+     "id": "action-lever-cycle",
+     "seed": 823369608,
+     "start": 0.319,
+     "end": 0.579,
+     "fade": 0.104,
+     "gainDb": 0,
+     "offset": 0.0
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -3,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 0
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": -1
+     }
+    },
+    {
+     "id": "workbench-clamp-sprung-loose",
+     "seed": 3521124332,
+     "start": 0.017,
+     "end": 0.177,
+     "fade": 0.064,
+     "gainDb": -10,
+     "offset": 0.004
+    },
+    {
+     "id": "metal-ricochet",
+     "seed": 2569199231,
+     "start": 0,
+     "end": 0.14,
+     "fade": 0.056,
+     "gainDb": -15,
+     "offset": 0.006,
+     "macros": {
+      "pitchShift": 2
+     },
+     "params": {
+      "ring": 0.8
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "prop-launcher-empty-chamber-spring-release",
+     "seed": 1292028659,
+     "start": 0.387,
+     "end": 0.497,
+     "fade": 0.044,
+     "gainDb": -5,
+     "offset": 0.012
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0.004,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 2,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Hunting_MagOut": {
+   "layers": [
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -13,
+     "offset": 0.0
+    },
+    {
+     "id": "small-door-latch-close",
+     "seed": 806493080,
+     "start": 0,
+     "end": 0.11,
+     "fade": 0.044,
+     "gainDb": 0,
+     "offset": 0.0
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -7,
+     "offset": 0.003,
+     "macros": {
+      "pitchShift": -1
+     }
+    },
+    {
+     "id": "prop-sidearm-reload-short-slider-and-seat",
+     "seed": 244605474,
+     "start": 0.065,
+     "end": 0.305,
+     "fade": 0.096,
+     "gainDb": -3,
+     "offset": 0.03,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -12,
+     "offset": 0.04
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Hunting_MagIn": {
+   "layers": [
+    {
+     "id": "energy-rifle-hard-cell-reload-snap",
+     "seed": 4060500507,
+     "start": 0.329,
+     "end": 0.429,
+     "fade": 0.04,
+     "gainDb": -2,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 180
+      }
+     ]
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -10,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": -1
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -11,
+     "offset": 0.0
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -3,
+     "offset": 0.004
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.006,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "modular-prop-insert-and-retention-click",
+     "seed": 1269991830,
+     "start": 0.417,
+     "end": 0.517,
+     "fade": 0.04,
+     "gainDb": -3,
+     "offset": 0.012
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -11,
+     "offset": 0.014,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Hunting_Rack": {
+   "layers": [
+    {
+     "id": "key-turn-in-lock",
+     "seed": 775322617,
+     "start": 0.301,
+     "end": 0.411,
+     "fade": 0.044,
+     "gainDb": 0,
+     "offset": 0.0
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -7,
+     "offset": 0.004,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "prop-sidearm-reload-short-slider-and-seat",
+     "seed": 244605474,
+     "start": 0.065,
+     "end": 0.265,
+     "fade": 0.08,
+     "gainDb": -2,
+     "offset": 0.08,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "door-chain-latch-slide",
+     "seed": 3483065127,
+     "start": 0.035,
+     "end": 0.175,
+     "fade": 0.056,
+     "gainDb": -2,
+     "offset": 0.28,
+     "macros": {
+      "pitchShift": -3
+     }
+    },
+    {
+     "id": "action-lever-cycle",
+     "seed": 823369608,
+     "start": 0.319,
+     "end": 0.559,
+     "fade": 0.096,
+     "gainDb": 0,
+     "offset": 0.38,
+     "macros": {
+      "pitchShift": -1
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -6,
+     "offset": 0.38,
+     "macros": {
+      "pitchShift": -2
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0.38,
+     "macros": {
+      "pitchShift": -1
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.385,
+     "macros": {
+      "pitchShift": -1
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.382,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0.082,
+     "macros": {
+      "pitchShift": 1
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -10,
+     "offset": 0.282,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -16,
+     "offset": 0.0
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Shotgun_Shell": {
+   "layers": [
+    {
+     "id": "prop-sidearm-reload-short-slider-and-seat",
+     "seed": 244605474,
+     "start": 0.217,
+     "end": 0.307,
+     "fade": 0.036,
+     "gainDb": -2,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 3
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 200
+      }
+     ]
+    },
+    {
+     "id": "modular-prop-empty-cradle-latch",
+     "seed": 3533584965,
+     "start": 0.025,
+     "end": 0.085,
+     "fade": 0.024,
+     "gainDb": -3,
+     "offset": 0.01,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "compact-blast",
+     "end": 0.06,
+     "fade": 0.041999999999999996,
+     "gainDb": -15,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 4
+     },
+     "eq": [
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      },
+      {
+       "type": "lp",
+       "f": 200,
+       "q": 0.7
+      }
+     ]
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -15,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 3
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -7,
+     "offset": 0.01,
+     "macros": {
+      "pitchShift": 2
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.004,
+     "macros": {
+      "pitchShift": 3
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0.7,
+   "variants": 3,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Shotgun_Pump": {
+   "variants": 2,
+   "trim": 0.45,
+   "fadeOut": 0.08,
+   "pitchSpread": 0.6,
+   "maxLimitDb": 5,
+   "note": "철컥 펌프 (2026-11-28 사용자 코멘트) — 뒤로 당김(펌프 슬라이드 + 레버 무게 + 레일 쓸림) → 0.18초 뒤 앞으로 밀어 잠금(레버 + 잠금 딸깍)",
+   "layers": [
+    {
+     "id": "pump-action-slide",
+     "params": {
+      "firmness": 1
+     },
+     "end": 0.1,
+     "fade": 0.03
+    },
+    {
+     "id": "action-lever-cycle",
+     "params": {
+      "firmness": 1
+     },
+     "macros": {
+      "pitchShift": -3
+     },
+     "gainDb": -3,
+     "end": 0.14,
+     "fade": 0.06
+    },
+    {
+     "id": "door-chain-latch-slide",
+     "offset": 0.03,
+     "gainDb": -12,
+     "end": 0.12,
+     "fade": 0.05,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 1500
+      }
+     ]
+    },
+    {
+     "id": "action-lever-cycle",
+     "params": {
+      "firmness": 1
+     },
+     "macros": {
+      "pitchShift": -1
+     },
+     "offset": 0.18,
+     "gainDb": -1,
+     "end": 0.2,
+     "fade": 0.1
+    },
+    {
+     "id": "empty-action-click",
+     "params": {
+      "firmness": 1
+     },
+     "macros": {
+      "pitchShift": -4
+     },
+     "offset": 0.185,
+     "gainDb": -4
+    }
+   ]
+  },
+  "Weapons/DryFire": {
+   "layers": [
+    {
+     "id": "small-door-latch-close",
+     "seed": 806493080,
+     "start": 0,
+     "end": 0.11,
+     "fade": 0.044,
+     "gainDb": 0,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 3
+     }
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -4,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "workbench-clamp-sprung-loose",
+     "seed": 3521124332,
+     "start": 0.017,
+     "end": 0.097,
+     "fade": 0.032,
+     "gainDb": -14,
+     "offset": 0.003,
+     "macros": {
+      "pitchShift": 5
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -15,
+     "offset": 0.002,
+     "macros": {
+      "pitchShift": 6
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Shove_Swing": {
+   "variants": 2,
+   "trim": 0.4,
+   "fadeOut": 0.12,
+   "layers": [
+    {
+     "id": "melee-swing",
+     "params": {
+      "speed": 0.45
+     },
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "jacket-movement-rustle",
+     "gainDb": -6
+    }
+   ]
+  },
+  "Weapons/Shove_Hit": {
+   "variants": 3,
+   "trim": 0.4,
+   "fadeOut": 0.12,
+   "pool": [
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth"
+     }
+    ],
+    [
+     {
+      "id": "shoulder-checks-a-wooden-jamb"
+     }
+    ],
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow"
+     }
+    ]
+   ],
+   "maxLimitDb": 5
+  },
+  "Weapons/Melee_SwingHeavy": {
+   "variants": 3,
+   "fadeOut": 0.12,
+   "pitchSpread": 1.2,
+   "layers": [
+    {
+     "id": "melee-swing",
+     "params": {
+      "speed": 0.42
+     },
+     "macros": {
+      "pitchShift": -4
+     }
+    }
+   ]
+  },
+  "Weapons/Melee_SwingMid": {
+   "variants": 3,
+   "fadeOut": 0.12,
+   "pitchSpread": 1.2,
+   "layers": [
+    {
+     "id": "melee-swing",
+     "params": {
+      "speed": 0.62
+     },
+     "macros": {
+      "pitchShift": -1
+     }
+    }
+   ]
+  },
+  "Weapons/Melee_SwingLight": {
+   "variants": 3,
+   "fadeOut": 0.1,
+   "pitchSpread": 1.2,
+   "layers": [
+    {
+     "id": "melee-swing",
+     "params": {
+      "speed": 0.88
+     },
+     "macros": {
+      "pitchShift": 2
+     }
+    }
+   ]
+  },
+  "Impact/MeleeFlesh": {
+   "variants": 4,
+   "trim": 0.55,
+   "fadeOut": 0.15,
+   "pool": [
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth"
+     },
+     {
+      "id": "soft-tissue-pull-and-snap",
+      "gainDb": -8
+     }
+    ],
+    [
+     {
+      "id": "heavy-crunch-under-falling-weight"
+     }
+    ],
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth",
+      "macros": {
+       "pitchShift": -2
+      }
+     },
+     {
+      "id": "heavy-crunch-under-falling-weight",
+      "gainDb": -6
+     }
+    ],
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow",
+      "macros": {
+       "pitchShift": -1
+      }
+     },
+     {
+      "id": "soft-tissue-pull-and-snap",
+      "gainDb": -6
+     }
+    ]
+   ],
+   "maxLimitDb": 6
+  },
+  "Impact/MeleeWall": {
+   "variants": 3,
+   "trim": 0.45,
+   "fadeOut": 0.15,
+   "pool": [
+    [
+     {
+      "id": "shoulder-checks-a-wooden-jamb"
+     }
+    ],
+    [
+     {
+      "id": "hardwood-panel-hit-by-arcade-projectile"
+     }
+    ],
+    [
+     {
+      "id": "brick-surface-hit-by-arcade-projectile"
+     }
+    ]
+   ]
+  },
+  "Impact/Flesh": {
+   "variants": 4,
+   "trim": 0.35,
+   "fadeOut": 0.12,
+   "pool": [
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow"
+     }
+    ],
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth"
+     }
+    ],
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow",
+      "macros": {
+       "pitchShift": 2
+      }
+     }
+    ],
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth",
+      "macros": {
+       "pitchShift": -2
+      }
+     },
+     {
+      "id": "soft-tissue-pull-and-snap",
+      "gainDb": -10
+     }
+    ]
+   ],
+   "maxLimitDb": 5
+  },
+  "Impact/Headshot": {
+   "variants": 3,
+   "trim": 0.45,
+   "fadeOut": 0.15,
+   "pool": [
+    [
+     {
+      "id": "heavy-crunch-under-falling-weight"
+     },
+     {
+      "id": "knife-prop-sinks-into-a-melon",
+      "gainDb": -4
+     }
+    ],
+    [
+     {
+      "id": "brittle-double-bone-snap"
+     },
+     {
+      "id": "close-palm-slap-with-wet-tail",
+      "gainDb": -3
+     }
+    ],
+    [
+     {
+      "id": "heavy-crunch-under-falling-weight",
+      "macros": {
+       "pitchShift": 2
+      }
+     },
+     {
+      "id": "brittle-double-bone-snap",
+      "gainDb": -6
+     }
+    ]
+   ],
+   "maxLimitDb": 6
+  },
+  "Impact/Concrete": {
+   "variants": 5,
+   "trim": 0.7,
+   "fadeOut": 0.3,
+   "pool": [
+    [
+     {
+      "id": "concrete-fountain-rim-hard-impact-and-scatter"
+     }
+    ],
+    [
+     {
+      "id": "clay-brick-corner-hard-impact-and-scatter"
+     }
+    ],
+    [
+     {
+      "id": "concrete-fountain-rim-fragments-skipping-across"
+     }
+    ],
+    [
+     {
+      "id": "concrete-fountain-rim-glancing-projectile-hit"
+     }
+    ],
+    [
+     {
+      "id": "clay-brick-corner-glancing-projectile-hit"
+     }
+    ]
+   ]
+  },
+  "Impact/Metal": {
+   "variants": 2,
+   "trim": 0.9,
+   "fadeOut": 0.3,
+   "note": "금속이 울리는 착탄 (2026-11-28 사용자 코멘트 '기존음처럼') — 매단 강판 + 모루 + 도탄 핑, 공명 0.4~0.5초",
+   "pool": [
+    [
+     {
+      "id": "arcade-ricochet-on-hanging-steel-panel",
+      "macros": {
+       "pitchShift": -6
+      },
+      "gainDb": 0
+     },
+     {
+      "id": "blacksmith-anvil-strike",
+      "macros": {
+       "pitchShift": 0
+      },
+      "gainDb": -3
+     },
+     {
+      "id": "metal-ricochet",
+      "params": {
+       "ring": 0.9
+      },
+      "macros": {
+       "pitchShift": -4
+      },
+      "gainDb": -6
+     }
+    ],
+    [
+     {
+      "id": "blacksmith-anvil-strike",
+      "macros": {
+       "pitchShift": -5
+      },
+      "gainDb": 0
+     },
+     {
+      "id": "arcade-ricochet-on-hanging-steel-panel",
+      "macros": {
+       "pitchShift": -8
+      },
+      "gainDb": -2
+     },
+     {
+      "id": "metal-ricochet",
+      "params": {
+       "ring": 0.9
+      },
+      "macros": {
+       "pitchShift": -4
+      },
+      "gainDb": -6
+     }
+    ]
+   ]
+  },
+  "UI/Headshot": {
+   "fadeOut": 0.05,
+   "layers": [
+    {
+     "id": "headshot-feedback-single-bright-notch"
+    }
+   ]
+  },
+  "Survivor/Footstep": {
+   "variants": 5,
+   "fadeOut": 0.08,
+   "pitchSpread": 1,
+   "layers": [
+    {
+     "id": "stride-concrete",
+     "params": {
+      "gait": 0.62,
+      "boot": 0.75,
+      "weight": 0.55,
+      "scuff": 0.08
+     }
+    }
+   ],
+   "maxLimitDb": 5
+  },
+  "Survivor/Land": {
+   "variants": 2,
+   "fadeOut": 0.12,
+   "pool": [
+    [
+     {
+      "id": "concrete-short-hop-landing",
+      "params": {
+       "weight": 0.72
+      }
+     }
+    ],
+    [
+     {
+      "id": "two-foot-landing",
+      "params": {
+       "pace": 0.6
+      }
+     }
+    ]
+   ],
+   "maxLimitDb": 6
+  },
+  "Survivor/Vault": {
+   "variants": 3,
+   "trim": 0.7,
+   "fadeOut": 0.15,
+   "pool": [
+    [
+     {
+      "id": "climber-swings-a-pack-over-a-ledge"
+     }
+    ],
+    [
+     {
+      "id": "light-scout-armor-plate-rustle"
+     }
+    ],
+    [
+     {
+      "id": "heavy-guard-armor-plates-crouch-and-rise"
+     }
+    ]
+   ]
+  },
+  "Survivor/Slide": {
+   "variants": 2,
+   "trim": 1.0,
+   "fadeOut": 0.25,
+   "maxLimitDb": 5,
+   "note": "지면을 지지직 긁는 슬라이딩 (2026-11-28 사용자 코멘트) — 자갈 위 부츠 스키드 두 번을 0.26초 어긋나게 + 옷 끌림, 고역 올림",
+   "eq": [
+    {
+     "type": "highshelf",
+     "f": 2500,
+     "db": 5
+    }
+   ],
+   "pool": [
+    [
+     {
+      "id": "loose-gravel-braking-skid-to-a-stop",
+      "params": {
+       "weight": 0.85
+      },
+      "macros": {
+       "grit": 0.65
+      }
+     },
+     {
+      "id": "loose-gravel-braking-skid-to-a-stop",
+      "params": {
+       "weight": 0.85
+      },
+      "macros": {
+       "grit": 0.65,
+       "pitchShift": -2
+      },
+      "offset": 0.26,
+      "gainDb": -3,
+      "seed": 777
+     },
+     {
+      "id": "body-dragged-one-length",
+      "gainDb": -3
+     }
+    ],
+    [
+     {
+      "id": "brick-rubble-braking-skid-to-a-stop",
+      "params": {
+       "weight": 0.8
+      },
+      "macros": {
+       "grit": 0.65
+      }
+     },
+     {
+      "id": "concrete-braking-skid-to-a-stop",
+      "params": {
+       "weight": 0.8
+      },
+      "offset": 0.24,
+      "gainDb": -3,
+      "macros": {
+       "grit": 0.65
+      }
+     },
+     {
+      "id": "body-dragged-one-length",
+      "gainDb": -3
+     }
+    ]
+   ]
+  },
+  "Items/MedkitOpen": {
+   "fadeOut": 0.1,
+   "layers": [
+    {
+     "id": "backpack-zip-close",
+     "params": {
+      "pace": 0.5
+     }
+    }
+   ]
+  },
+  "Items/MedkitDone": {
+   "fadeOut": 0.1,
+   "layers": [
+    {
+     "id": "belt-buckle-under-tension"
+    }
+   ]
+  },
+  "Items/PickupWeapon": {
+   "trim": 0.6,
+   "fadeOut": 0.15,
+   "layers": [
+    {
+     "id": "padded-sling-strap-and-swivel-creak"
+    }
+   ]
+  },
+  "Items/PickupAmmo": {
+   "trim": 0.7,
+   "fadeOut": 0.15,
+   "layers": [
+    {
+     "id": "tool-drawer-rummage-and-lift"
+    }
+   ]
+  },
+  "Items/PickupItem": {
+   "fadeOut": 0.1,
+   "layers": [
+    {
+     "id": "canvas-pack-shoulder-lift"
+    }
+   ],
+   "matchDb": 0
+  },
+  "Items/FlashlightClick": {
+   "fadeOut": 0.02,
+   "layers": [
+    {
+     "id": "physical-light-switch",
+     "params": {
+      "pace": 0.6
+     }
+    }
+   ]
+  },
+  "Throwables/Explosion": {
+   "variants": 3,
+   "fadeOut": 0.6,
+   "maxLimitDb": 5,
+   "pool": [
+    [
+     {
+      "id": "grenade-explosion",
+      "params": {
+       "debris": 0.7
+      }
+     }
+    ],
+    [
+     {
+      "id": "close-alley-explosion-concrete-debris"
+     }
+    ],
+    [
+     {
+      "id": "empty-market-arcade-single-concussive-blast"
+     }
+    ]
+   ]
+  },
+  "Throwables/SmokePop": {
+   "fadeOut": 0.3,
+   "layers": [
+    {
+     "id": "pneumatic-dart-launch",
+     "params": {
+      "pop": 0.8
+     },
+     "macros": {
+      "pitchShift": -5
+     }
+    },
+    {
+     "id": "plasma-vent-hiss",
+     "gainDb": -3,
+     "offset": 0.04
+    }
+   ]
+  },
+  "Throwables/GlassBreak": {
+   "variants": 2,
+   "trim": 1.1,
+   "fadeOut": 0.3,
+   "pool": [
+    [
+     {
+      "id": "car-side-window-first-piece-gives-way"
+     }
+    ],
+    [
+     {
+      "id": "arcade-glass-cluster-scattering"
+     }
+    ]
+   ]
+  },
+  "Throwables/FireIgnite": {
+   "trim": 1.6,
+   "fadeOut": 0.6,
+   "layers": [
+    {
+     "id": "cinematic-petrol-flare-and-falling-cinders"
+    }
+   ]
+  },
+  "Infected/HitSurvivor": {
+   "variants": 4,
+   "trim": 0.4,
+   "fadeOut": 0.12,
+   "pool": [
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth"
+     }
+    ],
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow"
+     }
+    ],
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth",
+      "macros": {
+       "pitchShift": 2
+      }
+     }
+    ],
+    [
+     {
+      "id": "raincoat-sleeve-takes-a-body-blow",
+      "macros": {
+       "pitchShift": -2
+      }
+     }
+    ]
+   ],
+   "maxLimitDb": 5
+  },
+  "Infected/BodyFall": {
+   "variants": 4,
+   "trim": 0.7,
+   "fadeOut": 0.2,
+   "pool": [
+    [
+     {
+      "id": "knees-strike-and-hands-catch"
+     }
+    ],
+    [
+     {
+      "id": "concrete-drop-landing-and-recovery",
+      "params": {
+       "weight": 1
+      },
+      "macros": {
+       "pitchShift": -3
+      }
+     }
+    ],
+    [
+     {
+      "id": "knees-strike-and-hands-catch",
+      "macros": {
+       "pitchShift": -2
+      }
+     }
+    ],
+    [
+     {
+      "id": "distant-impact-through-a-floor"
+     }
+    ]
+   ],
+   "maxLimitDb": 5
+  },
+  "Infected/Gib": {
+   "variants": 2,
+   "trim": 0.6,
+   "fadeOut": 0.15,
+   "pool": [
+    [
+     {
+      "id": "soft-tissue-pull-and-snap"
+     },
+     {
+      "id": "heavy-crunch-under-falling-weight",
+      "gainDb": -3
+     }
+    ],
+    [
+     {
+      "id": "knife-prop-sinks-into-a-melon"
+     },
+     {
+      "id": "brittle-double-bone-snap",
+      "gainDb": -4
+     }
+    ]
+   ]
+  },
+  "Special/Tank_Step": {
+   "variants": 3,
+   "trim": 0.7,
+   "fadeOut": 0.25,
+   "eq": [
+    {
+     "type": "lowshelf",
+     "f": 120,
+     "db": 4
+    }
+   ],
+   "layers": [
+    {
+     "id": "concrete-short-hop-landing",
+     "params": {
+      "weight": 1
+     },
+     "macros": {
+      "pitchShift": -12,
+      "size": 0.85
+     }
+    }
+   ]
+  },
+  "Special/Tank_PunchSwing": {
+   "fadeOut": 0.15,
+   "layers": [
+    {
+     "id": "melee-swing",
+     "params": {
+      "speed": 0.3
+     },
+     "macros": {
+      "pitchShift": -9
+     }
+    }
+   ]
+  },
+  "Special/Tank_PunchHit": {
+   "variants": 2,
+   "trim": 0.8,
+   "fadeOut": 0.25,
+   "pool": [
+    [
+     {
+      "id": "dull-torso-hit-followed-by-cloth",
+      "macros": {
+       "pitchShift": -7
+      }
+     },
+     {
+      "id": "close-concussion-wave",
+      "gainDb": -4
+     }
+    ],
+    [
+     {
+      "id": "heavy-crunch-under-falling-weight",
+      "macros": {
+       "pitchShift": -5
+      }
+     },
+     {
+      "id": "close-concussion-wave",
+      "gainDb": -4
+     }
+    ]
+   ]
+  },
+  "Special/Tank_RockLift": {
+   "trim": 1.3,
+   "fadeOut": 0.4,
+   "layers": [
+    {
+     "id": "stone-rubble-slide-after-collapse"
+    }
+   ]
+  },
+  "Special/Tank_RockBreak": {
+   "variants": 2,
+   "trim": 1.5,
+   "fadeOut": 0.4,
+   "maxLimitDb": 5,
+   "pool": [
+    [
+     {
+      "id": "masonry-dust-blast"
+     }
+    ],
+    [
+     {
+      "id": "stone-rubble-slide-after-collapse"
+     },
+     {
+      "id": "masonry-dust-blast",
+      "gainDb": -4
+     }
+    ]
+   ]
+  },
+  "Special/Boomer_Explode": {
+   "variants": 2,
+   "trim": 1.6,
+   "fadeOut": 0.4,
+   "maxLimitDb": 5,
+   "layers": [
+    {
+     "id": "compact-blast",
+     "gainDb": -3
+    },
+    {
+     "id": "soft-tissue-pull-and-snap"
+    },
+    {
+     "id": "shallow-water-burst",
+     "gainDb": -2
+    }
+   ]
+  },
+  "World/DoorOpen": {
+   "fadeOut": 0.2,
+   "layers": [
+    {
+     "id": "door-handle-unlatch"
+    },
+    {
+     "id": "old-gate-hinge-oiled-turn",
+     "offset": 0.15,
+     "macros": {
+      "pitchShift": -3
+     }
+    }
+   ]
+  },
+  "World/DoorClose": {
+   "fadeOut": 0.25,
+   "layers": [
+    {
+     "id": "heavy-metal-door-slam",
+     "params": {
+      "pace": 0.54
+     }
+    }
+   ]
+  },
+  "World/ShutterStop": {
+   "fadeOut": 0.3,
+   "layers": [
+    {
+     "id": "heavy-metal-door-slam",
+     "params": {
+      "pace": 0.3
+     },
+     "macros": {
+      "pitchShift": -5
+     }
+    }
+   ]
+  },
+  "World/HeliRotor": {
+   "loop": true,
+   "layers": [
+    {
+     "id": "helicopter-rotor-steady-emitter",
+     "params": {
+      "rpm": 0.6,
+      "intensity": 0.65
+     }
+    }
+   ]
+  },
+  "World/TrainLoop": {
+   "loop": true,
+   "layers": [
+    {
+     "id": "regional-passenger-train-rattle-between-cars-loop",
+     "params": {
+      "intensity": 0.7
+     }
+    }
+   ]
+  },
+  "World/BoatEngine": {
+   "loop": true,
+   "rmsDb": -16,
+   "layers": [
+    {
+     "id": "fishing-skiff-tiller-motor-channel-cruise-loop",
+     "params": {
+      "rpm": 0.55,
+      "intensity": 0.6
+     }
+    }
+   ]
+  },
+  "World/FireLoop": {
+   "loop": true,
+   "layers": [
+    {
+     "id": "burning-pallet-stack-in-a-loading-yard-sustained-burn-loop",
+     "params": {
+      "intensity": 0.55
+     }
+    }
+   ]
+  },
+  "Music/Ambience": {
+   "loop": true,
+   "note": "밤 도시 바람 — 같은 10초 루프 두 개를 겹쳐 이음새 없음",
+   "layers": [
+    {
+     "id": "wind-rounding-a-concrete-corner-loop",
+     "params": {
+      "intensity": 0.5
+     }
+    },
+    {
+     "id": "rooftop-dusk-air-loop",
+     "gainDb": -5
+    }
+   ]
+  },
+  "Weapons/Pistol_SlidePull": {
+   "layers": [
+    {
+     "id": "door-chain-latch-slide",
+     "seed": 3483065127,
+     "start": 0,
+     "end": 0.15,
+     "fade": 0.06,
+     "gainDb": 0,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "prop-sidearm-reload-short-slider-and-seat",
+     "seed": 244605474,
+     "start": 0.065,
+     "end": 0.205,
+     "fade": 0.056,
+     "gainDb": -6,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 2
+     }
+    },
+    {
+     "id": "workbench-clamp-sprung-loose",
+     "seed": 3521124332,
+     "start": 0.017,
+     "end": 0.137,
+     "fade": 0.048,
+     "gainDb": -12,
+     "offset": 0.01,
+     "macros": {
+      "pitchShift": 4
+     }
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 5
+     }
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리",
+   "rmsDb": -16
+  },
+  "Weapons/SMG_ChargePull": {
+   "layers": [
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0,
+     "macros": {
+      "pitchShift": 1
+     }
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -14,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 5
+     }
+    },
+    {
+     "id": "prop-launcher-empty-chamber-spring-release",
+     "seed": 1292028659,
+     "start": 0,
+     "end": 0.24,
+     "fade": 0.096,
+     "gainDb": 0,
+     "offset": 0.015,
+     "macros": {
+      "pitchShift": 1
+     }
+    },
+    {
+     "id": "door-chain-latch-slide",
+     "seed": 3483065127,
+     "start": 0,
+     "end": 0.15,
+     "fade": 0.06,
+     "gainDb": -5,
+     "offset": 0.02,
+     "macros": {
+      "pitchShift": -2
+     }
+    },
+    {
+     "id": "chain-rattle-short",
+     "seed": 683128525,
+     "start": 0.137,
+     "end": 0.227,
+     "fade": 0.036,
+     "gainDb": -14,
+     "offset": 0.03,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2000
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리",
+   "rmsDb": -16
+  },
+  "Weapons/Rifle_ChargePull": {
+   "layers": [
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.0
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -14,
+     "offset": 0.0,
+     "macros": {
+      "pitchShift": 4
+     }
+    },
+    {
+     "id": "modular-prop-empty-cradle-latch",
+     "seed": 3533584965,
+     "start": 0.025,
+     "end": 0.115,
+     "fade": 0.036,
+     "gainDb": -5,
+     "offset": 0.0
+    },
+    {
+     "id": "prop-launcher-empty-chamber-spring-release",
+     "seed": 1292028659,
+     "start": 0,
+     "end": 0.26,
+     "fade": 0.104,
+     "gainDb": 0,
+     "offset": 0.02
+    },
+    {
+     "id": "door-chain-latch-slide",
+     "seed": 3483065127,
+     "start": 0,
+     "end": 0.17,
+     "fade": 0.068,
+     "gainDb": -5,
+     "offset": 0.02,
+     "macros": {
+      "pitchShift": -3
+     }
+    },
+    {
+     "id": "action-lever-cycle",
+     "seed": 823369608,
+     "start": 0.107,
+     "end": 0.257,
+     "fade": 0.06,
+     "gainDb": -9,
+     "offset": 0.01
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리",
+   "rmsDb": -16
+  },
+  "Weapons/Draw_Light": {
+   "layers": [
+    {
+     "id": "jacket-movement-rustle",
+     "end": 0.26,
+     "fade": 0.1,
+     "gainDb": -4
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.12,
+     "macros": {
+      "pitchShift": 4
+     }
+    },
+    {
+     "id": "small-door-latch-close",
+     "seed": 806493080,
+     "start": 0,
+     "end": 0.07,
+     "fade": 0.028,
+     "gainDb": -7,
+     "offset": 0.125,
+     "macros": {
+      "pitchShift": 5
+     }
+    },
+    {
+     "id": "spent-brass-prop-bounces-on-concrete",
+     "seed": 3210078208,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -15,
+     "offset": 0.124,
+     "macros": {
+      "pitchShift": 5
+     },
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2500
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "Weapons/Draw_Heavy": {
+   "layers": [
+    {
+     "id": "light-scout-armor-plate-rustle",
+     "seed": 1193517758,
+     "start": 0.041,
+     "end": 0.281,
+     "fade": 0.096,
+     "gainDb": -4,
+     "offset": 0.0
+    },
+    {
+     "id": "padded-sling-strap-and-swivel-creak",
+     "end": 0.32,
+     "fade": 0.12,
+     "gainDb": -5
+    },
+    {
+     "id": "action-lever-cycle",
+     "seed": 823369608,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -9,
+     "offset": 0.12
+    },
+    {
+     "id": "car-seat-belt-click",
+     "seed": 630537613,
+     "start": 0,
+     "end": 0.09,
+     "fade": 0.036,
+     "gainDb": -6,
+     "offset": 0.2
+    },
+    {
+     "id": "checkpoint-gate-stamped-shut",
+     "seed": 255215378,
+     "start": 0.141,
+     "end": 0.231,
+     "fade": 0.036,
+     "gainDb": -10,
+     "offset": 0.2
+    },
+    {
+     "id": "keys-set-down-on-wood",
+     "seed": 402497486,
+     "start": 0.069,
+     "end": 0.209,
+     "fade": 0.056,
+     "gainDb": -16,
+     "offset": 0.12,
+     "eq": [
+      {
+       "type": "hp",
+       "f": 2000
+      }
+     ]
+    }
+   ],
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "pitchSpread": 0,
+   "variants": 1,
+   "room": {
+    "rt": 0.22,
+    "wet": -15,
+    "hp": 350
+   },
+   "matchDb": 4,
+   "note": "총기 조작음 2판 (2026-11-28, CoD 최신작 참고) — 타격마다 무게·기계음·디테일 3층, 빼기·당김 앞 장비·탄 떨림, 짧은 방 반사, 작동 방식별 목소리"
+  },
+  "UI/ZipperOpen": {
+   "pool": [
+    [
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3959267143,
+      "start": 0,
+      "end": 0.035,
+      "fade": 0.02,
+      "gainDb": -11,
+      "offset": 0,
+      "macros": {
+       "pitchShift": 5,
+       "speed": 1.3348398541700344
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 2500
+       }
+      ]
+     },
+     {
+      "id": "backpack-zip-close",
+      "seed": 1431776686,
+      "start": 0.0178,
+      "end": 0.2183,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": 2,
+       "speed": 1.122462048309373
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0.006
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1339769931,
+      "start": 0.03,
+      "end": 0.2,
+      "fade": 0.08,
+      "gainDb": -8,
+      "offset": 0.15045221158157635,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3959267143,
+      "start": 0,
+      "end": 0.035,
+      "fade": 0.02,
+      "gainDb": -11,
+      "offset": 0,
+      "macros": {
+       "pitchShift": 5,
+       "speed": 1.3348398541700344
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 2500
+       }
+      ]
+     },
+     {
+      "id": "backpack-zip-close",
+      "seed": 1775050161,
+      "start": 0.1009,
+      "end": 0.37,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": 3,
+       "speed": 1.189207115002721
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0.006
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1322992312,
+      "start": 0.03,
+      "end": 0.2,
+      "fade": 0.08,
+      "gainDb": -8,
+      "offset": 0.21908685288118868,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3959267143,
+      "start": 0,
+      "end": 0.035,
+      "fade": 0.02,
+      "gainDb": -11,
+      "offset": 0,
+      "macros": {
+       "pitchShift": 5,
+       "speed": 1.3348398541700344
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 2500
+       }
+      ]
+     },
+     {
+      "id": "backpack-zip-close",
+      "seed": 1431776686,
+      "start": 0.2832,
+      "end": 0.4719,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": 1,
+       "speed": 1.0594630943592953
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0.006
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1339769931,
+      "start": 0.03,
+      "end": 0.2,
+      "fade": 0.08,
+      "gainDb": -8,
+      "offset": 0.1387748625363387,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ]
+   ],
+   "variants": 3,
+   "fadeOut": 0.05,
+   "maxLimitDb": 5,
+   "eq": [
+    {
+     "type": "highshelf",
+     "f": 3500,
+     "db": 3
+    }
+   ],
+   "note": "인벤토리 열기 (2026-12-01 Lumina) — 녹음 지퍼(bmacphail) 한 번 당김을 음높이 올려 빠르게 + 손잡이 톡 + 끝에 가방 천 부스럭"
+  },
+  "UI/ZipperClose": {
+   "pool": [
+    [
+     {
+      "id": "backpack-zip-close",
+      "seed": 1775050161,
+      "start": 0.0636,
+      "end": 0.4768,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": -1,
+       "speed": 0.9438743126816935
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0
+     },
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3942489524,
+      "start": 0.058,
+      "end": 0.12,
+      "fade": 0.03,
+      "gainDb": -10,
+      "offset": 0.40119060680012514,
+      "macros": {
+       "pitchShift": 2,
+       "speed": 1.122462048309373
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 1200
+       }
+      ]
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1322992312,
+      "start": 0.05,
+      "end": 0.16,
+      "fade": 0.08,
+      "gainDb": -15,
+      "offset": 0.42319060680012516,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "id": "backpack-zip-close",
+      "seed": 1431776686,
+      "start": 0.0218,
+      "end": 0.2672,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": -1.5,
+       "speed": 0.9170040432046712
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0
+     },
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3942489524,
+      "start": 0.058,
+      "end": 0.12,
+      "fade": 0.03,
+      "gainDb": -10,
+      "offset": 0.23336423984968296,
+      "macros": {
+       "pitchShift": 2,
+       "speed": 1.122462048309373
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 1200
+       }
+      ]
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1339769931,
+      "start": 0.05,
+      "end": 0.16,
+      "fade": 0.08,
+      "gainDb": -15,
+      "offset": 0.255364239849683,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "id": "backpack-zip-close",
+      "seed": 1431776686,
+      "start": 0.3367,
+      "end": 0.5612,
+      "fade": 0.035,
+      "macros": {
+       "pitchShift": -2,
+       "speed": 0.8908987181403393
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 140
+       }
+      ],
+      "offset": 0
+     },
+     {
+      "id": "car-seat-belt-click",
+      "seed": 3942489524,
+      "start": 0.058,
+      "end": 0.12,
+      "fade": 0.03,
+      "gainDb": -10,
+      "offset": 0.2124924096618746,
+      "macros": {
+       "pitchShift": 2,
+       "speed": 1.122462048309373
+      },
+      "eq": [
+       {
+        "type": "hp",
+        "f": 1200
+       }
+      ]
+     },
+     {
+      "id": "jacket-movement-rustle",
+      "seed": 1322992312,
+      "start": 0.05,
+      "end": 0.16,
+      "fade": 0.08,
+      "gainDb": -15,
+      "offset": 0.23449240966187462,
+      "eq": [
+       {
+        "type": "hp",
+        "f": 250
+       }
+      ]
+     }
+    ]
+   ],
+   "variants": 3,
+   "fadeOut": 0.05,
+   "maxLimitDb": 5,
+   "eq": [
+    {
+     "type": "highshelf",
+     "f": 3500,
+     "db": 3
+    }
+   ],
+   "note": "인벤토리 닫기 (2026-12-01 Lumina) — 같은 지퍼를 낮게·느리게 + 끝에 손잡이가 탁 걸림 + 천이 내려앉음"
+  },
+  "Items/PickupKey": {
+   "note": "열쇠 줍기 (2026-12-01 열쇠 기믹) — 열쇠 꾸러미 짤랑 (Keys Jingling), 변형 = 음높이·속도 함께",
+   "variants": 2,
+   "pool": [
+    [
+     {
+      "id": "key-ring-jingle",
+      "seed": 1700791042,
+      "end": 0.42,
+      "fade": 0.08,
+      "macros": {
+       "pitchShift": 0,
+       "speed": 1
+      }
+     }
+    ],
+    [
+     {
+      "id": "key-ring-jingle",
+      "seed": 1717568661,
+      "end": 0.42,
+      "fade": 0.08,
+      "macros": {
+       "pitchShift": 1.5,
+       "speed": 1.0905077326652577
+      }
+     }
+    ]
+   ],
+   "rmsDb": -20,
+   "fadeOut": 0.04,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 300
+    }
+   ]
+  },
+  "World/DoorLocked": {
+   "note": "열쇠로 잠긴 문 손잡이 (2026-12-01) — 걸쇠가 덜컥 걸리고 다시 한 번 덜컥 (latch-jammed-by-grit)",
+   "variants": 2,
+   "pool": [
+    [
+     {
+      "id": "latch-jammed-by-grit",
+      "seed": 453179725,
+      "macros": {
+       "pitchShift": -2,
+       "speed": 0.8908987181403393
+      }
+     }
+    ],
+    [
+     {
+      "id": "latch-jammed-by-grit",
+      "seed": 436402106,
+      "macros": {
+       "pitchShift": -0.5,
+       "speed": 0.9715319411536059
+      }
+     }
+    ]
+   ],
+   "rmsDb": -17,
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 120
+    }
+   ],
+   "room": {
+    "rt": 0.25,
+    "wet": -16,
+    "hp": 300
+   }
+  },
+  "World/DoorUnlock": {
+   "note": "열쇠를 꽂아 돌려 자물쇠가 풀림 (2026-12-01) — key-turn-in-lock 두 테이크 (긁힘 → 돌림 딸깍 / 볼트 철컥)",
+   "variants": 2,
+   "pool": [
+    [
+     {
+      "id": "key-turn-in-lock",
+      "seed": 433639879
+     }
+    ],
+    [
+     {
+      "id": "key-turn-in-lock",
+      "seed": 416862260
+     }
+    ]
+   ],
+   "rmsDb": -18,
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 120
+    }
+   ],
+   "room": {
+    "rt": 0.25,
+    "wet": -16,
+    "hp": 300
+   }
+  },
+  "Items/LockpickFiddle": {
+   "note": "락픽 시작 (2026-12-01) — 자물쇠에 도구를 꽂아 더듬음 (key-fumbled-against-a-lock)",
+   "variants": 2,
+   "pool": [
+    [
+     {
+      "id": "key-fumbled-against-a-lock"
+     }
+    ],
+    [
+     {
+      "id": "key-fumbled-against-a-lock",
+      "macros": {
+       "pitchShift": 1.5
+      }
+     }
+    ]
+   ],
+   "rmsDb": -21,
+   "fadeOut": 0.05,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 300
+    }
+   ]
+  },
+  "Items/LockpickTick": {
+   "note": "락픽 — 피스가 원판 홈을 지나 딸깍 (2026-12-01, 하는 사람 귀에만)",
+   "variants": 3,
+   "pool": [
+    [
+     {
+      "id": "blueprint-pin-pushed-home"
+     }
+    ],
+    [
+     {
+      "id": "blueprint-pin-pushed-home",
+      "macros": {
+       "pitchShift": 2
+      }
+     }
+    ],
+    [
+     {
+      "id": "small-door-latch-close",
+      "macros": {
+       "pitchShift": 4
+      }
+     }
+    ]
+   ],
+   "rmsDb": -22,
+   "fadeOut": 0.02,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 500
+    }
+   ]
+  },
+  "Items/LockpickSnap": {
+   "note": "락픽 실패 (2026-12-01) — 픽이 튕기는 스프링 쇳소리 (binder-ring-mechanism-spring-snap-shut), 주변 좀비가 듣는다",
+   "variants": 2,
+   "pool": [
+    [
+     {
+      "id": "binder-ring-mechanism-spring-snap-shut",
+      "end": 0.6,
+      "fade": 0.08
+     }
+    ],
+    [
+     {
+      "id": "binder-ring-mechanism-spring-snap-shut",
+      "end": 0.6,
+      "fade": 0.08,
+      "macros": {
+       "pitchShift": 2
+      }
+     }
+    ]
+   ],
+   "rmsDb": -17,
+   "fadeOut": 0.06,
+   "maxLimitDb": 5,
+   "eq": [
+    {
+     "type": "hp",
+     "f": 150
+    }
+   ],
+   "room": {
+    "rt": 0.25,
+    "wet": -16,
+    "hp": 300
+   }
+  }
+ }
+}

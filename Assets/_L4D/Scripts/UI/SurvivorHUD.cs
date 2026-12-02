@@ -4,28 +4,18 @@ using UnityEngine.UI;
 
 namespace L4D
 {
-    // 생존자 상태 HUD: 좌하단 팀 체력 패널, 피격 플래시/방향, 행동 진행 바, 다운/전멸 오버레이, 접속 상태
-    // 로컬 전용: 이 클라이언트가 조종하는 생존자(Survivor.Local)를 기준으로 그린다. 팀 패널에는 조종자(닉네임/봇)를 표시
+    // 생존자 상태 HUD: 동료 체력 테두리(TeamOutline), 피격 플래시/방향, 행동 진행 바, 다운/전멸 오버레이, 접속 상태
+    // 로컬 전용: 이 클라이언트가 조종하는 생존자(Survivor.Local)를 기준으로 그린다.
+    // 2026-11-30: 좌하단 팀 체력 패널(이름·체력 막대·상태·소지품·방어막)을 없앴다 — 내 상태는 몸 옆 게이지(BodyGauge), 동료는 체력 색 테두리만
     [DefaultExecutionOrder(210)]
     public class SurvivorHUD : MonoBehaviour
     {
         public Survivor player;
         public ThirdPersonCamera cam;
 
-        class Row
-        {
-            public Survivor survivor;
-            public RectTransform root;
-            public Text name, hp, status, items;
-            public Image perm, temp;
-            public GameObject shieldBar;   // 방탄복 방어막 (체력 막대 위, 체력과 같은 눈금: 100 = 꽉 참)
-            public Image shield;
-        }
-
         HUD _hud;
-        readonly List<Row> _rows = new List<Row>();
-        int _rowCount = -1;
-        RectTransform _panel;
+        readonly TeamOutline _outline = new TeamOutline();
+        public string OutlineInfo => _outline.Describe();
 
         Image _flash;
         float _flashAlpha;
@@ -60,7 +50,7 @@ namespace L4D
             Build();
         }
 
-        // 조종하는 생존자가 바뀌면 (접속, 봇 인계) 피격 이벤트를 다시 연결하고 팀 패널을 다시 만든다
+        // 조종하는 생존자가 바뀌면 (접속, 봇 인계) 피격 이벤트를 다시 연결한다
         void Bind()
         {
             Survivor me = Survivor.Local;
@@ -70,7 +60,6 @@ namespace L4D
             player = me;
             if (me != null && me.SurvivorHealth != null) me.SurvivorHealth.Damaged += OnPlayerDamaged;
             if (cam == null) cam = FindAnyObjectByType<ThirdPersonCamera>();
-            _rowCount = -1;
         }
 
         void OnDestroy()
@@ -101,11 +90,8 @@ namespace L4D
             for (int i = 0; i < DirCount; i++)
                 _dirs[i] = _hud.Img("DamageDir", root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(70f, 9f), new Color(0.9f, 0.1f, 0.05f, 0f), HUD.WhiteSprite);
 
-            _panel = _hud.Rect("TeamPanel", root, Vector2.zero, new Vector2(40f, 40f), new Vector2(380f, 300f));
-            _panel.pivot = Vector2.zero;
-
-            _actionLabel = _hud.Txt("ActionLabel", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -215f), new Vector2(600f, 36f), 26, TextAnchor.MiddleCenter, Color.white, HUD.Weight.Title);
-            _actionBar = _hud.Bar("ActionBar", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -245f), new Vector2(320f, 10f), out _actionFill, new Color(0.45f, 0.85f, 0.45f));
+            _actionLabel = _hud.Txt("ActionLabel", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -390f), new Vector2(600f, 36f), 26, TextAnchor.MiddleCenter, Color.white, HUD.Weight.Title);
+            _actionBar = _hud.Bar("ActionBar", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -420f), new Vector2(320f, 10f), out _actionFill, new Color(0.45f, 0.85f, 0.45f));
 
             _incapText = _hud.Txt("IncapText", root, new Vector2(0.5f, 0.5f), new Vector2(0f, 230f), new Vector2(900f, 40f), 30, TextAnchor.MiddleCenter, new Color(1f, 0.4f, 0.35f), HUD.Weight.Title);
             _incapBar = _hud.Bar("IncapBar", root, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(360f, 10f), out _incapFill, new Color(0.85f, 0.15f, 0.1f));
@@ -114,121 +100,15 @@ namespace L4D
             _subText = _hud.Txt("SubText", root, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(1400f, 40f), 28, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.8f), HUD.Weight.Title);
         }
 
-        Row MakeRow(Survivor s, int index)
-        {
-            bool isPlayer = s.IsMine;
-            float h = isPlayer ? 70f : 52f;
-            var r = new Row { survivor = s };
-            r.root = _hud.Rect($"Row_{s.displayName}", _panel, Vector2.zero, Vector2.zero, new Vector2(isPlayer ? 360f : 300f, h));
-            r.root.pivot = Vector2.zero;
-
-            _hud.Img("Bg", r.root, new Vector2(0.5f, 0.5f), Vector2.zero, r.root.sizeDelta, new Color(0f, 0f, 0f, 0.35f));
-            _hud.Img("Swatch", r.root, new Vector2(0f, 0.5f), new Vector2(5f, 0f), new Vector2(6f, h - 10f), s.color, HUD.WhiteSprite);
-
-            r.name = _hud.Txt("Name", r.root, new Vector2(0f, 1f), new Vector2(18f, -4f), new Vector2(200f, 30f), isPlayer ? 24 : 20, TextAnchor.UpperLeft, Color.white, HUD.Weight.Title);
-            r.name.rectTransform.pivot = new Vector2(0f, 1f);
-            r.hp = _hud.Txt("HP", r.root, new Vector2(1f, 1f), new Vector2(-10f, -2f), new Vector2(120f, 34f), isPlayer ? 30 : 22, TextAnchor.UpperRight, Color.white, HUD.Weight.Bold);
-            r.hp.rectTransform.pivot = new Vector2(1f, 1f);
-            r.status = _hud.Txt("Status", r.root, new Vector2(0f, 1f), new Vector2(isPlayer ? 130f : 100f, -6f), new Vector2(120f, 26f), 18, TextAnchor.UpperLeft, new Color(1f, 0.4f, 0.35f), HUD.Weight.Title);
-            r.status.rectTransform.pivot = new Vector2(0f, 1f);
-            r.items = _hud.Txt("Items", r.root, new Vector2(1f, 1f), new Vector2(isPlayer ? -80f : -60f, -8f), new Vector2(160f, 22f), 16, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.75f));
-            r.items.rectTransform.pivot = new Vector2(1f, 1f);
-
-            float barW = r.root.sizeDelta.x - 36f;
-            GameObject bar = _hud.Bar("HPBar", r.root, new Vector2(0f, 0f), new Vector2(18f, isPlayer ? 14f : 10f), new Vector2(barW, isPlayer ? 12f : 8f), out r.temp, new Color(1f, 1f, 1f, 0.45f));
-            var barRt = (RectTransform)bar.transform;
-            barRt.pivot = new Vector2(0f, 0.5f);
-            r.perm = _hud.Img("Perm", bar.transform, new Vector2(0f, 0.5f), Vector2.zero, barRt.sizeDelta, Color.green, HUD.WhiteSprite);
-            r.perm.rectTransform.pivot = new Vector2(0f, 0.5f);
-            r.perm.type = Image.Type.Filled;
-            r.perm.fillMethod = Image.FillMethod.Horizontal;
-
-            r.shieldBar = _hud.Bar("ShieldBar", r.root, new Vector2(0f, 0f), new Vector2(18f, isPlayer ? 25f : 18f), new Vector2(barW, isPlayer ? 5f : 4f), out r.shield, new Color(0.4f, 0.75f, 1f, 0.95f));
-            ((RectTransform)r.shieldBar.transform).pivot = new Vector2(0f, 0.5f);
-            r.shieldBar.SetActive(false);
-            return r;
-        }
-
-        void RebuildRows()
-        {
-            foreach (Row r in _rows) Destroy(r.root.gameObject);
-            _rows.Clear();
-            var list = new List<Survivor>(Survivor.All);
-            // PVP: 다른 생존자는 적이라 내 줄만 (팀전은 우리 팀까지)
-            Survivor local = Survivor.Local;
-            if (GameRules.Pvp) list.RemoveAll(s => !s.IsMine && (local == null || GameRules.Enemies(local, s) || !GameRules.Teams));
-            // 내 생존자 먼저, 나머지는 슬롯 순
-            list.Sort((a, b) => a.IsMine != b.IsMine ? b.IsMine.CompareTo(a.IsMine) : a.Slot.CompareTo(b.Slot));
-            float y = 0f;
-            for (int i = 0; i < list.Count; i++)
-            {
-                Row r = MakeRow(list[i], i);
-                r.root.anchoredPosition = new Vector2(0f, y);
-                y += r.root.sizeDelta.y + 8f;
-                _rows.Add(r);
-            }
-            _rowCount = Survivor.All.Count;
-            _rowTeams = GameRules.Teams;
-        }
-
-        bool _rowTeams;
-
         void LateUpdate()
         {
             if (_hud == null) return;
             Bind();
-            if (_rowCount != Survivor.All.Count || _rowTeams != GameRules.Teams) RebuildRows();
             UpdateNetStatus();
-            foreach (Row r in _rows) UpdateRow(r);
+            _outline.Update(Survivor.Local, cam);
             UpdateDamageFx();
             UpdateAction();
             UpdateOverlays();
-        }
-
-        static Color HealthColor(float total) =>
-            total >= 40f ? new Color(0.35f, 0.85f, 0.35f) : total >= 25f ? new Color(0.95f, 0.8f, 0.2f) : new Color(0.95f, 0.25f, 0.2f);
-
-        void UpdateRow(Row r)
-        {
-            if (r.survivor == null) return;
-            SurvivorHealth h = r.survivor.SurvivorHealth;
-            // 플레이어가 조종하면 닉네임, 아니면 (봇)
-            r.name.text = r.survivor.IsBot ? $"{r.survivor.displayName} (봇)" :
-                string.IsNullOrEmpty(r.survivor.PlayerName) ? r.survivor.displayName : $"{r.survivor.displayName} · {r.survivor.PlayerName}";
-            if (h == null) return;
-
-            if (h.IsIncapacitated)
-            {
-                r.perm.fillAmount = h.IncapHealth / h.maxIncapHealth;
-                r.perm.color = new Color(0.85f, 0.15f, 0.1f);
-                r.temp.fillAmount = 0f;
-                r.hp.text = Mathf.CeilToInt(h.IncapHealth).ToString();
-            }
-            else
-            {
-                r.perm.fillAmount = h.Current / h.maxHealth;
-                r.perm.color = HealthColor(h.Total);
-                r.temp.fillAmount = h.Total / h.maxHealth;
-                r.hp.text = Mathf.CeilToInt(h.Total).ToString();
-            }
-            r.hp.color = h.IsDead ? Color.gray : Color.white;
-
-            // 상태는 이름 뒤에 색으로 (닉네임이 길어도 겹치지 않게)
-            string status = h.IsDead ? "사망" : h.IsPinned ? "잡힘" : h.IsIncapacitated ? "다운" : h.IsBiled ? "담즙" : h.IsBlackAndWhite ? "흑백" : "";
-            r.status.text = "";
-            if (status.Length > 0)
-            {
-                string hex = h.IsBlackAndWhite && !h.IsIncapacitated && !h.IsDead ? "cccccc" : "ff6659";
-                r.name.text += $"  <color=#{hex}>{status}</color>";
-            }
-
-            SurvivorItems items = r.survivor.Items;
-            r.items.text = items == null ? "" : (items.HasMedkit ? "[구급] " : "") + (items.HasPills ? "[진통]" : "");
-
-            SurvivorInventory inv = r.survivor.Inventory;
-            bool shield = inv != null && inv.MaxShield > 0f && !h.IsDead && !h.IsIncapacitated;
-            if (r.shieldBar.activeSelf != shield) r.shieldBar.SetActive(shield);
-            if (shield) r.shield.fillAmount = Mathf.Clamp01(inv.Shield / h.maxHealth);
         }
 
         void OnPlayerDamaged(DamageInfo info)
@@ -323,8 +203,10 @@ namespace L4D
             _incapText.enabled = incap || pinned;
             _incapBar.SetActive(incap);
             if (pinned) _incapText.text = "잡혔습니다! 팀원이 구해줘야 합니다";
-            else if (incap) _incapText.text = h.IsBlackAndWhite ? "다운됨! 이번이 마지막입니다" : "다운됨! 팀원의 도움을 기다리세요";
-            if (incap) _incapFill.fillAmount = h.IncapHealth / h.maxIncapHealth;
+            else if (incap) _incapText.text = GameRules.Pvp
+                ? $"다운됨! 팀원이 소생해 줘야 합니다 · 적이 마무리할 수 있습니다{(h.IsBlackAndWhite ? " · 이번이 마지막" : "")}"
+                : h.IsBlackAndWhite ? "다운됨! 이번이 마지막입니다" : "다운됨! 팀원의 도움을 기다리세요";
+            if (incap) _incapFill.fillAmount = h.IncapHealth / h.MaxIncapHealth;
 
             // 담즙: 녹색으로 시야를 가린다
             float bile = h != null && h.IsBiled ? 0.32f + Mathf.Sin(Time.time * 3f) * 0.05f : 0f;
@@ -348,8 +230,8 @@ namespace L4D
             ChapterInfo chapter = ChapterInfo.I;
             OpenMission mission = OpenMission.I;
             string big = null, sub = null;
-            // PVP 배틀로얄: 우승/탈락/제목 문구
-            if (BattleRoyaleHUD.Overlay(player, out string brBig, out string brSub) || DeathmatchHUD.Overlay(player, out brBig, out brSub))
+            // PVP 모닥불 · 데스매치: 결과/탈락/제목 문구
+            if (HoldoutHUD.Overlay(player, out string brBig, out string brSub) || DeathmatchHUD.Overlay(player, out brBig, out brSub))
             {
                 big = brBig;
                 sub = brSub;
@@ -366,7 +248,7 @@ namespace L4D
                 else if (flow.CampaignComplete)
                 {
                     big = "구조 성공! 캠페인 완료";
-                    sub = $"{stats}{flow.CampaignTotals}\n{sec}초 후 처음부터";
+                    sub = $"{stats}{flow.CampaignTotals}\n{sec}초 후 {(flow.ReturnsToBase ? "전진 기지로" : "처음부터")}";
                 }
                 else if (chapter != null)
                 {
@@ -376,7 +258,7 @@ namespace L4D
                 else if (mission != null)
                 {
                     big = "미션 완료! 헬기로 탈출했다";
-                    sub = $"{stats}{sec}초 후 미션 재시작";
+                    sub = $"{stats}{sec}초 후 {(flow.ReturnsToBase ? "전진 기지로" : "미션 재시작")}";
                 }
                 else
                 {

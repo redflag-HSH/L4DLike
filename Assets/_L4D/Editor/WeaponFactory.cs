@@ -156,6 +156,7 @@ namespace L4D.EditorTools
             GunAlignment.Apply(db);
             ReloadPropFactory.BuildAll(db, false); // 장전 소품 (비어 있는 무기만 기본값)
             GearFactory.BuildAll(db, false);       // 인벤토리 장비 (처음 만들 때만 값)
+            MountedGunFactory.BuildData(db, resetStats); // 거치 무기 데이터 (처음 만들 때만 스탯)
             db.survivorModels = CharacterModelFactory.LoadOrBuildSurvivorModels();
 
             EditorUtility.SetDirty(db);

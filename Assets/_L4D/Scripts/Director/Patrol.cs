@@ -42,7 +42,7 @@ namespace L4D
         readonly List<float> _dist = new List<float>();
         float _length, _s, _dir = 1f, _heading, _startAt, _nextTick;
         bool _spawned;
-        int _spawnedCount;
+        int _spawnedCount, _zombieGroup;
 
         public bool Spawned => _spawned;
         public int AliveCount => _members.Count;
@@ -173,7 +173,8 @@ namespace L4D
         CommonInfected SpawnZombie(Vector3 p)
         {
             AIDirector d = AIDirector.I;
-            CommonInfected z = d != null ? d.SpawnCalm(p, true, patrol: true) : null;
+            if (d != null && _zombieGroup == 0) _zombieGroup = d.NewGroupId(); // 한 대원이 알아채면 정찰대 전체가 깬다
+            CommonInfected z = d != null ? d.SpawnCalm(p, true, patrol: true, group: _zombieGroup) : null;
             if (z == null) return null;
             z.Patrolling = true;
             z.PatrolSpeed = speed;
@@ -194,8 +195,9 @@ namespace L4D
 
         // ---------------- 진행 ----------------
 
+        // 좀비는 풀에서 다시 쓰일 수 있어 정찰대 대원 표시(Patrolling)까지 본다 (다시 쓰이면 꺼진다)
         static bool IsAlive(Component m) =>
-            m != null && (m is CommonInfected z ? !z.IsDead : m is HumanNPC h && h.IsAlive);
+            m != null && (m is CommonInfected z ? !z.IsDead && z.Patrolling : m is HumanNPC h && h.IsAlive);
 
         // 대열을 따라가는 중인가 (좀비 = 평온, 사람 = 평소)
         static bool Following(Component m) =>

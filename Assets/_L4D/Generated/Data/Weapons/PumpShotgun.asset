@@ -64,14 +64,23 @@ MonoBehaviour:
   meleeArc: 100
   meleeHitDelay: 0.16
   meleeMaxTargets: 5
+  mounted: 0
+  heatPerShot: 0.01
+  coolRate: 0.3
+  coolDelay: 0.4
+  overheatResume: 0.2
+  spinUpTime: 0
+  launchSpeed: 0
+  loopFireSound: 0
+  tracerEvery: 1
   sounds:
     fire:
       id: Shotgun_Fire
       clips:
-      - {fileID: 8300000, guid: ab2834ff6cc51a74bba79d00ed533439, type: 3}
-      - {fileID: 8300000, guid: dca60165041d440429caf10b421ac3d0, type: 3}
-      - {fileID: 8300000, guid: ba553e085dc6a5f4186706488cb56fdd, type: 3}
-      volume: 0.85
+      - {fileID: 8300000, guid: 4e187b91bfa1d434389249b9be92aa16, type: 3}
+      - {fileID: 8300000, guid: 1a072e1d6c9471244967458123eb6ad7, type: 3}
+      - {fileID: 8300000, guid: 5b2eacc386ecabd439cacc0b21f0f4f2, type: 3}
+      volume: 1
       pitch: {x: 0.95, y: 1.05}
       minDistance: 6
       maxDistance: 120
@@ -87,10 +96,10 @@ MonoBehaviour:
     fireFar:
       id: Shotgun_FireFar
       clips:
-      - {fileID: 8300000, guid: 5b6ac23ec2674344b9262f916a36da16, type: 3}
-      - {fileID: 8300000, guid: b7e3c051ca6bc2549b3e993f8f31882d, type: 3}
-      - {fileID: 8300000, guid: 5971436cbb0b0ed48af2618d162dbd52, type: 3}
-      volume: 0.11
+      - {fileID: 8300000, guid: 7f92e2881281d124c81029a926c8af86, type: 3}
+      - {fileID: 8300000, guid: 22489f3b1bd8ae942992c12a93813253, type: 3}
+      - {fileID: 8300000, guid: b65853ea6719fae44888edbe26f6df25, type: 3}
+      volume: 0.14301865
       pitch: {x: 0.94, y: 1.06}
       minDistance: 40
       maxDistance: 380
@@ -106,8 +115,8 @@ MonoBehaviour:
     dryFire:
       id: DryFire
       clips:
-      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
-      volume: 0.6
+      - {fileID: 8300000, guid: b6d81aa3b1857554a820427c790fdb44, type: 3}
+      volume: 0.63628435
       pitch: {x: 0.95, y: 1.05}
       minDistance: 1
       maxDistance: 12
@@ -123,8 +132,8 @@ MonoBehaviour:
     draw:
       id: Draw_Heavy
       clips:
-      - {fileID: 8300000, guid: 14ef55912bca4bf4aa159e0f29663136, type: 3}
-      volume: 0.55
+      - {fileID: 8300000, guid: 36850709f9c1f8544847820273ec030a, type: 3}
+      volume: 0.7795836
       pitch: {x: 0.95, y: 1.05}
       minDistance: 1
       maxDistance: 12
@@ -172,11 +181,12 @@ MonoBehaviour:
     reloadEnd:
       id: Shotgun_Pump
       clips:
-      - {fileID: 8300000, guid: 11154fa7177768540ad6dd1fcc2a8adc, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: 596dc9835a5259f43b450696d329f5fc, type: 3}
+      - {fileID: 8300000, guid: a9d15d700219f8d47bb4e06e4c094c29, type: 3}
+      volume: 0.8
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
@@ -186,15 +196,32 @@ MonoBehaviour:
       fadeOutFrom: 0.5
       fadeInFrom: 0
       fadeInTo: 0
+    chargePull:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
     shellInsert:
       id: Shotgun_Shell
       clips:
-      - {fileID: 8300000, guid: 65a9ff7d8fbf88a4b8cf736d3e0962c2, type: 3}
-      - {fileID: 8300000, guid: 124d6a1f609fa3443920024f57b15901, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: f34984973d17d16459291a525d513ee0, type: 3}
+      - {fileID: 8300000, guid: 9db5bf6777d342b4ba50b29b09f9f0ec, type: 3}
+      - {fileID: 8300000, guid: 045eff3798037bc4a96bfd2e8b3cf61b, type: 3}
+      volume: 0.9967586
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
@@ -207,11 +234,12 @@ MonoBehaviour:
     cycle:
       id: Shotgun_Pump
       clips:
-      - {fileID: 8300000, guid: 11154fa7177768540ad6dd1fcc2a8adc, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: 596dc9835a5259f43b450696d329f5fc, type: 3}
+      - {fileID: 8300000, guid: a9d15d700219f8d47bb4e06e4c094c29, type: 3}
+      volume: 0.8
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
@@ -222,6 +250,86 @@ MonoBehaviour:
       fadeInFrom: 0
       fadeInTo: 0
     cycleDelay: 0.32
+    fireLoop:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinUp:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinDown:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    overheat:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    mount:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
   arms:
     hold: {fileID: 7400000, guid: 090d2fc8d92072a4c8a85e582a678819, type: 2}
     reload: {fileID: 7400000, guid: cdf783ed3dd6f2f41a2be82f2f7c72ef, type: 2}

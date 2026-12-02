@@ -57,6 +57,9 @@ namespace L4D
             if (db != null)
                 foreach (WeaponData w in db.Weapons)
                     if (w != null) Collect(w.sounds, found, 0);
+            if (db != null && db.mounted != null)
+                foreach (WeaponData w in db.mounted)
+                    if (w != null) Collect(w.sounds, found, 0); // 거치 무기 (붙잡는 철컥 — NetFx)
 
             _defs = new List<SoundDef>(found);
             _defs.Sort((a, b) => string.CompareOrdinal(a.id ?? "", b.id ?? ""));

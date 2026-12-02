@@ -19,7 +19,7 @@ namespace L4D
     //   사격은 로컬 히트스캔 → ShotRpc 로 결과(착탄점·대상·피해)를 보내고, 서버가 피해를 적용, 다른 피어는 섬광/트레이서/착탄/총성을 재현한다.
     //   무기 지급·탄약 보충은 서버가 결정해 소유자에게 RPC 로 요청한다.
     [DefaultExecutionOrder(100)]
-    public class WeaponHandler : NetBehaviour
+    public partial class WeaponHandler : NetBehaviour
     {
         [Header("Rig")]
         public Transform aimPivot;
@@ -138,8 +138,8 @@ namespace L4D
         float _remoteYaw, _remotePitch;
         bool _remoteAimInit;
         LoadoutNet _seenLoadout = LoadoutNet.Empty;
-        float _remoteMidAt = -1f, _remoteChargeAt = -1f;
-        bool _reloadChargePlayed;
+        float _remoteMidAt = -1f, _remoteChargeAt = -1f, _remotePullAt = -1f;
+        bool _reloadChargePlayed, _reloadPullPlayed;
 
         // 장전 손잡이 당김이 있는 총 (GunReloadRig + WeaponArmPose.charge): 장전 끝 소리는 손잡이를 놓는 순간
         static bool HasCharge(WeaponData d, bool tac) => d != null && d.arms != null && d.arms.HasChargeFor(tac) && d.modelPrefab != null &&
@@ -161,7 +161,8 @@ namespace L4D
         // 아이템(구급상자 등)을 들거나 팀원을 붙잡고 있는 동안 총을 숨기고 사격 불가 (복제된 상태에서 계산 → 모든 피어 동일)
         public bool Holstered =>
             (_items != null && _items.Equipped != ItemType.None) || (_interactor != null && _interactor.HoldTarget is ReviveTarget) ||
-            (_motor != null && _motor.ParkourKind == ParkourKind.Mantle) || Disarmed;
+            (_motor != null && _motor.ParkourKind == ParkourKind.Mantle) || Disarmed || Mounted || // 거치 무기를 붙잡은 동안도
+            (_inventory != null && _inventory.Picking); // 락픽으로 따는 동안 (두 손)
 
         // 특수 스턴 (다운 · 스모커 혀에 끌려가는 중): 권총 벨트(BeltAbility.DownedPistol)가 있으면 권총을 쓰고, 없으면 총을 못 쓴다(집어넣음)
         public bool StunnedSidearm => _health != null && (_health.IsIncapacitated || _health.IsBeingPulled);
@@ -289,6 +290,7 @@ namespace L4D
             UpdateFire();
             UpdateMeleeHit();
             UpdateWeaponAimPoint(data);
+            UpdateMounted(dt); // 거치 무기 (붙잡은 동안 — WeaponHandler.Mounted)
             TriggerPressed = false;
             Publish();
         }
@@ -313,9 +315,13 @@ namespace L4D
             // 팔 스테미나: 조준점 움직임(내리기 전 값)으로 소모·회복 → 관성 배율
             UpdateArmStamina(data, targetYaw, targetPitch, dt);
             smooth *= ArmInertia;
+            // 모드 배율 (모닥불: 추위에 조준이 무거워진다)
+            if (GameRules.AimInertiaScale != null) smooth *= GameRules.AimInertiaScale(_survivor);
 
             // 스프린트/무기 꺼내는 중: 몸 방향으로 총구를 내린다
-            _lowered = Mathf.SmoothDamp(_lowered, Lowered || IsDrawing ? 1f : 0f, ref _loweredVelocity, 0.1f);
+            // 상호작용 손짓(줍기·누르기·장치 조작) 동안도 — 왼손이 총에서 떨어진다
+            bool gesture = _interactor != null && _interactor.GestureLowers;
+            _lowered = Mathf.SmoothDamp(_lowered, Lowered || IsDrawing || gesture ? 1f : 0f, ref _loweredVelocity, 0.1f);
             targetYaw = Mathf.LerpAngle(targetYaw, ownerRoot.eulerAngles.y, _lowered);
             targetPitch = Mathf.Lerp(targetPitch, loweredPitch, _lowered);
 
@@ -575,6 +581,7 @@ namespace L4D
             {
                 RaycastHit h = hits[i];
                 if (h.collider.transform.IsChildOf(ownerRoot)) continue;
+                if (_rayIgnore != null && h.collider.transform.IsChildOf(_rayIgnore)) continue;
 
                 IDamageable target = Hitbox.Resolve(h.collider, out Hitbox hb);
                 if (target == null)
@@ -689,13 +696,17 @@ namespace L4D
         {
             WeaponData d = Db.WeaponAt(weapon);
             if (d == null) return;
-            if (_model != null)
+            if (d.mounted) RemoteMountedShot(d, origin); // 거치 무기: 섬광·탄피는 거치 무기에서
+            else
             {
-                _model.PlayFlash();
-                _model.Eject(d, cycle);
+                if (_model != null)
+                {
+                    _model.PlayFlash();
+                    _model.Eject(d, cycle);
+                }
+                Sfx.PlayGunshot(d.sounds, origin);
+                if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay);
             }
-            Sfx.PlayGunshot(d.sounds, origin);
-            if (cycle) Sfx.PlayAttached(d.sounds.cycle, ownerRoot, Vector3.up * 1.3f, 1f, 1f, d.sounds.cycleDelay);
 
             foreach (ShotImpact im in impacts)
             {
@@ -851,6 +862,8 @@ namespace L4D
                 FX.Impact(wall.point, wall.normal, Surface.Environment);
                 Sfx.Play(Sfx.Bank.meleeWall, wall.point + wall.normal * 0.05f, 1f, 1f, LocalSound);
                 AddImpact(ShotImpact.Kind.Environment, wall.point, wall.normal, null, 0f, false);
+                // 모닥불 (PVP): 나무를 베고 바리케이드를 부순다 (서버로)
+                if (!WoodSource.TryChop(wall.collider, _survivor)) Barricade.TryHit(wall.collider, _survivor);
             }
             if (Auth) Noise.Emit(ownerRoot.position, MeleeNoiseRadius, _survivor);
             if (IsSpawned && Net.IsOnline) MeleeRpc((sbyte)Db.IndexOf(d), origin, _swingLeft, Impacts.ToArray());
@@ -957,6 +970,7 @@ namespace L4D
             _reloadEnd = Time.time + ReloadDuration(w.data, _reloadTac);
             _reloadMidPlayed = false;
             _reloadChargePlayed = false;
+            _reloadPullPlayed = false;
             PlayWeaponSound(w.data.sounds.reloadStart);
             if (_model != null && !w.data.shellReload) _model.ReloadStart();
         }
@@ -987,6 +1001,12 @@ namespace L4D
                 _reloadMidPlayed = true;
                 PlayWeaponSound(w.data.sounds.reloadMid);
                 if (_model != null) _model.ReloadMid();
+            }
+            // 장전 손잡이를 당기기 시작 (다 꺾은 뒤) → 당김 소리, 다 당김 = 놓는 순간 → 장전 끝 소리
+            if (w != null && !w.data.shellReload && !_reloadPullPlayed && HasCharge(w.data, _reloadTac) && ReloadProgress >= w.data.arms.Charge(_reloadTac).y)
+            {
+                _reloadPullPlayed = true;
+                PlayWeaponSound(w.data.sounds.chargePull);
             }
             if (w != null && !w.data.shellReload && !_reloadChargePlayed && HasCharge(w.data, _reloadTac) && ReloadProgress >= w.data.arms.Charge(_reloadTac).z)
             {
@@ -1040,34 +1060,109 @@ namespace L4D
 
         // ---------------- Inventory ----------------
 
+        // 캠페인 하드코어 (GameRules.ScarceAmmo): 주무기 총은 탄창 하나만 들고 온다 — 예비탄은 탄약 더미·같은 총의 탄으로. 권총·근접무기는 그대로
+        public static bool Scarce(WeaponData d) => GameRules.ScarceAmmo && d != null && d.slot == WeaponSlot.Primary && !d.melee && !d.infiniteReserve;
+
+        // 줍는 총에 든 탄 (magazine/reserve < 0 = 씬의 새 총 = 탄창 가득 + 예비탄 0)
+        public static int PickupRounds(WeaponData d, int magazine, int reserve) =>
+            d == null ? 0 : (magazine >= 0 ? Mathf.Min(magazine, d.magazineSize) : d.magazineSize) + Mathf.Max(0, reserve);
+
         // 무기를 받는다. 같은 무기면 탄약 보충. 교체된 기존 무기 데이터를 반환 (드롭용, 서버가 판단)
         // 서버에서 원격 플레이어에게 주면 소유자에게 요청하고, 지금 보이는 상태로 교체될 무기를 계산한다
-        public WeaponData Give(WeaponData data)
+        public WeaponData Give(WeaponData data) => Give(data, -1, -1, out _, out _);
+
+        // magazine/reserve = 줍는 무기에 남은 탄 (-1 = 새 무기, 하드코어 규칙에서만 쓴다).
+        // dropMag/dropReserve = 바뀌어 떨어지는 무기에 남은 탄 (서버가 지금 보는 상태 — 떨군 무기가 기억한다)
+        public WeaponData Give(WeaponData data, int magazine, int reserve, out int dropMag, out int dropReserve)
         {
+            dropMag = dropReserve = -1;
             if (data == null) return null;
             WeaponInstance old = _slots[(int)data.slot];
             WeaponData dropped = old != null && old.data != data ? old.data : null;
-            if (Owner) GiveLocal(data);
-            else if (IsSpawned && Auth) GiveRpc((sbyte)Db.IndexOf(data));
+            if (dropped != null)
+            {
+                dropMag = old.magazine;
+                dropReserve = old.reserve;
+            }
+            if (Owner) GiveLocal(data, magazine, reserve);
+            else if (IsSpawned && Auth) GiveRpc((sbyte)Db.IndexOf(data), (short)magazine, (short)reserve, false);
             return dropped;
         }
 
-        [Rpc(SendTo.Owner)]
-        void GiveRpc(sbyte weapon) => GiveLocal(Db.WeaponAt(weapon));
+        // 남은 탄 그대로 손에 쥐어 준다 (무기 가방에서 꺼냄 — 하드코어 여부와 무관, 그 슬롯의 무기는 바꿔치기·떨구지 않음). 서버 → 소유자
+        public void GiveExact(WeaponData data, int magazine, int reserve)
+        {
+            if (data == null) return;
+            if (Owner) GiveLocal(data, magazine, reserve, true);
+            else if (IsSpawned && Auth) GiveRpc((sbyte)Db.IndexOf(data), (short)magazine, (short)reserve, true);
+        }
 
-        void GiveLocal(WeaponData data)
+        [Rpc(SendTo.Owner)]
+        void GiveRpc(sbyte weapon, short magazine, short reserve, bool exact) => GiveLocal(Db.WeaponAt(weapon), magazine, reserve, exact);
+
+        // 슬롯을 비운다 (무기 가방에 넣음). 들고 있던 슬롯이면 다른 슬롯을 꺼낸다. 서버 → 소유자
+        public void RemoveSlot(WeaponSlot slot)
+        {
+            if (Owner) RemoveSlotLocal((int)slot);
+            else if (IsSpawned && Auth) RemoveSlotRpc((byte)slot);
+        }
+
+        [Rpc(SendTo.Owner)]
+        void RemoveSlotRpc(byte slot) => RemoveSlotLocal(slot);
+
+        void RemoveSlotLocal(int i)
+        {
+            if (i < 0 || i >= _slots.Length || _slots[i] == null) return;
+            if (_current == i) CancelReload();
+            _slots[i] = null;
+            if (_previous == i) _previous = -1;
+            if (_current != i) return;
+            _current = -1;
+            int other = 1 - i;
+            if (_slots[other] != null) Equip((WeaponSlot)other);
+            else
+            {
+                SpawnModel();
+                WeaponChanged?.Invoke();
+            }
+        }
+
+        void GiveLocal(WeaponData data, int magazine = -1, int reserve = -1, bool exact = false)
         {
             if (data == null) return;
             int i = (int)data.slot;
+            if (exact)
+            {
+                var w = new WeaponInstance(data);
+                w.magazine = Mathf.Clamp(magazine, 0, data.magazineSize);
+                if (!data.infiniteReserve) w.reserve = Mathf.Clamp(reserve, 0, MaxReserve(w));
+                _slots[i] = w;
+                if (_current == i) _current = -1; // 같은 슬롯 모델 교체
+                Equip(data.slot);
+                return;
+            }
             WeaponInstance old = _slots[i];
+            bool scarce = Scarce(data);
             if (old != null && old.data == data)
             {
+                if (scarce)
+                {
+                    // 같은 총: 그 총에 든 탄을 예비탄으로 옮긴다 (지금 탄창은 그대로)
+                    old.reserve = Mathf.Min(MaxReserve(old), old.reserve + PickupRounds(data, magazine, reserve));
+                    return;
+                }
                 old.Refill();
                 old.reserve = MaxReserve(old);
                 return;
             }
             _slots[i] = new WeaponInstance(data);
-            _slots[i].reserve = MaxReserve(_slots[i]);
+            if (scarce)
+            {
+                // 새 총은 탄창 하나만 (떨군 총이면 남아 있던 그대로)
+                _slots[i].magazine = magazine >= 0 ? Mathf.Min(magazine, data.magazineSize) : data.magazineSize;
+                _slots[i].reserve = reserve >= 0 ? Mathf.Min(reserve, MaxReserve(_slots[i])) : 0;
+            }
+            else _slots[i].reserve = MaxReserve(_slots[i]);
             if (_current == i) _current = -1; // 같은 슬롯 모델 교체
             Equip(data.slot);
         }
@@ -1288,6 +1383,7 @@ namespace L4D
                         PlayWeaponSound(d.sounds.reloadStart);
                         _remoteMidAt = d.shellReload ? -1f : Time.time + len * InsertAt(d, tac);
                         _remoteChargeAt = !d.shellReload && HasCharge(d, tac) ? Time.time + len * d.arms.Charge(tac).z : -1f;
+                        _remotePullAt = !d.shellReload && HasCharge(d, tac) ? Time.time + len * d.arms.Charge(tac).y : -1f;
                         if (_model != null && !d.shellReload) _model.ReloadStart();
                     }
                     if (prev.reloading && mag > prevMag && d.shellReload)
@@ -1303,13 +1399,18 @@ namespace L4D
                         if (_model != null && !d.shellReload) _model.ReloadEnd();
                     }
                 }
-                if (!l.reloading) _remoteMidAt = _remoteChargeAt = -1f;
+                if (!l.reloading) _remoteMidAt = _remoteChargeAt = _remotePullAt = -1f;
             }
             if (_remoteMidAt > 0f && Time.time >= _remoteMidAt)
             {
                 _remoteMidAt = -1f;
                 if (Current != null) PlayWeaponSound(Current.data.sounds.reloadMid);
                 if (_model != null) _model.ReloadMid();
+            }
+            if (_remotePullAt > 0f && Time.time >= _remotePullAt)
+            {
+                _remotePullAt = -1f;
+                if (Current != null) PlayWeaponSound(Current.data.sounds.chargePull);
             }
             if (_remoteChargeAt > 0f && Time.time >= _remoteChargeAt)
             {

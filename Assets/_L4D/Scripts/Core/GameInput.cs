@@ -12,7 +12,7 @@ namespace L4D
         static GameInput _instance;
         public static GameInput I => _instance ??= new GameInput();
 
-        public readonly InputAction Move, Look, Fire, Aim, Reload, Interact, Shove, Jump, Crouch, Sprint, Scroll, SwapLast, Pause, Leave, Flashlight;
+        public readonly InputAction Move, Look, Fire, Aim, Reload, Interact, Shove, Jump, Crouch, Sprint, Scroll, SwapLast, Pause, Leave, Flashlight, LobbyMenu, Ping;
         public readonly InputAction[] Slots = new InputAction[5];
 
         readonly InputActionMap _map;
@@ -51,6 +51,8 @@ namespace L4D
             Leave = _map.AddAction("Leave", InputActionType.Button, "<Keyboard>/f10");
             // 손전등 (F 는 밀치기라 T)
             Flashlight = _map.AddAction("Flashlight", InputActionType.Button, "<Keyboard>/t");
+            LobbyMenu = _map.AddAction("LobbyMenu", InputActionType.Button, "<Keyboard>/tab"); // 게임 = 인벤토리 화면 (InventoryView) · 전진 기지(PVP 로비) = 로비 메뉴
+            Ping = _map.AddAction("Ping", InputActionType.Button, "<Keyboard>/z"); // 빠른 대화·핑 (QuickChat — 짧게 = 핑, 누르고 있기 = 휠)
 
             for (int i = 0; i < Slots.Length; i++)
                 Slots[i] = _map.AddAction($"Slot{i + 1}", InputActionType.Button, $"<Keyboard>/{i + 1}");
@@ -85,7 +87,7 @@ namespace L4D
                     R("사격", Fire), R("조준", Aim), R("재장전", Reload),
                     R("사용 / 소생", Interact), R("밀치기", Shove), R("손전등", Flashlight),
                     R("주무기", Slots[0]), R("보조무기", Slots[1]), R("구급상자", Slots[3]), R("진통제", Slots[4]),
-                    R("직전 무기", SwapLast), R("나가기", Leave),
+                    R("직전 무기", SwapLast), R("나가기", Leave), R("인벤토리 / 로비 메뉴", LobbyMenu), R("핑 / 빠른 대화", Ping),
                 };
                 return _rebindables;
             }

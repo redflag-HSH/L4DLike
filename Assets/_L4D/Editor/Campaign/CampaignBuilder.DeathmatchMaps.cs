@@ -139,6 +139,7 @@ namespace L4D.EditorTools
             Box(props, "Crate", MP(s, -25.5f, 0.5f, 5f), Vector3.one, m.crate, 20f);
             AmmoPile(props, m, MP(s, -9.5f, 0f, 5.6f));
             ArenaItem(props, MP(s, -18f, 0f, -6.2f), ItemType.Pills, 25f);
+            ArenaThrow(props, MP(s, -17.2f, 0f, -6.2f), ThrowableType.Smoke, 40f);
 
             // ---- 보도 + 가로등 ----
             MBlock(L, s, "Sidewalk", -30f, 7f, -6f, 11f, 0f, 0.12f, m.sidewalk);
@@ -173,6 +174,7 @@ namespace L4D.EditorTools
             ArenaWeapon(props, m, MP(s, -19f, 0f, 22.3f), db.pumpShotgun, 30f);
             ArenaWeapon(props, m, MP(s, -15f, 4.1f, 17.5f), db.assaultRifle, 30f);
             ArenaItem(props, MP(s, -25.5f, 0f, 12.5f), ItemType.Medkit, 40f);
+            ArenaThrow(props, MP(s, -24.7f, 0f, 12.5f), ThrowableType.Frag, 45f);
             Box(L, "RoofCrate", MP(s, -21f, 4.6f, 13f), Vector3.one, m.crate);
 
             // ---- 북동 2층 사무실 (x 11..27, z 11..24, 높이 7.6): 1층 문 넷, 2층 = 남쪽 절반(대로 쪽 창), 안쪽 계단 ----
@@ -343,6 +345,7 @@ namespace L4D.EditorTools
             Fluorescent(props, m, MP(s, -26f, 3.2f, 15.7f));
             ArenaWeapon(props, m, MP(s, -27.5f, 0f, 17.5f), db.pumpShotgun, 30f);
             ArenaItem(props, MP(s, -24f, 0f, 18.5f), ItemType.Medkit, 40f);
+            ArenaThrow(props, MP(s, -23.2f, 0f, 18.5f), ThrowableType.Frag, 45f);
 
             // ---- 서쪽 홀 (x -30..-4): 컨베이어·선반·공작 기계·기둥·지게차 ----
             MBlock(L, s, "Conveyor", -25f, 7.4f, -17.5f, 8.6f, 0f, 0.9f, m.metal);
@@ -364,6 +367,7 @@ namespace L4D.EditorTools
             Barrel(props, m, MP(s, -6f, 0f, -16.2f));
             AmmoPile(props, m, MP(s, -12f, 0f, -17f));
             ArenaItem(props, MP(s, -18f, 0f, 16.5f), ItemType.Pills, 25f);
+            ArenaThrow(props, MP(s, -17.2f, 0f, 16.5f), ThrowableType.Smoke, 40f);
             Fluorescent(props, m, MP(s, -20f, 6f, -2f));
             Fluorescent(props, m, MP(s, -9f, 6f, -10f));
             Fluorescent(props, m, MP(s, -9f, 6f, 10f));

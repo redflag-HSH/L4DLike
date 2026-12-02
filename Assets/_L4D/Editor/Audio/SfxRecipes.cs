@@ -189,6 +189,100 @@ namespace L4D.EditorTools
             return Finish(FadeOut(r, 0.04f));
         }
 
+        // ---------------- 거치 무기 ----------------
+
+        // 중기관총 (.50 구경): 소총보다 낮고 두꺼운 폭음 + 긴 쿵 + 무거운 노리쇠
+        public static readonly Gun HeavyMg = new Gun
+        {
+            crackHp = 1500f, crackTau = 0.01f, crackGain = 1.2f, bodyFrom = 5200f, bodyTo = 180f, bodyTau = 0.095f, bodyGain = 1.35f,
+            thump = 52f, thumpTau = 0.11f, thumpGain = 1.35f, mechFreq = 2100f, mechGain = 0.22f, mechAt = 0.045f, drive = 3.5f,
+            tail = 1.9f, reverb = 0.3f, echoTimes = new[] { 0.14f, 0.29f, 0.5f, 0.76f }, echoGains = new[] { 0.3f, 0.2f, 0.12f, 0.07f },
+            rumbleTau = 0.75f, rumbleGain = 0.24f,
+        };
+
+        public static readonly FarGun HeavyMgFar = new FarGun
+        {
+            popFc = 1100f, popTau = 0.06f, popAttack = 0.004f, thump = 62f, thumpTau = 0.15f, thumpGain = 1f,
+            echoTimes = new[] { 0.38f, 0.8f, 1.28f, 1.85f }, echoGains = new[] { 0.46f, 0.32f, 0.2f, 0.11f },
+            rumbleTau = 1.2f, rumbleGain = 0.4f, rumbleFc = 440f, tail = 2.6f, reverb = 0.45f,
+        };
+
+        // 미니건 연사 (루프 1초): 30발/초 짧은 총성 + 모터 윙 + 도는 총열 바람. 1초에 정확히 30발이라 이음새가 맞는다
+        public static float[] MinigunLoop(Rng rng)
+        {
+            const float loop = 1f, fade = 0.3f;
+            var y = Buffer(loop + fade + 0.05f);
+            for (int k = 0; k * (1f / 30f) < loop + fade; k++)
+            {
+                float at = k / 30f;
+                float j = rng.Range(0.94f, 1.06f);
+                AddNoise(y, rng, at, 0.0003f, 0.005f * j, F.High, 2100f, 0.7f, 0.55f);
+                AddNoise(y, rng, at, 0.0006f, 0.018f * j, F.Low, 4800f, 0.9f, 0.75f, 450f);
+                AddMode(y, at, 105f * j, 0.022f, 0.5f, 0.6f, 0.001f);
+            }
+            var motor = new Osc();
+            var whine = new Svf(1400f, 3f);
+            var wind = new Svf(700f, 0.6f);
+            for (int i = 0; i < y.Length; i++)
+            {
+                float t = i / (float)Rate;
+                whine.Process(motor.Next(Wave.Saw, 240f * (1f + 0.004f * Mathf.Sin(TwoPiF * 5f * t))));
+                wind.Process(rng.Bi);
+                y[i] += whine.Band * 0.07f + wind.Band * 0.18f;
+            }
+            Drive(y, 2.2f);
+            float[] l = LoopCrossfade(Normalize(y), loop, fade);
+            return Normalize(LoopReverb(l, 0.7f, 0.5f, 0.2f), 0.85f);
+        }
+
+        // 미니건 총열이 돌기 시작 (0.55초) / 멈춤 (1.4초): 모터 윙의 높이·세기가 오르내린다
+        public static float[] MinigunSpin(Rng rng, bool up)
+        {
+            float dur = up ? 0.55f : 1.4f;
+            var y = Buffer(dur + 0.2f);
+            var motor = new Osc();
+            var whine = new Svf(1400f, 3f);
+            var wind = new Svf(700f, 0.6f);
+            int n = Samples(dur);
+            for (int i = 0; i < n; i++)
+            {
+                float u = i / (float)n;
+                float k = up ? u * u * (3f - 2f * u) : 1f - u;
+                whine.Process(motor.Next(Wave.Saw, Mathf.Lerp(50f, 240f, k)));
+                wind.Process(rng.Bi);
+                float amp = up ? Mathf.Lerp(0.3f, 1f, k) : k * k;
+                y[i] = (whine.Band * 0.35f + wind.Band * 0.6f * k) * amp;
+            }
+            AddClick(y, rng, up ? 0f : 0.02f, 1800f, 0.4f, 0.003f, 0.02f); // 클러치
+            return Finish(Reverb(y, 0.6f, 0.5f, 0.15f, 1f, 0.4f));
+        }
+
+        // 자동 유탄발사기: 낮은 "퐁" + 가스 + 무거운 노리쇠 철컥 두 번
+        public static float[] LauncherFire(Rng rng)
+        {
+            float j = rng.Range(0.94f, 1.06f);
+            var y = Buffer(0.6f);
+            AddMode(y, 0f, 68f * j, 0.09f, 1.1f, 0.65f, 0.002f);
+            AddNoise(y, rng, 0f, 0.001f, 0.045f * j, F.Low, 1100f, 0.8f, 0.9f, 250f);
+            AddNoise(y, rng, 0f, 0.0004f, 0.006f, F.High, 2600f, 0.7f, 0.25f);
+            AddClick(y, rng, 0.05f, 2400f, 0.55f, 0.003f, 0.02f);
+            AddClick(y, rng, 0.13f, 2000f, 0.5f, 0.003f, 0.025f);
+            AddMode(y, 0.13f, 210f, 0.03f, 0.35f);
+            Drive(y, 1.8f);
+            float[] r = Reverb(y, 0.75f, 0.55f, 0.22f, 1f, 0.9f, 0.015f, 4000f);
+            return Finish(FadeOut(r, 0.08f));
+        }
+
+        // 과열: 달아오른 총열의 증기 쉭 + 식으며 나는 금속 틱
+        public static float[] SteamHiss(Rng rng)
+        {
+            var y = Buffer(1.8f);
+            AddNoise(y, rng, 0f, 0.03f, 0.55f, F.High, 3800f, 0.6f, 0.8f, 2600f);
+            AddNoise(y, rng, 0f, 0.01f, 0.12f, F.Band, 1800f, 1.2f, 0.4f);
+            for (int k = 0; k < 6; k++) AddClick(y, rng, 0.25f + k * rng.Range(0.12f, 0.22f), rng.Range(3500f, 5200f), 0.18f, 0.002f, 0.01f);
+            return Finish(y);
+        }
+
         // weight: 0 = 권총(가볍고 높음) ~ 1 = 소총(무겁고 낮음)
         public static float[] MagOut(Rng rng, float weight)
         {
@@ -677,6 +771,36 @@ namespace L4D.EditorTools
             return Finish(y);
         }
 
+        // 가방 지퍼 (인벤토리 열기·닫기 — InventoryView, 2026-12-01): 이빨이 하나씩 물리는 아주 짧은 딸깍(초당 110~380개, 당기는 속도 곡선)
+        //   + 이빨 사이를 긁는 대역 잡음 + 끝의 손잡이 딸깍 + 천 부스럭. 열기 = 느리게 시작해 빨라지다 끝에서 늦춤(긁힘이 올라감),
+        //   닫기 = 빠르게 시작해 끝에 느려지며 맞물림(조금 낮고 끝에 툭). 변형 1 은 중간에 한 번 멈칫
+        public static float[] Zipper(Rng rng, int v, bool open)
+        {
+            float dur = rng.Range(0.34f, 0.42f) * (open ? 1f : 0.9f);
+            var y = Buffer(dur + 0.25f);
+            const float t0 = 0.03f;
+            float pitch = open ? 1f : 0.86f;
+            float t = 0f;
+            while (t < dur)
+            {
+                float u = t / dur;
+                float rate = open
+                    ? Mathf.Lerp(110f, 380f, Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, u * 1.3f))) * (u > 0.85f ? Mathf.Lerp(1f, 0.55f, (u - 0.85f) / 0.15f) : 1f)
+                    : Mathf.Lerp(360f, 115f, u * u);
+                if (v % 3 == 1 && u > 0.42f && u < 0.52f) rate *= 0.3f; // 멈칫
+                float g = rng.Range(0.45f, 1f) * Mathf.Lerp(0.55f, 1f, Mathf.Sin(u * Mathf.PI));
+                AddClick(y, rng, t0 + t, rng.Range(3200f, 5600f) * pitch, g * 0.62f, 0.0005f, 0.0025f);
+                t += 1f / (rate * rng.Range(0.85f, 1.15f));
+            }
+            AddSlide(y, rng, t0, dur, open ? 2600f * pitch : 4200f * pitch, open ? 4800f * pitch : 2300f * pitch, 0.35f, 1.6f);
+            // 끝: 손잡이 딸깍 (닫기는 맞물리는 툭을 더)
+            AddClick(y, rng, t0 + dur + 0.01f, 2600f * pitch, 0.3f, 0.002f, 0.02f);
+            if (!open) AddMode(y, t0 + dur + 0.012f, 190f, 0.03f, 0.25f);
+            Cloth(y, rng, 0f, dur + 0.15f, 0.35f, 1800f);
+            Filter(y, F.High, 600f);
+            return Finish(y, 0.8f);
+        }
+
         public static float[] PickupItem(Rng rng)
         {
             var y = Buffer(0.4f);
@@ -727,6 +851,48 @@ namespace L4D.EditorTools
                 breath = 0.35f, jitter = 0.04f, shimmer = 0.2f, rough = 0.35f, drive = 5f, vibratoRate = 7f, vibratoDepth = 0.02f, brightness = 1.4f,
             }, rng);
             return Finish(Reverb(y, 0.6f, 0.5f, 0.12f, 1f, 0.4f));
+        }
+
+        // 포효 (2026-12-01 좀비 개편): 발견한 좀비가 서서 1.8초 동안 지르면 호드가 온다 — 숨을 들이켜는 쉬익 → 낮은 으르렁 + 높은 울부짖음이 점점 커진다.
+        // 끝까지 들려야 호드 (중간에 죽이거나 밀치면 끊김). 발견 비명(Alert)보다 길고 낮고 크다
+        public static float[] ZombieRoar(Rng rng, int v)
+        {
+            const float dur = 1.8f;
+            var y = Buffer(dur + 1.2f);
+            AddNoise(y, rng, 0f, 0.25f, 0.12f, F.Band, 1600f, 1.1f, 0.22f, 2600f); // 들숨
+            float lo = rng.Range(115f, 150f), hi = rng.Range(360f, 460f);
+            Mix(y, Voice(new VoiceSpec
+            {
+                duration = dur - 0.25f,
+                pitch = u => lo * (1f + 0.55f * Smooth(u)),
+                amp = u => Mathf.Pow(Mathf.Clamp01(u * 1.3f), 1.4f) * Mathf.Clamp01((1f - u) * 7f),
+                from = Vowel.UH, to = Vowel.A, formantShift = 0.85f, bandwidth = 1.6f, breath = 0.4f, jitter = 0.05f, shimmer = 0.25f, rough = 0.8f, drive = 6f,
+            }, rng), 0.85f, 0.25f);
+            Mix(y, Voice(new VoiceSpec
+            {
+                duration = dur - 0.45f,
+                pitch = u => hi * (0.78f + 0.5f * Smooth(u)),
+                amp = u => Mathf.Pow(Mathf.Clamp01(u * 1.15f), 2f) * Mathf.Clamp01((1f - u) * 6f),
+                from = Vowel.AE, to = Vowel.A, formantShift = 1.05f, bandwidth = 1.3f, breath = 0.3f, jitter = 0.04f, rough = 0.4f, drive = 5f,
+                vibratoRate = 6f, vibratoDepth = 0.03f, brightness = 1.3f,
+            }, rng), 0.6f, 0.45f);
+            return Finish(Reverb(y, 0.75f, 0.5f, 0.22f, 1f, 1f));
+        }
+
+        // 잠든 좀비의 경고 인식 (0.9초): 확 들이켜는 콧김 + 짧게 치솟았다 가라앉는 그르렁 ("흐읍 — 그르릉?")
+        public static float[] ZombieSleepWarn(Rng rng, int v)
+        {
+            var y = Buffer(1.3f);
+            AddNoise(y, rng, 0f, 0.04f, 0.12f, F.Band, 1300f, 1.6f, 0.22f, 2200f); // 콧김
+            float f0 = rng.Range(85f, 110f);
+            Mix(y, Voice(new VoiceSpec
+            {
+                duration = 0.75f,
+                pitch = u => f0 * (1f + 0.45f * Mathf.Sin(Mathf.Clamp01(u * 1.6f) * Mathf.PI * 0.5f) - 0.3f * Mathf.Clamp01(u - 0.5f)),
+                amp = u => Mathf.Clamp01(u * 8f) * Mathf.Clamp01((1f - u) * 3f) * (0.8f + 0.2f * Mathf.Sin(u * 44f)),
+                from = Vowel.UH, to = Vowel.O, formantShift = 0.8f, bandwidth = 1.7f, breath = 0.5f, jitter = 0.07f, shimmer = 0.3f, rough = 0.9f, drive = 4.5f,
+            }, rng), 0.75f, 0.1f);
+            return Finish(Reverb(y, 0.4f, 0.5f, 0.12f, 1f, 1f));
         }
 
         public static float[] ZombieAttack(Rng rng)
@@ -1102,6 +1268,107 @@ namespace L4D.EditorTools
             return Finish(y);
         }
 
+        // ================= 투척물 =================
+
+        // 핀 뽑기: 고리가 빠지는 금속 딸깍 + 스프링 울림
+        public static float[] GrenadePin(Rng rng)
+        {
+            var y = Buffer(0.35f);
+            AddClick(y, rng, 0f, 4300f, 0.8f, 0.0012f, 0.01f);
+            AddMode(y, 0.002f, 2650f, 0.045f, 0.3f);
+            AddMode(y, 0.002f, 5900f, 0.03f, 0.15f);
+            AddNoise(y, rng, 0.01f, 0.002f, 0.03f, F.BandNorm, 5200f, 1f, 0.2f);
+            AddClick(y, rng, 0.11f, 3100f, 0.45f, 0.001f, 0.008f);
+            Filter(y, F.High, 500f);
+            return Finish(y);
+        }
+
+        // 라이터: 부싯돌 긁힘 + 딸깍 + 심지에 불 붙는 작은 화르륵
+        public static float[] LighterFlick(Rng rng)
+        {
+            var y = Buffer(0.7f);
+            AddNoise(y, rng, 0f, 0.002f, 0.025f, F.High, 3500f, 0.8f, 0.6f);
+            AddClick(y, rng, 0.03f, 2400f, 0.5f, 0.001f, 0.006f);
+            AddNoise(y, rng, 0.06f, 0.06f, 0.12f, F.BandNorm, 700f, 0.7f, 0.55f, 1400f);
+            for (int k = 0; k < 6; k++) AddClick(y, rng, rng.Range(0.1f, 0.5f), rng.Range(1500f, 4000f), rng.Range(0.05f, 0.18f), 0.001f, 0.004f);
+            return Finish(y, 0.8f);
+        }
+
+        // 금속 통이 바닥에 튕김: 둔한 쿵 + 비조화 금속 울림
+        public static float[] GrenadeBounce(Rng rng)
+        {
+            var y = Buffer(0.45f);
+            float b = rng.Range(0.88f, 1.12f);
+            AddClick(y, rng, 0f, 1700f * b, 0.8f, 0.0015f, 0.012f);
+            AddMode(y, 0.0005f, 410f * b, 0.03f, 0.6f);
+            AddMode(y, 0.0005f, 1230f * b, 0.05f, 0.35f);
+            AddMode(y, 0.0005f, 2870f * b, 0.04f, 0.22f);
+            AddMode(y, 0.0005f, 4650f * b, 0.025f, 0.12f);
+            AddNoise(y, rng, 0f, 0.0008f, 0.015f, F.Low, 900f, 0.7f, 0.5f);
+            return Finish(y, 0.85f);
+        }
+
+        // 폭발: 큰 저역 붐 + 닫히는 폭음 + 파열 크랙 + 떨어지는 파편 + 건물 메아리
+        public static float[] Explosion(Rng rng)
+        {
+            var y = Buffer(2.4f);
+            AddMode(y, 0f, rng.Range(36f, 44f), 0.42f, 1.4f, 0.55f, 0.002f);
+            AddMode(y, 0f, 72f, 0.2f, 0.8f, 0.6f, 0.002f);
+            AddNoise(y, rng, 0f, 0.0008f, 0.16f, F.Low, 5000f, 0.8f, 1.5f, 160f);
+            AddNoise(y, rng, 0f, 0.0002f, 0.012f, F.High, 1600f, 0.7f, 1f);
+            AddNoise(y, rng, 0.05f, 0.05f, 0.5f, F.Low, 300f, 0.7f, 0.6f, 90f); // 굴러가는 저역
+            AddRattle(y, rng, 0.08f, 1.4f, 90, 600f, 5000f, 0.35f, 0.7f);
+            Drive(y, 3f);
+            return Finish(Reverb(y, 0.9f, 0.45f, 0.35f, 1f, 2.2f, 0.03f, 2800f));
+        }
+
+        // 파이프 폭탄 삐삐: 짧은 사각파 (밝고 찌르는 소리)
+        public static float[] PipeBeep()
+        {
+            var y = Buffer(0.12f);
+            AddTone(y, 0.002f, 0.07f, Wave.Square, u => 2350f, u => Mathf.Clamp01(Mathf.Min(u, 1f - u) * 14f), 0.35f);
+            AddTone(y, 0.002f, 0.07f, Wave.Sine, u => 4700f, u => Mathf.Clamp01(Mathf.Min(u, 1f - u) * 14f), 0.15f);
+            Filter(y, F.Low, 7000f);
+            return Finish(y, 0.8f);
+        }
+
+        // 연막탄: 퐁 터짐 + 길게 쉬익 (가스가 뿜어져 나옴)
+        public static float[] SmokePop(Rng rng)
+        {
+            var y = Buffer(4.6f);
+            AddMode(y, 0f, 130f, 0.05f, 0.8f, 0.6f, 0.001f);
+            AddNoise(y, rng, 0f, 0.001f, 0.03f, F.Low, 2000f, 0.8f, 0.8f);
+            AddNoise(y, rng, 0.04f, 0.15f, 1.1f, F.BandNorm, 3600f, 0.5f, 0.55f, 2200f);
+            AddNoise(y, rng, 0.04f, 0.2f, 1.3f, F.High, 6000f, 0.7f, 0.25f);
+            return Finish(Reverb(y, 0.6f, 0.5f, 0.15f, 1f, 0.6f), 0.8f);
+        }
+
+        // 병 깨짐: 퍽 + 유리 파편이 짤랑짤랑
+        public static float[] GlassBreak(Rng rng)
+        {
+            var y = Buffer(1.1f);
+            AddMode(y, 0f, 210f, 0.03f, 0.6f, 0.7f, 0.001f);
+            AddNoise(y, rng, 0f, 0.0003f, 0.03f, F.High, 2400f, 0.7f, 1.1f);
+            for (int k = 0; k < 40; k++)
+            {
+                float t = rng.Range(0f, 0.55f) * rng.Range(0.2f, 1f);
+                AddClick(y, rng, t, rng.Range(3000f, 9500f), rng.Range(0.1f, 0.5f) * (1f - t), 0.001f, rng.Range(0.01f, 0.04f));
+            }
+            return Finish(Reverb(y, 0.55f, 0.5f, 0.15f, 1f, 0.5f), 0.85f);
+        }
+
+        // 화염병 불이 확 붙음: 저역 화르륵 + 타닥
+        public static float[] FireIgnite(Rng rng)
+        {
+            var y = Buffer(1.6f);
+            AddNoise(y, rng, 0f, 0.06f, 0.35f, F.Low, 250f, 0.6f, 1.2f, 1300f);
+            AddNoise(y, rng, 0.02f, 0.08f, 0.3f, F.BandNorm, 1200f, 0.6f, 0.45f, 2600f);
+            AddWhoosh(y, rng, 0f, 0.6f, 200f, 900f, 0.6f);
+            for (int k = 0; k < 18; k++) AddClick(y, rng, rng.Range(0.1f, 1.4f), rng.Range(1200f, 5000f), rng.Range(0.05f, 0.35f), 0.001f, 0.004f);
+            Drive(y, 1.6f);
+            return Finish(y, 0.85f);
+        }
+
         public static float[] TankRockBreak(Rng rng)
         {
             var y = Buffer(1.5f);
@@ -1242,6 +1509,37 @@ namespace L4D.EditorTools
                 y[i] = thump.Low * (0.25f + 2.2f * blade) + wash.Band * 0.18f * (0.6f + 0.4f * blade) + whine.Band * 0.05f;
             }
             return Normalize(LoopCrossfade(Normalize(y), 2f, 0.6f), 0.85f);
+        }
+
+        // 달리는 열차 (루프 3초): 낮은 주행 진동 + 바람 + 레일 이음매의 덜컹-덜컹 (0.75초마다 두 번 — 3초에 네 쌍이라 이음새가 맞음)
+        public static float[] TrainLoop(Rng rng)
+        {
+            var y = Buffer(3.6f);
+            var rumble = new Svf(90f, 0.9f);
+            var body = new Svf(260f, 0.7f);
+            var wind = new Svf(1400f, 0.5f);
+            for (int i = 0; i < y.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float n = rng.Bi;
+                rumble.Process(n);
+                body.Process(n);
+                wind.Process(n);
+                float sway = 0.75f + 0.25f * Mathf.Sin(TwoPiF * t / 1.5f);
+                y[i] = rumble.Low * 2.2f * sway + body.Band * 0.35f + wind.Band * 0.1f;
+            }
+            for (int k = 0; k < 5; k++)
+            {
+                float at = 0.1f + k * 0.75f;
+                for (int j = 0; j < 2; j++)
+                {
+                    float c = at + j * 0.13f;
+                    AddMode(y, c, 62f, 0.09f, 0.9f, 0.7f);
+                    AddNoise(y, rng, c, 0.001f, 0.03f, F.Low, 1800f, 0.7f, 0.5f);
+                    AddMode(y, c, 410f * rng.Range(0.97f, 1.03f), 0.06f, 0.18f);
+                }
+            }
+            return Normalize(LoopCrossfade(Normalize(y), 3f, 0.5f), 0.8f);
         }
 
         public static float[] ShutterStop(Rng rng)

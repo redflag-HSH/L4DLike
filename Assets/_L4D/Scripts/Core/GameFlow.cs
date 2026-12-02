@@ -28,6 +28,7 @@ namespace L4D
         readonly NetworkVariable<float> _restartAt = new NetworkVariable<float>(0f, Everyone, ServerWrite);
         readonly NetworkVariable<FixedString128Bytes> _totals = new NetworkVariable<FixedString128Bytes>(default, Everyone, ServerWrite);
         readonly NetworkVariable<byte> _capacity = new NetworkVariable<byte>(Net.MaxPlayers, Everyone, ServerWrite);
+        readonly NetworkVariable<bool> _toBase = new NetworkVariable<bool>(false, Everyone, ServerWrite);
 
         public bool IsGameOver => _over.Value;
         public bool Victory => _victory.Value;
@@ -38,13 +39,15 @@ namespace L4D
         public bool TeamSpawned => _teamSpawned;
         // 세션 정원 (협동 4, PVP 로비 8 — 접속 상태 표시용, 복제)
         public int Capacity => _capacity.Value;
+        // 결과 화면 뒤 전진 기지로 돌아간다 (기지에서 시작한 경기 — PVP 끝 / 캠페인 완료 / 오픈 미션 완료)
+        public bool ReturnsToBase => _toBase.Value;
 
-        // 이 씬에서 스폰할 생존자 슬롯 수 (서버): 협동 = 4, PVP = 세션 정원 (로비 8)
-        static int TeamSize => (BattleRoyale.I != null || Deathmatch.I != null) && Net.IsOnline && NetSession.I != null
+        // 이 씬에서 스폰할 생존자 슬롯 수 (서버): 협동 = 4, PVP·전진 기지(로비) = 세션 정원 (로비 8)
+        static int TeamSize => (Holdout.I != null || Deathmatch.I != null || PvpLobby.I != null) && Net.IsOnline && NetSession.I != null
             ? NetSession.I.Capacity : Net.MaxPlayers;
 
-        // 빈 슬롯을 봇으로 채우는가 (데스매치는 로비에서 끌 수 있다)
-        static bool BotsFill => Deathmatch.I == null || Deathmatch.I.Bots;
+        // 빈 슬롯을 봇으로 채우는가 (데스매치는 로비에서 끌 수 있다, 전진 기지는 사람만 걸어 다닌다 — 봇은 PvpLobbyStage 의 대기 분대)
+        static bool BotsFill => PvpLobby.I == null && (Deathmatch.I == null || Deathmatch.I.Bots) && (Holdout.I == null || Holdout.I.Bots);
 
         bool _teamSpawned, _sceneRequested;
 
@@ -59,7 +62,13 @@ namespace L4D
 
         void Start()
         {
-            // 오프라인(NetworkManager 없음): 바로 스폰
+            // 오프라인(NetworkManager 없음): 바로 스폰. 전진 기지는 세션(내 기지 호스트)이 열린 뒤 스폰한다 — 못 열면 NetSession 이 SpawnOfflineTeam
+            if (!Net.IsOnline && !(PvpLobby.I != null && NetworkManager.Singleton != null)) SpawnTeam();
+        }
+
+        // 네트워크 없이 생존자 스폰 (내 기지를 열지 못했을 때)
+        public void SpawnOfflineTeam()
+        {
             if (!Net.IsOnline) SpawnTeam();
         }
 
@@ -108,29 +117,33 @@ namespace L4D
                 ulong controller = ControllerFor(slot);
                 // 사람만 (데스매치에서 봇을 끈 경우): 빈 슬롯은 스폰하지 않는다 — 나중에 들어오면 OnClientReady 가 스폰
                 if (controller == Net.NoClient && !BotsFill) continue;
-                SpawnSurvivor(slot, controller, spawn, db);
+                SpawnSurvivor(slot, controller, spawn, db, false);
             }
             Debug.Log($"[L4D] team spawned ({Describe()})");
         }
 
-        // 생존자 한 명 (서버): 시작 자리·슬롯·조종자·기본 장비를 스폰 전에 넣고 스폰한다
-        Survivor SpawnSurvivor(int slot, ulong controller, TeamSpawn spawn, GameDatabase db)
+        // 생존자 한 명 (서버): 시작 자리·슬롯·조종자·기본 장비를 스폰 전에 넣고 스폰한다. lateJoin = 경기 중에 들어온 사람 (라운드전이면 그 라운드는 관전)
+        Survivor SpawnSurvivor(int slot, ulong controller, TeamSpawn spawn, GameDatabase db, bool lateJoin)
         {
             Transform p = spawn != null ? spawn.Point(slot) : transform;
             Vector3 pos = p.position;
             Quaternion rot = p.rotation;
-            // PVP: 배틀로얄 = 서로 먼 무작위 시작 지점, 데스매치 = 팀 진영 / 서로 먼 지점
-            if (BattleRoyale.I != null) BattleRoyale.I.SpawnPose(slot, ref pos, ref rot);
+            // PVP: 모닥불 = 기지 모닥불 둘레, 데스매치 = 팀 진영 / 서로 먼 지점
+            if (Holdout.I != null) Holdout.I.SpawnPose(slot, ref pos, ref rot);
             else if (Deathmatch.I != null) Deathmatch.I.SpawnPose(slot, ref pos, ref rot);
             GameObject go = Instantiate(db.survivor, pos, rot);
             var s = go.GetComponent<Survivor>();
-            s.ServerInit(slot, controller, NameOf(controller));
+            s.ServerInit(slot, controller, NameOf(controller), LookOf(controller));
 
             // 기본 장비 + 이전 챕터 상태. 스폰 전에 설정해 스폰 메시지의 초기값으로 보낸다
             s.Weapons.Give(db.pistol);
             WeaponData primary = Deathmatch.I != null ? Deathmatch.I.RollPrimary() : spawn != null ? spawn.PrimaryFor(slot) : null;
             if (primary != null) s.Weapons.Give(primary);
+            // PVP: 투척물 하나 (데스매치·라운드전은 부활·새 라운드마다 다시 — Deathmatch.Revive)
+            bool pvpThrow = Deathmatch.I != null && Deathmatch.I.giveThrowable;
+            if (pvpThrow && s.Items != null) s.Items.Give(Throwables.RollPvp());
             Campaign.ApplyTo(s);
+            if (lateJoin && Deathmatch.I != null) Deathmatch.I.BeforeLateSpawn(s);
             s.Weapons.PublishNow();
 
             if (!Net.IsOnline) return s;
@@ -149,6 +162,10 @@ namespace L4D
         static string NameOf(ulong clientId) =>
             clientId == Net.NoClient ? "" : NetSession.I != null ? NetSession.I.NameOf(clientId) : NetSession.LocalName;
 
+        // 그 플레이어가 고른 외형 (오프라인 = 내 외형, 봇 = 슬롯 기본)
+        static ulong LookOf(ulong clientId) =>
+            clientId == Net.NoClient ? 0 : NetSession.I != null && Net.IsOnline ? NetSession.I.LookOf(clientId) : NetSession.LocalLook;
+
         void OnClientReady(ulong clientId)
         {
             if (!_teamSpawned || NetSession.I == null) return;
@@ -158,13 +175,15 @@ namespace L4D
             {
                 // 그 슬롯에 생존자가 없다 (PVP 에서 봇을 끈 빈자리, 또는 정원이 늘어난 자리) → 새로 스폰
                 if (slot < 0 || slot >= TeamSize || GameDatabase.I == null || GameDatabase.I.survivor == null) return;
-                s = SpawnSurvivor(slot, clientId, FindAnyObjectByType<TeamSpawn>(), GameDatabase.I);
+                s = SpawnSurvivor(slot, clientId, FindAnyObjectByType<TeamSpawn>(), GameDatabase.I, true);
                 if (Deathmatch.I != null) Deathmatch.I.OnLateJoin(s);
+                if (Holdout.I != null) Holdout.I.OnControllerChanged(s);
                 NetFx.Toast($"{NetSession.I.NameOf(clientId)} 님이 {s.displayName}(으)로 참가했습니다", 3f);
                 return;
             }
             if (s.ControllerId == clientId) return;
-            s.ServerSetController(clientId, NetSession.I.NameOf(clientId));
+            s.ServerSetController(clientId, NetSession.I.NameOf(clientId), NetSession.I.LookOf(clientId));
+            if (Holdout.I != null) Holdout.I.OnControllerChanged(s);
             NetFx.Toast($"{NetSession.I.NameOf(clientId)} 님이 {s.displayName}(으)로 참가했습니다", 3f);
         }
 
@@ -201,8 +220,8 @@ namespace L4D
                 string next = Victory && chapter != null && !string.IsNullOrEmpty(chapter.nextScene)
                     ? chapter.nextScene
                     : gameObject.scene.name;
-                // PVP 로비에서 시작한 경기는 끝나면 로비로 (결과는 PvpMatch.LastResult)
-                if (PvpMatch.FromLobby && (BattleRoyale.I != null || Deathmatch.I != null)) next = PvpMatch.LobbyScene;
+                // 전진 기지에서 시작한 경기는 끝나면 기지로 (결과는 PvpMatch.LastResult): PVP = 경기 끝, 협동 = 캠페인 완료·오픈 미션 완료
+                if (ReturnsToBase) next = PvpMatch.LobbyScene;
                 NetSession.LoadScene(next);
                 return;
             }
@@ -232,6 +251,16 @@ namespace L4D
                 _totals.Value = new FixedString128Bytes(Campaign.TotalsSummary());
             }
             _restartAt.Value = Net.Now + delay;
+            bool pvp = Holdout.I != null || Deathmatch.I != null;
+            bool coopDone = victory && (CampaignComplete || OpenMission.I != null);
+            if (PvpMatch.FromLobby && (pvp || coopDone))
+            {
+                _toBase.Value = true;
+                if (coopDone)
+                    PvpMatch.LastResult = CampaignComplete
+                        ? $"캠페인 · 도시 탈출 · 구조 성공! 캠페인 완료\n{Campaign.TotalsSummary()}"
+                        : $"오픈 미션 · 외곽 농촌 지대 · 미션 완료! 헬기로 탈출\n{(GameStats.I != null ? GameStats.I.Summary() : "")}";
+            }
         }
     }
 }

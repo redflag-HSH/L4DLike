@@ -47,6 +47,8 @@ namespace L4D
         public override bool CanInteract(Interactor who)
         {
             if (owner == null || !owner.IsIncapacitated || owner.IsDead || owner.IsPinned || who.transform == owner.transform) return false;
+            // PVP: 적은 소생할 수 없다 (팀 라운드전 다운)
+            if (GameRules.Pvp && GameRules.Enemies(who.GetComponent<Survivor>(), owner.GetComponent<Survivor>())) return false;
             if (Auth) return _reviver == null || _reviver == who;
             Survivor dragger = owner.DraggedBy;
             return dragger == null || dragger.transform == who.transform;

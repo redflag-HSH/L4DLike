@@ -171,7 +171,7 @@ namespace L4D
             }
         }
 
-        static bool IsPickup(Interactable t) => t is WeaponPickup || t is ItemPickup || t is AmmoPile || t is GearPickup;
+        static bool IsPickup(Interactable t) => t is WeaponPickup || t is ItemPickup || t is AmmoPile || t is GearPickup || t is KeyPickup;
 
         void Apply(Entry e)
         {

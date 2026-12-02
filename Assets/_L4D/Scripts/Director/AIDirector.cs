@@ -4,9 +4,11 @@ using UnityEngine;
 
 namespace L4D
 {
-    // L4D 식 AI 디렉터: 생존자 긴장도(intensity)로 템포를 조절해 호드를 몰아쳤다가 쉬게 한다.
-    //   BuildUp → (긴장도 최고치) SustainPeak → PeakFade → Relax → BuildUp
-    // 배회 좀비 개체 수 유지, 시야 밖 호드 스폰, 패닉 이벤트(크레센도/차량 경보) 처리.
+    // AI 디렉터 (2026-12-01 좀비 개편 — GTFO·월드워Z 식): 호드는 시간이 아니라 사건으로만 온다
+    //   ① 포효: 스스로 생존자를 알아챈 커먼이 서서 포효(RequestRoar) → 끝까지 지르면 그 자리 둘레에서 호드 (끊기면 없음, 한 번에 하나·쿨다운)
+    //   ② 스크립트 이벤트: 패닉(크레센도·차량 경보)·질주·피날레 웨이브, 부머 담즙
+    // 특수 감염자도 계속 띄우지 않는다: 미리 깔린 무리·거점 둥지에 평온하게 섞이고, 호드·패닉 웨이브에 섞여 나온다 (탱크는 이벤트만)
+    // 템포(긴장도: BuildUp → SustainPeak → PeakFade → Relax)는 음악과 포효 호드 크기에 쓴다.
     // 스폰 위치는 전부 레벨의 스폰 구역(SpawnZone, 종류별: 배회·호드·특수·탱크) 안에서만 (SpawnFinder) — 구역이 없는 종류는 나오지 않는다.
     // 네트워크: 서버에서만 돈다. 스폰한 감염자는 네트워크 오브젝트로 Spawn, 알림/스팅어/호드 함성은 NetFx 로 모두에게.
     //   템포와 패닉 여부는 복제해 클라이언트 음악(전투 강도)에 쓰고, 생존자별 긴장도는 Survivor.Intensity 로 복제한다.
@@ -21,7 +23,10 @@ namespace L4D
         public bool autoActivate = true;
 
         [Header("Population")]
-        public int maxCommons = 30;
+        [Tooltip("디렉터가 띄운 커먼 동시 상한 (미리 깐 좀비 제외). 2026-12-01 월드워Z 식으로 30 → 60")]
+        public int maxCommons = 60;
+        [Tooltip("생존자 근처에 배회 좀비를 계속 띄워 유지 (예전 방식). 끄면 맵의 좀비 = 미리 깐 무리 + 사건으로 온 호드뿐")]
+        public bool ambientWanderers = false;
         public int wandererCount = 12;
         public float wandererMinDistance = 25f;
         public float wandererMaxDistance = 55f;
@@ -36,9 +41,29 @@ namespace L4D
         [Tooltip("캠페인: 선두보다 흐름 경로로 이만큼 뒤에 남겨진 미리 깐 좀비는 보이지 않을 때 정리")]
         public float leftBehindDistance = 70f;
 
+        [Tooltip("미리 깐 무리마다 특수 감염자(헌터·부머·스모커)가 평온하게 섞일 확률 / 맵 전체 최대 수 (PVP 제외)")]
+        [Range(0f, 1f)] public float preSpecialChance = 0.3f;
+        public int preSpecialMax = 4;
+        [Tooltip("미리 깐 무리가 잠들어 있을 확률 (GTFO 식 — 맥박 때 근처에서 움직이면 깬다, 근접 공격이면 조용히 죽는다). PVP 제외")]
+        [Range(0f, 1f)] public float sleepChance = 0.6f;
+
+        [Header("Roar (포효 → 호드)")]
+        [Tooltip("포효 호드가 온 뒤 다음 포효가 호드를 부르기까지 (초). 그동안 알아챈 좀비는 그냥 비명 지르고 달려든다")]
+        public Vector2 roarCooldown = new Vector2(35f, 50f);
+        [Tooltip("포효를 끊었을 때(죽임·밀침·경직) 다음 포효까지")]
+        public float roarCancelCooldown = 6f;
+        [Tooltip("포효 호드가 나오는 거리 — 포효한 좀비 기준 (호드 구역 안, 생존자에게 안 보이는 곳)")]
+        public float roarMobMinDistance = 12f;
+        public float roarMobMaxDistance = 40f;
+        [Tooltip("포효가 끝나면 이 반경 안의 평온한 감염자도 깬다")]
+        public float roarWakeRadius = 20f;
+
         [Header("Mob (호드)")]
-        public Vector2 mobInterval = new Vector2(50f, 80f);
-        public Vector2Int mobSize = new Vector2Int(10, 20);
+        public Vector2Int mobSize = new Vector2Int(16, 28);
+        [Tooltip("호드 무리 중 이 확률로 근처 지붕·높은 곳(감염자 이동 링크로 이어진 곳)에서 나와 뛰어내린다")]
+        [Range(0f, 1f)] public float roofSpawnChance = 0.35f;
+        [Tooltip("감염자 이동 링크(뛰어내리기·기어오르기)를 씬 시작 때 만든다 (서버, PVP 제외)")]
+        public bool infectedLinks = true;
         public float mobSpawnDuration = 4f;
         public float mobMinDistance = 20f;
         public float mobMaxDistance = 40f;
@@ -58,8 +83,10 @@ namespace L4D
         public float nearbyKillRadius = 6f;
 
         [Header("Special Infected")]
-        public Vector2 specialInterval = new Vector2(25f, 40f);
-        public int maxSpecials = 2;
+        [Tooltip("호드·패닉 웨이브에 특수 감염자를 섞는다: 커먼 이 수마다 하나 (나머지는 확률)")]
+        public int commonsPerSpecial = 18;
+        [Tooltip("호드에 섞어 넣을 때 동시에 깨어 있는(평온 아닌) 특수 감염자 상한 (탱크 제외)")]
+        public int maxSpecials = 3;
         public float specialMinDistance = 20f;
         public float specialMaxDistance = 40f;
         public Vector2Int bileMobSize = new Vector2Int(12, 18);
@@ -67,14 +94,23 @@ namespace L4D
         [Header("Panic Event")]
         public int panicWaves = 3;
         public float panicWaveInterval = 12f;
-        public Vector2Int panicWaveSize = new Vector2Int(14, 22);
+        public Vector2Int panicWaveSize = new Vector2Int(18, 28);
 
         readonly NetworkVariable<byte> _tempoNet = new NetworkVariable<byte>(0, Everyone, ServerWrite);
         readonly NetworkVariable<bool> _panicNet = new NetworkVariable<bool>(false, Everyone, ServerWrite);
 
         public Tempo CurrentTempo => Auth ? _tempo : (Tempo)_tempoNet.Value;
         public float MaxIntensity { get; private set; }
-        public float NextMobIn => Mathf.Max(0f, _nextMobTime - Time.time);
+        // 다음 포효가 호드를 부를 수 있기까지 (초) / 포효 중인 좀비
+        public float RoarReadyIn => Mathf.Max(0f, _roarReadyAt - Time.time);
+        public CommonInfected Roarer => _roarer;
+        // 진단: 포효 시작·완료(호드)·끊김, 미리 깐 특수, 호드에 섞인 특수
+        public int RoarsStarted { get; private set; }
+        public int RoarsCompleted { get; private set; }
+        public int RoarsCancelled { get; private set; }
+        public int PrePopulatedSpecials { get; private set; }
+        public int PrePopulatedSleepers { get; private set; }
+        public int MobSpecials { get; private set; }
         public bool PanicActive => Auth ? _panicWavesLeft > 0 : _panicNet.Value;
         public bool IsActive => CurrentTempo != Tempo.Inactive;
         public int PendingSpawns => _pending.Count;
@@ -84,7 +120,8 @@ namespace L4D
         public int SpawnedOutsideZone { get; private set; }
         public int SpawnedFromNest { get; private set; }
         public int SpawnedFromPatrol { get; private set; }
-        bool _nestSpawn, _patrolSpawn;
+        public int SpawnedFromRoof { get; private set; } // 호드가 지붕·높은 곳에서 (구역 옆)
+        bool _nestSpawn, _patrolSpawn, _roofSpawn;
         public int PrePopulationTarget => ResolvePrePopulation();
         bool _prePopulated;
         float _prePopulateAt;
@@ -96,6 +133,9 @@ namespace L4D
             public bool chase;
             public Survivor target;
             public SpawnZone zone;
+            public bool special;      // 호드에 섞인 특수 감염자
+            public bool roof;         // 지붕·높은 곳에서 (뛰어내린다)
+            public SpecialType type;
         }
 
         readonly Dictionary<Survivor, float> _intensity = new Dictionary<Survivor, float>();
@@ -103,7 +143,9 @@ namespace L4D
         readonly List<Pending> _pending = new List<Pending>();
         readonly HashSet<SurvivorHealth> _hooked = new HashSet<SurvivorHealth>();
         Tempo _tempo = Tempo.Inactive;
-        float _tempoSince, _nextMobTime, _nextPopulationTick, _nextSpecialTime;
+        float _tempoSince, _nextPopulationTick, _roarReadyAt, _roarStartedAt;
+        CommonInfected _roarer;
+        int _nextGroup;
         int _panicWavesLeft;
         float _nextPanicWave;
         GameObject _prefab;
@@ -118,6 +160,7 @@ namespace L4D
         {
             CommonInfected.AnyDied -= OnInfectedDied;
             if (I == this) I = null;
+            if (Auth) InfectedLinks.Clear(); // NavMesh 링크는 씬과 함께 사라지지 않는다
             base.OnDestroy();
         }
 
@@ -126,7 +169,13 @@ namespace L4D
             _prefab = GameDatabase.I != null ? GameDatabase.I.commonInfected : null;
             if (autoActivate && Auth) Activate();
             _prePopulateAt = Time.time + 1f; // 호스트 시작·NavMesh 로드 뒤
+            if (Auth && infectedLinks && !GameRules.PvpArena) StartCoroutine(InfectedLinks.Build());
+            // 좀비 풀 미리 만들기 (각 피어 — 클라이언트도 서버 스폰을 풀에서 받는다): 미리 깔 수 + 동시 상한 + 호드 여유
+            TeamSpawn spawn = FindAnyObjectByType<TeamSpawn>();
+            InfectedPool.Prewarm(PrewarmCount, spawn != null ? spawn.transform.position : transform.position);
         }
+
+        public int PrewarmCount => Mathf.Clamp(PrePopulationTarget + maxCommons + 10, 24, 160);
 
         public bool TankAlive
         {
@@ -142,8 +191,7 @@ namespace L4D
         {
             if (!Auth || _tempo != Tempo.Inactive) return;
             SetTempo(Tempo.BuildUp);
-            ScheduleNextMob();
-            _nextSpecialTime = Time.time + Random.Range(specialInterval.x, specialInterval.y);
+            _roarReadyAt = Time.time + 5f; // 세이프룸을 나서자마자 들킨 첫 비명은 그냥 비명
         }
 
         void SetTempo(Tempo t)
@@ -153,7 +201,8 @@ namespace L4D
             _tempoNet.Value = (byte)t;
         }
 
-        void ScheduleNextMob() => _nextMobTime = Time.time + Random.Range(mobInterval.x, mobInterval.y);
+        // 새 무리 번호 (미리 깐 무리·거점 둥지·정찰대 — CommonInfected/SpecialInfected.GroupId)
+        public int NewGroupId() => ++_nextGroup;
 
         // 프로파일러 마커 (DevTools.Profile · 프로파일러 창에서 스크립트별 시간)
         static readonly Unity.Profiling.ProfilerMarker s_UpdateMarker = new Unity.Profiling.ProfilerMarker("L4D.AIDirector.Update");
@@ -176,8 +225,7 @@ namespace L4D
             float now = Time.time;
             UpdateIntensity(now, Time.deltaTime);
             UpdateTempo(now);
-            UpdateMobTimer(now);
-            UpdateSpecials(now);
+            UpdateRoarWatch(now);
             UpdatePanic(now);
             ProcessPending(now);
 
@@ -252,28 +300,71 @@ namespace L4D
                     if (MaxIntensity < fadeThreshold && !PanicActive) SetTempo(Tempo.Relax);
                     break;
                 case Tempo.Relax:
-                    if (now - _tempoSince >= relaxTime)
-                    {
-                        SetTempo(Tempo.BuildUp);
-                        ScheduleNextMob();
-                    }
+                    if (now - _tempoSince >= relaxTime) SetTempo(Tempo.BuildUp);
                     break;
             }
         }
 
-        void UpdateMobTimer(float now)
+        // ---------------- Roar (포효 → 호드) ----------------
+
+        // 커먼이 스스로 생존자를 알아챘을 때 (CommonInfected.Alert): 포효해도 되는가. 허락하면 그 좀비가 포효 중인 하나가 된다
+        public bool RequestRoar(CommonInfected z)
         {
-            bool mobsAllowed = (_tempo == Tempo.BuildUp || _tempo == Tempo.SustainPeak) && !TankAlive;
-            if (!mobsAllowed || PanicActive)
-            {
-                // 휴식 중엔 타이머를 멈춘다
-                _nextMobTime += Time.deltaTime;
-                return;
-            }
-            if (now < _nextMobTime) return;
-            if (SpawnMob(Random.Range(mobSize.x, mobSize.y + 1), "호드가 몰려옵니다!") > 0)
+            if (!Auth || z == null || _tempo == Tempo.Inactive || _prefab == null) return false;
+            if (GameFlow.I != null && GameFlow.I.IsGameOver) return false;
+            if (GameRules.PvpArena || PanicActive || TankAlive) return false;
+            if (_roarer != null || Time.time < _roarReadyAt) return false;
+            _roarer = z;
+            _roarStartedAt = Time.time;
+            RoarsStarted++;
+            return true;
+        }
+
+        // 끝까지 질렀다: 둘레의 평온한 감염자를 깨우고, 그 자리 둘레의 호드 구역에서 호드가 몰려온다
+        public void RoarCompleted(CommonInfected z, Survivor target)
+        {
+            if (!Auth || z == null || z != _roarer) return;
+            _roarer = null;
+            _roarReadyAt = Time.time + Random.Range(roarCooldown.x, roarCooldown.y);
+            RoarsCompleted++;
+            Vector3 origin = z.transform.position;
+            if (target == null || !target.IsAlive) target = Survivor.Nearest(origin);
+            float r2 = roarWakeRadius * roarWakeRadius;
+            foreach (CommonInfected c in CommonInfected.All)
+                if (c != z && c.IsCalm && !c.IsDead && (c.transform.position - origin).sqrMagnitude < r2)
+                    c.WakeFromGroup(target, Random.Range(0.1f, 0.8f));
+            foreach (SpecialInfected sp in SpecialInfected.All)
+                if (sp != null && sp.Calm && (sp.transform.position - origin).sqrMagnitude < r2) sp.Alert(target);
+            // 템포가 식는 중이면 작은 호드
+            int size = Random.Range(mobSize.x, mobSize.y + 1);
+            if (_tempo == Tempo.PeakFade || _tempo == Tempo.Relax) size = Mathf.Max(4, Mathf.RoundToInt(size * 0.6f));
+            if (SpawnMob(size, "포효가 울려 퍼졌다 — 호드가 몰려온다!", target, origin) > 0)
                 NetFx.Stinger(Sfx.Bank.stingerHorde);
-            ScheduleNextMob();
+        }
+
+        // 포효가 끊겼다 (죽임·밀침·경직·풀로 돌아감): 호드 없음, 잠깐 뒤 다른 좀비가 다시 포효할 수 있다
+        public void RoarCancelled(CommonInfected z)
+        {
+            if (!Auth || z == null || z != _roarer) return;
+            _roarer = null;
+            _roarReadyAt = Mathf.Max(_roarReadyAt, Time.time + roarCancelCooldown);
+            RoarsCancelled++;
+        }
+
+        // 안전장치: 포효 중인 좀비가 콜백 없이 사라지면 (예외·씬 정리) 풀어 준다
+        void UpdateRoarWatch(float now)
+        {
+            if (_roarer == null) return;
+            if ((!_roarer.isActiveAndEnabled || _roarer.IsDead || now - _roarStartedAt > _roarer.roarDuration + 3f))
+                RoarCancelled(_roarer);
+        }
+
+        // 개발: 쿨다운을 지운다 (DevTools.Roar)
+        public void ResetRoar()
+        {
+            if (!Auth) return;
+            _roarer = null;
+            _roarReadyAt = 0f;
         }
 
         // ---------------- Panic ----------------
@@ -323,28 +414,47 @@ namespace L4D
 
         // ---------------- Spawning ----------------
 
-        public int SpawnMob(int count, string toast, Survivor target = null)
+        // origin = 포효한 자리 (있으면 그 둘레 roarMob 거리에서, 없으면 선두 생존자 둘레 mob 거리에서). 커먼 commonsPerSpecial 마다 특수 하나를 섞는다
+        public int SpawnMob(int count, string toast, Survivor target = null, Vector3? origin = null)
         {
             if (!Auth) return 0;
             Survivor anchor = target != null ? target : PickAnchorSurvivor();
             if (anchor == null) return 0;
+            Vector3 center = origin ?? anchor.Position;
+            float min = origin.HasValue ? roarMobMinDistance : mobMinDistance;
+            float max = origin.HasValue ? roarMobMaxDistance : mobMaxDistance;
+            float ahead = origin.HasValue ? mobAheadBias * 0.5f : mobAheadBias;
 
             int clusters = count > 12 ? 2 : 1;
             var points = new List<Vector3>();
             var zones = new List<SpawnZone>();
             for (int c = 0; c < clusters; c++)
-                if (SpawnFinder.Find(SpawnZoneKind.Horde, anchor.Position, mobMinDistance, mobMaxDistance, mobAheadBias, true, out Vector3 p, out SpawnZone zone))
+                if (SpawnFinder.Find(SpawnZoneKind.Horde, center, min, max, ahead, true, out Vector3 p, out SpawnZone zone))
                 {
                     points.Add(p);
                     zones.Add(zone);
                 }
             if (points.Count == 0) return 0;
+            // 일부 무리는 근처 지붕·높은 곳에서 나와 뛰어내린다 (이동 링크로 이어진 곳만)
+            var roofs = new List<bool>();
+            for (int k = 0; k < points.Count; k++)
+            {
+                Vector3 r = default;
+                bool roof = InfectedLinks.Count > 0 && Random.value < roofSpawnChance && FindRoof(points[k], center, out r);
+                if (roof)
+                {
+                    points[k] = r;
+                    zones[k] = null;
+                }
+                roofs.Add(roof);
+            }
 
             float now = Time.time;
             for (int i = 0; i < count; i++)
             {
                 Vector3 basePos = points[i % points.Count];
                 SpawnZone zone = zones[i % zones.Count];
+                bool onRoof = roofs[i % roofs.Count];
                 Vector2 jitter = Random.insideUnitCircle * 1.5f;
                 Vector3 pos = basePos + new Vector3(jitter.x, 0f, jitter.y);
                 if (zone != null && !zone.Contains(pos, 0.5f)) pos = basePos; // 구역 밖으로 흩어지지 않게
@@ -355,12 +465,84 @@ namespace L4D
                     chase = true,
                     target = target,
                     zone = zone,
+                    roof = onRoof,
                 });
             }
+            QueueMobSpecials(count, points, zones, target, now);
             if (toast != null) NetFx.Toast(toast, 3f);
             // 호드가 오는 방향에서 멀리 함성이 들린다 (방향 단서)
             NetFx.Sound(Sfx.Bank.hordeRoar, points[0] + Vector3.up * 2f);
             return count;
+        }
+
+        // 호드가 나올 지붕·높은 곳: 그 자리 둘레 7m · 위 3~9m 의 NavMesh 중 생존자에게 안 보이고, 링크를 타고 center 까지 내려올 수 있는 곳
+        UnityEngine.AI.NavMeshPath _roofNav;
+
+        bool FindRoof(Vector3 p, Vector3 center, out Vector3 result)
+        {
+            result = p;
+            if (_roofNav == null) _roofNav = new UnityEngine.AI.NavMeshPath();
+            if (!UnityEngine.AI.NavMesh.SamplePosition(center, out var c, 3f, UnityEngine.AI.NavMesh.AllAreas)) return false;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector2 o = Random.insideUnitCircle * 7f;
+                Vector3 probe = p + new Vector3(o.x, Random.Range(3f, 9f), o.y);
+                if (!UnityEngine.AI.NavMesh.SamplePosition(probe, out var h, 3f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                if (h.position.y < p.y + 1.8f) continue;
+                if (SpawnFinder.InNoSpawnZone(h.position) || SpawnFinder.NearestSurvivorDistance(h.position) < 10f || !SpawnFinder.IsHidden(h.position)) continue;
+                if (!UnityEngine.AI.NavMesh.CalculatePath(h.position, c.position, UnityEngine.AI.NavMesh.AllAreas, _roofNav) ||
+                    _roofNav.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) continue;
+                result = h.position;
+                return true;
+            }
+            return false;
+        }
+
+        // 호드에 특수 감염자 섞기: 커먼 commonsPerSpecial 마다 하나(나머지는 확률), 깨어 있는 특수 + 대기 중인 특수 < maxSpecials (PVP 없음)
+        void QueueMobSpecials(int commons, List<Vector3> points, List<SpawnZone> zones, Survivor target, float now)
+        {
+            if (GameRules.PvpArena || commonsPerSpecial <= 0 || TankAlive) return;
+            float f = commons / (float)commonsPerSpecial;
+            int n = Mathf.FloorToInt(f) + (Random.value < f - Mathf.Floor(f) ? 1 : 0);
+            int room = maxSpecials - AwakeSpecials - PendingSpecials;
+            n = Mathf.Min(n, room);
+            for (int i = 0; i < n; i++)
+            {
+                int k = Random.Range(0, points.Count);
+                _pending.Add(new Pending
+                {
+                    position = points[k],
+                    time = now + Random.Range(mobSpawnDuration * 0.3f, mobSpawnDuration + 1f),
+                    chase = true,
+                    target = target,
+                    zone = zones[k],
+                    special = true,
+                    type = (SpecialType)Random.Range(0, 3), // Hunter/Boomer/Smoker
+                });
+            }
+        }
+
+        // 깨어 있는(평온 아닌) 특수 감염자 수 (탱크 제외) / 호드 대기열의 특수
+        public static int AwakeSpecials
+        {
+            get
+            {
+                int n = 0;
+                foreach (SpecialInfected sp in SpecialInfected.All)
+                    if (sp != null && !sp.Calm && sp.Type != SpecialType.Tank) n++;
+                return n;
+            }
+        }
+
+        int PendingSpecials
+        {
+            get
+            {
+                int n = 0;
+                foreach (Pending p in _pending)
+                    if (p.special) n++;
+                return n;
+            }
         }
 
         // 담즙 맞은 생존자에게 호드 (부머)
@@ -375,22 +557,6 @@ namespace L4D
         }
 
         // ---------------- Specials ----------------
-
-        void UpdateSpecials(float now)
-        {
-            bool allowed = _tempo == Tempo.BuildUp || _tempo == Tempo.SustainPeak;
-            if (!allowed || TankAlive)
-            {
-                _nextSpecialTime += Time.deltaTime;
-                return;
-            }
-            if (now < _nextSpecialTime) return;
-            _nextSpecialTime = now + Random.Range(specialInterval.x, specialInterval.y);
-
-            if (SpecialInfected.All.Count >= maxSpecials) return;
-            var pick = (SpecialType)Random.Range(0, 3); // Hunter/Boomer/Smoker
-            SpawnSpecial(pick);
-        }
 
         static GameObject PrefabOf(SpecialType type)
         {
@@ -423,13 +589,21 @@ namespace L4D
             return go.GetComponent<SpecialInfected>();
         }
 
-        // 오픈 미션 거점(ZombieNest): 정한 자리 근처에 특수 감염자 (서버)
-        public SpecialInfected SpawnSpecialAt(SpecialType type, Vector3 position)
+        // 오픈 미션 거점(ZombieNest): 정한 자리 근처에 특수 감염자 (서버). calm = 평온하게 서성이다 알아채거나 무리가 깨면 교전 (탱크는 늘 교전)
+        public SpecialInfected SpawnSpecialAt(SpecialType type, Vector3 position, bool calm = true, int group = 0)
+        {
+            SpecialInfected sp = InstantiateSpecial(type, position);
+            if (sp == null) return null;
+            SpawnedFromNest++;
+            if (calm) sp.SetCalm(group);
+            return sp;
+        }
+
+        SpecialInfected InstantiateSpecial(SpecialType type, Vector3 position)
         {
             if (!Auth) return null;
             GameObject prefab = PrefabOf(type);
             if (prefab == null || !UnityEngine.AI.NavMesh.SamplePosition(position, out var hit, 4f, UnityEngine.AI.NavMesh.AllAreas)) return null;
-            SpawnedFromNest++;
             GameObject go = Instantiate(prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             Net.Spawn(go);
             if (type == SpecialType.Tank) NetFx.Toast("탱크가 나타났다!", 4f);
@@ -438,7 +612,7 @@ namespace L4D
 
         // 오픈 미션 거점(ZombieNest)·정찰대(Patrol): 정한 자리에 배회 좀비 (서버). placed = 미리 깐 좀비 (회수 안 함, 홈 주변만)
         // nest / patrol = 거점 둥지·정찰대가 정한 자리 (스폰 구역 밖이어도 되는 경우는 이 둘뿐)
-        public CommonInfected SpawnCalm(Vector3 position, bool placed = false, bool nest = false, bool patrol = false)
+        public CommonInfected SpawnCalm(Vector3 position, bool placed = false, bool nest = false, bool patrol = false, int group = 0)
         {
             _nestSpawn = nest;
             _patrolSpawn = patrol;
@@ -449,6 +623,7 @@ namespace L4D
                 z.Placed = true;
                 z.Home = z.transform.position;
             }
+            if (z != null) z.GroupId = group;
             return z;
         }
 
@@ -468,7 +643,8 @@ namespace L4D
         {
             if (prePopulation >= 0) return prePopulation;
             if (FlowPath.I != null) return 24 + 3 * (ChapterInfo.I != null ? ChapterInfo.I.chapter : 1);
-            return OpenMission.I != null ? 44 : 0;
+            if (OpenMission.I != null) return 44;
+            return GameRules.PvpArena ? 0 : 16; // 테스트 야드 (계속 띄우는 배회·타이머 호드가 없어져서)
         }
 
         // ---------------- Pre-spawn ----------------
@@ -498,26 +674,45 @@ namespace L4D
             foreach (Survivor s in Survivor.All) starts.Add(s.Position);
             var groups = new List<Vector3>();
             float spacing = FlowPath.I != null ? 9f : 16f;
-            int placed = 0;
+            int placed = 0, specials = 0, sleepers = 0;
             for (int attempt = 0; attempt < target * 12 && placed < target; attempt++)
             {
                 SpawnZone z = zones[PickWeighted(areas)];
                 if (!z.TrySample(out Vector3 center)) continue;
                 if (SpawnFinder.InNoSpawnZone(center, 4f) || Near(starts, center, prePopulationClearance) || Near(groups, center, spacing)) continue;
                 groups.Add(center);
+                int group = NewGroupId();
+                bool sleep = !GameRules.PvpArena && Random.value < sleepChance; // 무리째 잠듦
                 int size = Mathf.Min(Random.Range(prePopulationGroup.x, prePopulationGroup.y + 1), target - placed);
                 for (int i = 0; i < size * 3 && size > 0; i++)
                 {
                     Vector2 o = Random.insideUnitCircle * 3.5f;
                     if (!UnityEngine.AI.NavMesh.SamplePosition(center + new Vector3(o.x, 0f, o.y), out var p, 2f, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                    if (!z.Contains(p.position, 0.5f) || SpawnCalm(p.position, true) == null) continue;
+                    if (!z.Contains(p.position, 0.5f)) continue;
+                    CommonInfected c = SpawnCalm(p.position, true, group: group);
+                    if (c == null) continue;
+                    if (sleep)
+                    {
+                        c.SetSleeping();
+                        sleepers++;
+                    }
                     z.spawned++;
                     placed++;
                     size--;
                 }
+                // 무리에 특수 감염자가 평온하게 섞인다 (같은 무리 — 하나가 깨면 함께 깬다)
+                if (!GameRules.PvpArena && specials < preSpecialMax && Random.value < preSpecialChance &&
+                    SpawnSpecialAt((SpecialType)Random.Range(0, 3), center, true, group) != null)
+                {
+                    SpawnedFromNest--; // 둥지가 아니라 미리 깔기
+                    specials++;
+                    z.spawned++;
+                }
             }
             PrePopulated = placed;
-            Debug.Log($"[L4D] 미리 깐 감염자 {placed}/{target} ({groups.Count}무리, 배회 구역 {zones.Count}곳)");
+            PrePopulatedSpecials = specials;
+            PrePopulatedSleepers = sleepers;
+            Debug.Log($"[L4D] 미리 깐 감염자 {placed}/{target} (잠든 {sleepers}) + 특수 {specials} ({groups.Count}무리, 배회 구역 {zones.Count}곳)");
         }
 
         static int PickWeighted(List<float> weights)
@@ -546,10 +741,24 @@ namespace L4D
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
                 if (_pending[i].time > now) continue;
-                if (DynamicCount >= maxCommons + 10) continue; // 호드는 약간 초과 허용 (미리 깐 좀비는 세지 않음)
                 Pending p = _pending[i];
+                if (p.special)
+                {
+                    _pending.RemoveAt(i);
+                    SpecialInfected sp = InstantiateSpecial(p.type, p.position);
+                    if (sp == null) continue;
+                    MobSpecials++;
+                    if (p.zone != null) p.zone.spawned++;
+                    if (SpawnZone.AnyContains(sp.transform.position)) SpawnedInZone++;
+                    else SpawnedOutsideZone++;
+                    sp.Alert(p.target != null && p.target.IsAlive ? p.target : Survivor.Nearest(p.position)); // 호드와 함께 생존자를 알고 온다
+                    continue;
+                }
+                if (DynamicCount >= maxCommons + 20) continue; // 호드는 약간 초과 허용 (미리 깐 좀비는 세지 않음)
                 _pending.RemoveAt(i);
+                _roofSpawn = p.roof;
                 CommonInfected z = Spawn(p.position);
+                _roofSpawn = false;
                 if (z != null && p.zone != null) p.zone.spawned++;
                 if (z != null && p.chase) z.BeginChase(p.target != null && p.target.IsAlive ? p.target : Survivor.Nearest(p.position));
             }
@@ -560,9 +769,10 @@ namespace L4D
             if (!UnityEngine.AI.NavMesh.SamplePosition(position, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return null;
             // 호드 지터 + 재샘플링이 벽 너머 세이프룸 바닥으로 넘어가는 경우까지 막는다
             if (SpawnFinder.InNoSpawnZone(hit.position)) return null;
-            GameObject go = Instantiate(_prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            GameObject go = InfectedPool.Get(hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             Net.Spawn(go);
             if (_patrolSpawn) SpawnedFromPatrol++;
+            else if (_roofSpawn) SpawnedFromRoof++;
             else if (_nestSpawn) SpawnedFromNest++;
             else if (SpawnZone.AnyContains(hit.position)) SpawnedInZone++;
             else SpawnedOutsideZone++;
@@ -596,7 +806,7 @@ namespace L4D
                 calm++;
             }
 
-            if (_tempo == Tempo.PeakFade) return;
+            if (_tempo == Tempo.PeakFade || !ambientWanderers) return;
             // 맵이 미리 채워져 있으면 생존자 근처에 새로 띄우는 배회 좀비는 절반만
             int wanderers = PrePopulated > 0 ? wandererCount / 2 : wandererCount;
             int room = Mathf.Min(wanderers - calm, maxCommons - DynamicCount, 4);

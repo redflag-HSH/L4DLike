@@ -35,7 +35,9 @@ namespace L4D
         public bool IsLeaping => CurPhase == Phase.Leap;
         protected override SoundDef IdleVoice => Sfx.Bank.hunterIdle;
         protected override SoundDef DeathVoice => Sfx.Bank.hunterDeath;
-        public override float PoseCrouch => CurPhase == Phase.Crouch ? 1f : CurPhase == Phase.Pinning ? 0.8f : 0.45f;
+        public override float PoseCrouch => Calm ? 0.75f : CurPhase == Phase.Crouch ? 1f : CurPhase == Phase.Pinning ? 0.8f : 0.45f; // 평온 = 웅크려 매복
+        protected override float SightRange => 20f;
+        protected override float HearScale => 1.5f; // 귀가 밝다
         public override float PoseArmsForward => CurPhase == Phase.Leap || CurPhase == Phase.Pinning ? 1f : 0.3f;
 
         protected override void Think(float now, float dt)

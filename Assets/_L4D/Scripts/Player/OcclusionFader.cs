@@ -40,6 +40,9 @@ namespace L4D
 
         public OcclusionFader(Shader shader) => _shader = shader;
 
+        // 그 캐릭터의 지금 불투명도 (가리지 않으면 1) — 동료 테두리(TeamOutline)가 같이 흐려진다
+        public float FadeOf(Transform root) => root != null && _entries.TryGetValue(root, out Entry e) ? e.fade : 1f;
+
         // 테스트용: "이름 fade=0.42 parts=12(unsupported 2)" 목록
         public string Describe()
         {
@@ -179,6 +182,8 @@ namespace L4D
             var set = new Material[originals.Length];
             for (int i = 0; i < originals.Length; i++)
             {
+                // 동료 체력 테두리(TeamOutline)는 페이드 없이 그대로
+                if (TeamOutline.IsOutline(originals[i])) { set[i] = originals[i]; continue; }
                 Material m = FadeMaterial(originals[i]);
                 if (m == null) return null;
                 set[i] = m;

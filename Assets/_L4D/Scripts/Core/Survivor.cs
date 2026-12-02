@@ -23,12 +23,24 @@ namespace L4D
         readonly NetworkVariable<byte> _slot = new NetworkVariable<byte>(0, Everyone, ServerWrite);
         readonly NetworkVariable<ulong> _controller = new NetworkVariable<ulong>(Net.NoClient, Everyone, ServerWrite);
         readonly NetworkVariable<FixedString64Bytes> _playerName = new NetworkVariable<FixedString64Bytes>(default, Everyone, ServerWrite);
+        // 조종하는 플레이어가 고른 외형 (SurvivorLook.Pack — 0 = 슬롯 기본, 봇은 늘 0). 서버가 그 플레이어의 값(NetSession)을 넣는다
+        readonly NetworkVariable<ulong> _look = new NetworkVariable<ulong>(0, Everyone, ServerWrite);
         // AI 디렉터 긴장도 (서버 계산 → 그 플레이어의 음악 강도)
         readonly NetworkVariable<float> _intensity = new NetworkVariable<float>(0f, Everyone, ServerWrite);
 
         public int Slot => _slot.Value;
         public string displayName => SurvivorRoster.Get(_slot.Value).name;
-        public Color color => SurvivorRoster.Get(_slot.Value).color;
+        // 표시 색 (팀 패널·손전등·처치 피드) — 고른 색이 있으면 그 색
+        public Color color
+        {
+            get
+            {
+                SurvivorLook look = Look;
+                return look.color >= 0 && look.color < SurvivorLook.Colors.Length ? SurvivorLook.Colors[look.color] : SurvivorRoster.Get(_slot.Value).color;
+            }
+        }
+        public SurvivorLook Look => SurvivorLook.Unpack(_look.Value);
+        public ulong LookValue => _look.Value;
         // 조종하는 플레이어 닉네임 (봇이면 빈 문자열)
         public string PlayerName => IsBot ? "" : _playerName.Value.ToString();
         public ulong ControllerId => _controller.Value;
@@ -43,6 +55,9 @@ namespace L4D
                 if (Auth && Mathf.Abs(_intensity.Value - value) > 0.005f) _intensity.Value = value;
             }
         }
+
+        // 외형(모델·색·목소리)이 바뀔 때마다 늘어남 (손전등 색·팀 패널이 따라감)
+        public int LookVersion { get; private set; }
 
         public SurvivorMotor Motor { get; private set; }
         public WeaponHandler Weapons { get; private set; }
@@ -64,6 +79,7 @@ namespace L4D
         SurvivorBot _bot;
         MaterialPropertyBlock _mpb;
         int _appliedSlot = -1;
+        ulong _appliedLook;
 
         void Awake()
         {
@@ -100,17 +116,18 @@ namespace L4D
         // ---------------- Server ----------------
 
         // 스폰 전에 서버가 설정 (스폰 메시지에 초기값으로 실려 간다)
-        public void ServerInit(int slot, ulong controller, string playerName)
+        public void ServerInit(int slot, ulong controller, string playerName, ulong look = 0)
         {
             _slot.Value = (byte)slot;
             _controller.Value = controller;
             _playerName.Value = new FixedString64Bytes(Trim(playerName));
+            _look.Value = controller == Net.NoClient ? 0 : look;
             ApplySlot();
             RefreshControl();
         }
 
         // 스폰 후 조종자 교체: 플레이어 접속(봇 인계) / 퇴장(봇 복귀)
-        public void ServerSetController(ulong clientId, string playerName)
+        public void ServerSetController(ulong clientId, string playerName, ulong look = 0)
         {
             if (!Auth) return;
             // 진행 중인 홀드/치료는 끊는다 (조종 주체가 바뀌면 입력이 이어지지 않는다)
@@ -118,12 +135,27 @@ namespace L4D
             if (Items != null) Items.CancelUse();
             _controller.Value = clientId;
             _playerName.Value = new FixedString64Bytes(Trim(playerName));
+            ServerSetLook(clientId == Net.NoClient ? 0 : look); // 봇으로 돌아가면 슬롯 기본 외형
             if (IsSpawned)
             {
                 if (clientId == Net.NoClient) NetworkObject.RemoveOwnership();
                 else NetworkObject.ChangeOwnership(clientId);
             }
             RefreshControl();
+        }
+
+        // 닉네임만 바꾸기 (전진 기지 통신 장비 — 조종자·소유권은 그대로)
+        public void ServerSetName(string playerName)
+        {
+            if (Auth) _playerName.Value = new FixedString64Bytes(Trim(playerName));
+        }
+
+        // 외형만 바꾸기 (메인 화면의 캐릭터 꾸미기 — 서버가 받은 값)
+        public void ServerSetLook(ulong look)
+        {
+            if (!Auth || _look.Value == look) return;
+            _look.Value = look;
+            ApplySlot(); // 서버는 바로 (클라이언트는 NV 변화로)
         }
 
         static string Trim(string s) => string.IsNullOrEmpty(s) ? "" : s.Length > 16 ? s.Substring(0, 16) : s;
@@ -134,6 +166,7 @@ namespace L4D
         {
             _slot.OnValueChanged += OnSlotChanged;
             _controller.OnValueChanged += OnControllerChanged;
+            _look.OnValueChanged += OnLookChanged;
             ApplySlot();
             RefreshControl();
         }
@@ -142,21 +175,27 @@ namespace L4D
         {
             _slot.OnValueChanged -= OnSlotChanged;
             _controller.OnValueChanged -= OnControllerChanged;
+            _look.OnValueChanged -= OnLookChanged;
             if (Local == this) Local = null;
         }
 
         void OnSlotChanged(byte previous, byte current) => ApplySlot();
+        void OnLookChanged(ulong previous, ulong current) => ApplySlot();
         void OnControllerChanged(ulong previous, ulong current) => RefreshControl();
         public override void OnGainedOwnership() => RefreshControl();
         public override void OnLostOwnership() => RefreshControl();
 
-        // 이름/셔츠 색/목소리/봇 대형
+        // 이름/셔츠 색/모델·부품/목소리/봇 대형 (슬롯 기본 + 플레이어가 고른 외형)
         void ApplySlot()
         {
             int slot = _slot.Value;
-            if (slot == _appliedSlot) return;
+            ulong lookValue = _look.Value;
+            if (slot == _appliedSlot && lookValue == _appliedLook) return;
             _appliedSlot = slot;
+            _appliedLook = lookValue;
             SurvivorRoster.Entry e = SurvivorRoster.Get(slot);
+            SurvivorLook look = SurvivorLook.Unpack(lookValue);
+            Color shirt = color;
             gameObject.name = $"Survivor_{e.name}";
             if (shirtRenderers != null)
             {
@@ -165,21 +204,27 @@ namespace L4D
                 {
                     if (r == null) continue;
                     r.GetPropertyBlock(_mpb);
-                    _mpb.SetColor("_BaseColor", e.color);
+                    _mpb.SetColor("_BaseColor", shirt);
                     r.SetPropertyBlock(_mpb);
                 }
             }
-            // 슬롯별 캐릭터 모델 (모든 피어가 같은 슬롯 → 같은 모델)
+            // 캐릭터 모델: 고른 모델, 없으면 슬롯별 모델 (모든 피어가 같은 값 → 같은 모델). 같은 모델이면 다시 만들지 않고 부품만
             var model = GetComponent<SurvivorModel>();
             GameDatabase db = GameDatabase.I;
             if (model != null && db != null && db.survivorModels != null && db.survivorModels.Length > 0)
-                model.Apply(db.survivorModels[slot % db.survivorModels.Length]);
+            {
+                GameObject prefab = SurvivorLook.ModelPrefab(look.model);
+                if (prefab == null) prefab = db.survivorModels[slot % db.survivorModels.Length];
+                if (model.Prefab != prefab || !model.HasModel) model.Apply(prefab);
+                model.SetParts(look.parts);
+            }
             var audio = GetComponent<SurvivorAudio>();
             if (audio != null)
             {
-                audio.voiceType = e.voice;
-                audio.voicePitch = e.voicePitch;
+                audio.voiceType = look.voice == 0 || look.voice == 1 ? (SurvivorAudio.VoiceType)look.voice : e.voice;
+                audio.voicePitch = look.pitch > 0 ? look.pitch / 100f : e.voicePitch;
             }
+            LookVersion++;
             if (_bot != null) _bot.formationOffset = e.formation;
         }
 

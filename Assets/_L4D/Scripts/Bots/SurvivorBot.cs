@@ -8,7 +8,8 @@ namespace L4D
     // 우선순위: 다운 중 사격 > 팀원 소생 > 회복 > (전투 + 추종) > 아이템 줍기
     // 네트워크: 서버에서만 켜진다 (봇 슬롯 = 서버 소유). 플레이어가 그 슬롯으로 들어오면 꺼지고, 나가면 다시 켜진다.
     // 리더는 가장 앞서 있는 플레이어 (모두 봇이거나 플레이어가 죽었으면 살아있는 다른 생존자).
-    // PVP(배틀로얄, GameRules.Pvp): 리더 없이 혼자 — 무기·탄약·회복템·장비를 주우며 자기장 다음 원 안으로 이동하고, 보이는 다른 생존자를 공격한다
+    // 숨은 역할(모닥불, GameRules.HiddenRoles): 협동 규칙 그대로 감염자와 싸우되 리더 대신 기지 모닥불 둘레를 지키고(Holdout.GuardPoint), 나를 쏜 생존자에게 10초 반격.
+    // PVP 경기장(데스매치, GameRules.PvpArena): 리더 없이 혼자 — 무기·탄약·회복템·장비를 주우며 맵을 돌아다니고, 보이는 다른 생존자를 공격한다
     //   (사람보다 느린 반응·큰 조준 오차, 휴전 중엔 생존자를 쏘지 않는다). UpdatePvp 가 따로 돌린다
     [RequireComponent(typeof(SurvivorMotor))]
     public class SurvivorBot : MonoBehaviour
@@ -30,6 +31,14 @@ namespace L4D
         public float engageRange = 30f;
 
         static bool Sneaking(Survivor leader) => leader != null && leader.Motor != null && leader.Motor.IsCrouching;
+
+        static bool SleeperWarnedNear(Vector3 p, float radius)
+        {
+            float r2 = radius * radius;
+            foreach (CommonInfected z in CommonInfected.All)
+                if (z.SleepWarned && (z.transform.position - p).sqrMagnitude < r2) return true;
+            return false;
+        }
         public float aimRange = 12f;
         public float shoveRange = 1.3f;
         [Tooltip("조준 오차 초기값 (m) → 시간에 따라 줄어듦")]
@@ -42,6 +51,8 @@ namespace L4D
 
         [Header("PVP")]
         public float pvpEngageRange = 45f;
+        [Tooltip("팀 라운드전 다운: 이 거리 안의 다운된 팀원을 소생하러 간다 (m)")]
+        public float pvpReviveRange = 35f;
         [Tooltip("다른 생존자를 겨눌 때 조준 오차 초기값 (m) — 좀비보다 크게")]
         public float pvpAimErrorStart = 1.2f;
         public float pvpAimErrorSettle = 0.6f;
@@ -88,6 +99,9 @@ namespace L4D
         Survivor _targetSurvivor;
         CharacterController _targetController;
         float _fireReadyAt;
+        // 숨은 역할: 나를 쏜 생존자 (그 시각까지 반격)
+        Survivor _grudge;
+        float _grudgeUntil;
         Vector3 _roamGoal;
         bool _hasRoamGoal;
         float _roamUntil, _nextStrafe, _strafeSign = 1f;
@@ -106,6 +120,14 @@ namespace L4D
             _interactor = GetComponent<Interactor>();
             _self = GetComponent<Survivor>();
             _path = new NavMeshPath();
+            if (_health != null) _health.Damaged += info =>
+            {
+                if (!GameRules.HiddenRoles || info.attacker == null || info.attackerTeam != Team.Survivor) return;
+                var a = info.attacker.GetComponent<Survivor>();
+                if (a == null || a == _self) return;
+                _grudge = a;
+                _grudgeUntil = Time.time + 10f;
+            };
             if (_health != null) _health.Incapacitated += () =>
             {
                 if (!enabled) return; // 플레이어가 조종 중이면 PlayerController 가 처리
@@ -132,13 +154,15 @@ namespace L4D
             }
             float dt = Time.deltaTime;
             float now = Time.time;
-            if (GameRules.Pvp)
+            if (GameRules.PvpArena)
             {
                 UpdatePvp(dt, now);
                 return;
             }
             Survivor leader = Survivor.Leader;
             if (leader == null || leader == _self) leader = FirstOtherAlive();
+            Holdout holdout = Holdout.I;
+            if (holdout != null) leader = null; // 모닥불: 리더 대신 기지를 지킨다
 
             ScanTarget(now);
             Vector3 move = Vector3.zero;
@@ -171,7 +195,11 @@ namespace L4D
             else
             {
                 if (_items != null && _items.Equipped != ItemType.None && !_items.IsUsing) _items.Holster();
-                if (!TryFetchItem(leader, ref move)) FollowLeader(leader, ref move, ref sprint);
+                if (!TryFetchItem(leader, ref move))
+                {
+                    if (holdout != null) GuardBase(holdout, ref move, ref sprint);
+                    else FollowLeader(leader, ref move, ref sprint);
+                }
             }
 
             wantFire = !busy && HasTarget;
@@ -179,6 +207,13 @@ namespace L4D
             // 은신: 리더가 앉아 있으면 따라 앉는다 (앉은 생존자는 좀비 경계도가 늦게 찬다)
             bool sneak = Sneaking(leader) && !wantFire;
             if (sneak) sprint = false;
+            // 잠든 좀비가 경고 인식 중이면 (근처 10m) 멈춰 선다 (GTFO 식 — 그때 움직이면 깬다)
+            if (!wantFire && SleeperWarnedNear(transform.position, 10f))
+            {
+                move = Vector3.zero;
+                sprint = false;
+                CurrentActivity = "경고 인식 — 정지";
+            }
             DriveWeapons(now, dt, wantFire, sprint, leader);
             _motor.SetMoveInput(move, sprint, sneak);
             UpdateFacing(move, dt);
@@ -206,8 +241,20 @@ namespace L4D
             Health bestHealth = null;
             SpecialInfected bestSpecial = null;
             CommonInfected bestCommon = null;
+            Survivor bestSurvivor = null;
             float bestScore = float.MaxValue;
             float range2 = engageRange * engageRange;
+
+            // 숨은 역할(모닥불): 나를 쏜 생존자에게 반격 (10초, 서 있고 보일 때만 — 다운된 사람은 마무리하지 않는다)
+            Survivor g = _grudge;
+            if (GameRules.HiddenRoles && g != null && Time.time < _grudgeUntil && g.IsAlive && !g.IsIncapacitated &&
+                (g.Position - transform.position).sqrMagnitude < range2 && PhysicsUtil.CanSee(eye, g.ChestPosition))
+            {
+                best = g.transform;
+                bestHealth = g.SurvivorHealth;
+                bestSurvivor = g;
+                bestScore = -1f;
+            }
 
             // 특수 감염자 우선 (팀원을 제압 중이면 최우선)
             foreach (SpecialInfected sp in SpecialInfected.All)
@@ -216,7 +263,7 @@ namespace L4D
                 Vector3 p = sp.transform.position;
                 float d2 = (p - transform.position).sqrMagnitude;
                 if (d2 > range2 * 1.7f) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, p + Vector3.up * 1f)) continue;
+                if (!PhysicsUtil.CanSee(eye, p + Vector3.up * 1f)) continue;
                 float score = sp.Pinned != null ? 0f : d2 * 0.4f;
                 if (score < bestScore)
                 {
@@ -234,7 +281,7 @@ namespace L4D
                 if (!h.IsAlive || !h.HostileToSurvivors) continue;
                 float d2 = (h.Position - transform.position).sqrMagnitude;
                 if (d2 > range2 * 2f) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, h.ChestPosition)) continue;
+                if (!PhysicsUtil.CanSee(eye, h.ChestPosition)) continue;
                 float score = d2 * 0.5f;
                 if (score < bestScore)
                 {
@@ -252,8 +299,8 @@ namespace L4D
                 float d2 = (zp - transform.position).sqrMagnitude;
                 if (d2 > range2) continue;
                 // 추적 중이거나 가까운 좀비를 우선 (배회 좀비는 가까울 때만 — 리더가 몰래 다가가는 중이면 바로 붙었을 때만)
-                if (z.IsCalm && d2 > (Sneaking(Survivor.Leader) ? 4f : 36f)) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, z.AimPoint(false))) continue;
+                if (z.IsSleeping || (z.IsCalm && d2 > (Sneaking(Survivor.Leader) ? 4f : 36f))) continue; // 잠든 좀비는 건드리지 않는다
+                if (!PhysicsUtil.CanSee(eye, z.AimPoint(false))) continue;
                 float score = d2 * (z.CurrentState == CommonInfected.State.Attack ? 0.3f : 1f);
                 if (score < bestScore)
                 {
@@ -271,6 +318,8 @@ namespace L4D
                 _targetHealth = bestHealth;
                 _targetSpecial = bestSpecial;
                 _targetCommon = bestCommon;
+                _targetSurvivor = bestSurvivor;
+                _targetController = bestSurvivor != null ? bestSurvivor.GetComponent<CharacterController>() : null;
                 _aimHead = bestSpecial == null && Random.value < headshotChance;
                 _aimError = Random.insideUnitSphere * aimErrorStart;
             }
@@ -360,9 +409,10 @@ namespace L4D
             if (AlarmCarInLine(from, d.normalized)) return false;
             if (NeutralHumanInLine(from, d)) return false;
             // PVP 개인전: 사선의 생존자는 모두 적 / 팀전: 같은 팀이 사선에 있으면 쏘지 않는다
-            if ((GameRules.Pvp && !GameRules.Teams) || !PhysicsUtil.Raycast(from, d.normalized, d.magnitude, 1 << Layers.Survivor, transform, out RaycastHit hit)) return true;
+            if ((GameRules.PvpArena && !GameRules.Teams) || !PhysicsUtil.Raycast(from, d.normalized, d.magnitude, 1 << Layers.Survivor, transform, out RaycastHit hit)) return true;
             var s = hit.collider.GetComponent<Survivor>();
-            if (GameRules.Pvp) return s == null || GameRules.Enemies(_self, s);
+            if (GameRules.PvpArena) return s == null || GameRules.Enemies(_self, s);
+            if (s != null && s == _targetSurvivor) return true; // 숨은 역할: 반격 대상
             return s != null && (s.IsIncapacitated || s.IsPinned);
         }
 
@@ -435,8 +485,10 @@ namespace L4D
             float best = float.MaxValue;
             foreach (Survivor s in Survivor.All)
             {
-                if (s == _self || !s.IsIncapacitated) continue;
+                // PVP(팀 라운드전 다운)는 우리 팀만
+                if (s == _self || !s.IsIncapacitated || GameRules.Enemies(_self, s)) continue;
                 float d = (s.Position - transform.position).sqrMagnitude;
+                if (GameRules.PvpArena && d > pvpReviveRange * pvpReviveRange) continue;
                 if (d < best)
                 {
                     best = d;
@@ -501,7 +553,7 @@ namespace L4D
                     return busy;
                 }
                 // 체력이 넉넉하면 빈사 상태 팀원 치료 (PVP 엔 팀원이 없다)
-                SurvivorHealth weak = GameRules.Pvp ? null : WeakTeammateNearby();
+                SurvivorHealth weak = GameRules.PvpArena ? null : WeakTeammateNearby();
                 if (weak != null && _health.Total > 60f)
                 {
                     Vector3 to = weak.transform.position - transform.position;
@@ -544,7 +596,7 @@ namespace L4D
             if (HasTarget) return false;
             // 리더와 너무 멀어지면서까지 줍지 않는다
             if (leader != null && Vector3.Distance(leader.Position, transform.position) > 12f) return false;
-            int n = Physics.OverlapSphereNonAlloc(transform.position, GameRules.Pvp ? pvpLootRadius : itemSearchRadius, ItemBuffer, 1 << Layers.Interactable, QueryTriggerInteraction.Collide);
+            int n = Physics.OverlapSphereNonAlloc(transform.position, GameRules.PvpArena ? pvpLootRadius : itemSearchRadius, ItemBuffer, 1 << Layers.Interactable, QueryTriggerInteraction.Collide);
             Interactable want = null;
             float best = float.MaxValue;
             for (int i = 0; i < n; i++)
@@ -593,6 +645,14 @@ namespace L4D
             return true;
         }
 
+        // 살아 있는 사람(플레이어) 생존자 중 주무기 총이 없는 사람이 있다
+        static bool HumanWithoutPrimary()
+        {
+            foreach (Survivor s in Survivor.All)
+                if (s != null && !s.IsBot && s.IsAlive && s.Weapons != null && s.Weapons.GetSlot(WeaponSlot.Primary) == null) return true;
+            return false;
+        }
+
         const float FetchReach = 2.1f;
         Interactable _fetchTarget;
         float _fetchBest, _fetchSince;
@@ -603,18 +663,28 @@ namespace L4D
             switch (it)
             {
                 case ItemPickup item:
-                    return _items != null && !_items.Has(item.item);
+                    // 봇은 투척물을 쓰지 않는다 (사람에게 남겨 둠)
+                    return _items != null && item.item != ItemType.Throwable && !_items.Has(item.item);
                 case WeaponPickup weapon:
                     if (weapon.weapon == null || weapon.weapon.slot != WeaponSlot.Primary) return false;
                     WeaponInstance held = _weapons.GetSlot(WeaponSlot.Primary);
+                    // 캠페인 하드코어: 총이 1회용이라 주무기가 없는 사람이 있으면 사람에게 양보한다
+                    if (held == null && WeaponHandler.Scarce(weapon.weapon) && HumanWithoutPrimary()) return false;
                     // PVP: 화력(피해 × 펠릿 × 연사)이 확실히 센 총이면 바꾼다
-                    return held == null || (GameRules.Pvp && held.data != weapon.weapon && Firepower(weapon.weapon) > Firepower(held.data) * 1.15f);
+                    return held == null || (GameRules.PvpArena && held.data != weapon.weapon && Firepower(weapon.weapon) > Firepower(held.data) * 1.15f);
                 case GearPickup gear:
                     // PVP: 방탄복·벨트가 없으면 줍는다 (가방은 효과 없음)
                     GearData g = gear.Current;
                     SurvivorInventory inv = _self.Inventory;
-                    return GameRules.Pvp && g != null && inv != null && g.slot != GearSlot.Backpack && inv.Get(g.slot) == null;
+                    return GameRules.PvpArena && g != null && inv != null && g.slot != GearSlot.Backpack && inv.Get(g.slot) == null;
                 case AmmoPile _:
+                    if (GameRules.ScarceAmmo)
+                    {
+                        // 캠페인 하드코어: 탄약 더미 횟수가 정해져 있어 정말 바닥났을 때만 (주무기 예비탄 0 + 탄창 절반 아래 / 주무기가 없으면 권총 예비탄 0)
+                        WeaponInstance p = _weapons.GetSlot(WeaponSlot.Primary);
+                        if (p != null && WeaponHandler.Scarce(p.data)) return p.reserve <= 0 && p.magazine <= p.data.magazineSize / 2;
+                        return p == null && _weapons.AmmoFraction(WeaponSlot.Secondary) <= 0f;
+                    }
                     // 주무기 또는 권총(예비탄 유한) 예비탄이 절반 아래면
                     return _weapons.AmmoFraction(WeaponSlot.Primary) < 0.5f || _weapons.AmmoFraction(WeaponSlot.Secondary) < 0.5f;
                 default:
@@ -622,7 +692,7 @@ namespace L4D
             }
         }
 
-        // ---------------- PVP (배틀로얄) ----------------
+        // ---------------- PVP 경기장 (데스매치·라운드전) ----------------
 
         void UpdatePvp(float dt, float now)
         {
@@ -638,13 +708,14 @@ namespace L4D
                 _weapons.TriggerHeld = _weapons.TriggerPressed = false;
                 return;
             }
-            // 회복은 겨누는 적이 없을 때만 (시작한 치료는 끝까지)
-            bool healing = (_items != null && _items.IsUsing) || !HasTarget;
-            if (healing && TryHeal(dt, ref busy)) { }
+            // 팀 라운드전 다운: 서 있는 적이 보이지 않으면 다운된 팀원을 소생 (적이 보이면 놓고 싸운다)
+            bool downed = _health != null && _health.IsIncapacitated;
+            bool threat = HasTarget && _targetSurvivor != null && !_targetSurvivor.IsIncapacitated;
+            if (GameRules.PvpDowns && !downed && !threat && TryRevive(dt, ref move, ref busy)) { }
             else
             {
-                if (_items != null && _items.Equipped != ItemType.None && !_items.IsUsing) _items.Holster();
-                if (!TryFetchItem(null, ref move)) RoamPvp(now, ref move, ref sprint);
+                if (_interactor != null && _interactor.HoldTarget is ReviveTarget) _interactor.CancelHold();
+                PvpActivity(dt, now, ref move, ref sprint, ref busy);
             }
 
             // 휴전 중엔 생존자를 쏘지 않는다, 처음 발견하면 반응 시간 뒤부터
@@ -655,6 +726,18 @@ namespace L4D
             UpdateFacing(move, dt);
             CheckStuck(move, dt, null);
             if (_stuckTimer > 3f) _hasRoamGoal = false;
+        }
+
+        // PVP 평소: 회복(겨누는 적이 없을 때만, 시작한 치료는 끝까지) / 전리품 줍기 / 돌아다니기·교전 이동
+        void PvpActivity(float dt, float now, ref Vector3 move, ref bool sprint, ref bool busy)
+        {
+            bool healing = (_items != null && _items.IsUsing) || !HasTarget;
+            if (healing && TryHeal(dt, ref busy)) { }
+            else
+            {
+                if (_items != null && _items.Equipped != ItemType.None && !_items.IsUsing) _items.Holster();
+                if (!TryFetchItem(null, ref move)) RoamPvp(now, ref move, ref sprint);
+            }
         }
 
         // 목표: 보이는 다른 생존자 우선 (휴전 중 제외), 그다음 다가오는 좀비·특수 감염자
@@ -679,9 +762,9 @@ namespace L4D
                     if (s == _self || !s.IsAlive || s.SurvivorHealth == null || !GameRules.Enemies(_self, s)) continue;
                     float d2 = (s.Position - transform.position).sqrMagnitude;
                     if (d2 > r2) continue;
-                    if (!PhysicsUtil.HasLineOfSight(eye, s.ChestPosition) && !PhysicsUtil.HasLineOfSight(eye, s.HeadPosition)) continue;
-                    // 지금 겨누던 대상은 조금 더 붙잡는다 (목표가 자꾸 바뀌면 오차가 다시 커진다)
-                    float score = d2 * (s == _targetSurvivor ? 0.35f : 0.5f);
+                    if (!PhysicsUtil.CanSee(eye, s.ChestPosition) && !PhysicsUtil.CanSee(eye, s.HeadPosition)) continue;
+                    // 지금 겨누던 대상은 조금 더 붙잡는다 (목표가 자꾸 바뀌면 오차가 다시 커진다), 다운된 적은 서 있는 적 다음 (마무리)
+                    float score = d2 * (s == _targetSurvivor ? 0.35f : 0.5f) * (s.IsIncapacitated ? 4f : 1f);
                     if (score < bestScore)
                     {
                         bestScore = score;
@@ -699,7 +782,7 @@ namespace L4D
             {
                 if (sp.IsDead) continue;
                 float d2 = (sp.transform.position - transform.position).sqrMagnitude;
-                if (d2 > range2 || !PhysicsUtil.HasLineOfSight(eye, sp.transform.position + Vector3.up)) continue;
+                if (d2 > range2 || !PhysicsUtil.CanSee(eye, sp.transform.position + Vector3.up)) continue;
                 float score = d2 * 0.6f;
                 if (score < bestScore)
                 {
@@ -714,8 +797,8 @@ namespace L4D
             foreach (CommonInfected z in CommonInfected.All)
             {
                 float d2 = (z.transform.position - transform.position).sqrMagnitude;
-                if (d2 > range2 || (z.IsCalm && d2 > 36f)) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, z.AimPoint(false))) continue;
+                if (d2 > range2 || z.IsSleeping || (z.IsCalm && d2 > 36f)) continue;
+                if (!PhysicsUtil.CanSee(eye, z.AimPoint(false))) continue;
                 float score = d2 * (z.CurrentState == CommonInfected.State.Attack ? 0.3f : 1f);
                 if (score < bestScore)
                 {
@@ -741,30 +824,16 @@ namespace L4D
             _fireReadyAt = now + (vsSurvivor ? Random.Range(pvpReaction.x, pvpReaction.y) : 0f);
         }
 
-        // 이동: 원 밖이면 다음 원 안으로 / 생존자와 교전 중이면 거리 조절 + 옆걸음 / 아니면 다음 원 안의 전리품·거점을 돌아다닌다
+        // 이동: 생존자와 교전 중이면 거리 조절 + 옆걸음 / 아니면 맵의 전리품·배회 지점을 돌아다닌다
         void RoamPvp(float now, ref Vector3 move, ref bool sprint)
         {
-            BattleRoyale br = BattleRoyale.I;
             Vector3 pos = transform.position;
-            bool started = br != null && br.Started;
-            bool outsideNow = started && !br.Inside(pos, 2f);
-            bool outsideNext = started && !br.InTruce && !br.InsideNext(pos, 4f);
-
-            if (HasTarget && _targetSurvivor != null && !outsideNow)
+            if (HasTarget && _targetSurvivor != null)
             {
                 CombatMovePvp(now, ref move);
                 return;
             }
-            if (outsideNow || outsideNext)
-            {
-                if (!_hasRoamGoal || !br.InsideNext(_roamGoal, 2f)) PickRoamGoal(br, true, now);
-                CurrentActivity = "자기장 이동";
-                move = PathDirection(_roamGoal, out float rem);
-                sprint = !HasTarget && (outsideNow || rem > 12f);
-                if (move.sqrMagnitude < 0.01f && rem > 3f) _hasRoamGoal = false; // 길이 끝났는데 못 닿음 → 다시 고른다
-                return;
-            }
-            if (!_hasRoamGoal || FlatDistance(pos, _roamGoal) < 3f || now > _roamUntil) PickRoamGoal(br, false, now);
+            if (!_hasRoamGoal || FlatDistance(pos, _roamGoal) < 3f || now > _roamUntil) PickRoamGoal(now);
             CurrentActivity = HasTarget ? "전투" : "배회";
             move = PathDirection(_roamGoal, out float remaining) * (HasTarget ? 0.5f : 1f);
             sprint = !HasTarget && remaining > 20f;
@@ -778,7 +847,7 @@ namespace L4D
             if (!NavMesh.SamplePosition(transform.position, out NavMeshHit a, 2f, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(goal, out NavMeshHit b, 2f, NavMesh.AllAreas)) return false;
             onMesh = b.position;
-            return NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete;
+            return NavMesh.CalculatePath(a.position, b.position, NavAreas.Walk, _path) && _path.status == NavMeshPathStatus.PathComplete;
         }
 
         void CombatMovePvp(float now, ref Vector3 move)
@@ -800,14 +869,14 @@ namespace L4D
             else move = side * 0.8f;
         }
 
-        // 배회 목표: 다음 원 안의 남은 전리품 중 가까운 쪽(무작위), 없으면 원 안의 걸을 수 있는 무작위 지점. 자기장 회피면 원 안쪽 절반
-        void PickRoamGoal(BattleRoyale br, bool zone, float now)
+        // 배회 목표: 맵 배회 지점(데스매치) / 남은 전리품 중 가까운 쪽(무작위), 없으면 걸을 수 있는 무작위 지점
+        void PickRoamGoal(float now)
         {
             _hasRoamGoal = true;
             _roamUntil = now + 40f;
             Vector3 pos = transform.position;
             // 데스매치: 맵의 배회 지점 — 반은 살아 있는 적 하나에 가장 가까운 지점(총성을 듣고 가듯), 반은 무작위 (8m 넘게 떨어진 곳)
-            if (br == null && GameRules.RoamPoints.Count > 0)
+            if (GameRules.RoamPoints.Count > 0)
             {
                 _roamUntil = now + 20f;
                 Survivor enemy = Random.value < 0.5f ? RandomEnemy() : null;
@@ -833,7 +902,6 @@ namespace L4D
                     return;
                 }
             }
-            if (!zone)
             {
                 RefreshLoot();
                 Interactable pick = null;
@@ -845,7 +913,7 @@ namespace L4D
                     if (col != null && !col.enabled) continue; // 다 주운 것 (ShowDepleted)
                     Vector3 p = it.transform.position;
                     float d = FlatDistance(pos, p);
-                    if (d < 4f || d > 90f || (br != null && br.Started && !br.InsideNext(p, 3f))) continue;
+                    if (d < 4f || d > 90f) continue;
                     if (_unreachable.TryGetValue(it, out float until) && Time.time < until) continue;
                     float score = d * Random.Range(0.6f, 1.4f);
                     if (score < bestScore)
@@ -863,11 +931,6 @@ namespace L4D
             }
             Vector2 c = new Vector2(pos.x, pos.z);
             float r = 60f;
-            if (br != null && br.Started)
-            {
-                br.NextCircle(out c, out r);
-                r *= zone ? 0.5f : 0.85f;
-            }
             // 열린 땅(지형)만 — 하늘에서 쏜 레이가 지붕에 맞으면 지붕 위 NavMesh 섬이 목표가 되어 길 끝에서 멈췄다
             for (int i = 0; i < 20; i++)
             {
@@ -902,6 +965,18 @@ namespace L4D
 
         // ---------------- Movement ----------------
 
+        // 모닥불: 기지 모닥불 둘레의 자기 자리 (슬롯마다 다른 방향)를 지킨다. 감염자와 싸우는 중엔 덜 움직인다
+        void GuardBase(Holdout h, ref Vector3 move, ref bool sprint)
+        {
+            CurrentActivity = HasTarget ? "기지 방어" : "기지 경계";
+            Vector3 post = h.GuardPoint(_self.Slot);
+            float d = FlatDistance(transform.position, post);
+            if (d < 2.5f) return;
+            Vector3 dir = PathDirection(post, out float remaining);
+            move = dir * (HasTarget ? 0.5f : Mathf.Clamp01(d / 4f));
+            sprint = !HasTarget && remaining > 18f;
+        }
+
         void FollowLeader(Survivor leader, ref Vector3 move, ref bool sprint)
         {
             if (leader == null) return;
@@ -928,7 +1003,7 @@ namespace L4D
                 _pathGoal = goal;
                 if (NavMesh.SamplePosition(transform.position, out NavMeshHit a, 2f, NavMesh.AllAreas) &&
                     NavMesh.SamplePosition(goal, out NavMeshHit b, 3f, NavMesh.AllAreas) &&
-                    NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, _path) && _path.status != NavMeshPathStatus.PathInvalid)
+                    NavMesh.CalculatePath(a.position, b.position, NavAreas.Walk, _path) && _path.status != NavMeshPathStatus.PathInvalid) // 감염자 이동 링크는 쓰지 않는다
                 {
                     _corners = _path.corners;
                     _cornerIndex = 1;

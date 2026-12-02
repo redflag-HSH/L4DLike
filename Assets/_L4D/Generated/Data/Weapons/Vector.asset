@@ -64,15 +64,24 @@ MonoBehaviour:
   meleeArc: 100
   meleeHitDelay: 0.16
   meleeMaxTargets: 5
+  mounted: 0
+  heatPerShot: 0.01
+  coolRate: 0.3
+  coolDelay: 0.4
+  overheatResume: 0.2
+  spinUpTime: 0
+  launchSpeed: 0
+  loopFireSound: 0
+  tracerEvery: 1
   sounds:
     fire:
       id: Vector_Fire
       clips:
-      - {fileID: 8300000, guid: c20f1ea9c65d8cc489fb3f0c028d4e71, type: 3}
-      - {fileID: 8300000, guid: a9899b4bea46a4d46a5c1a86ee06e505, type: 3}
-      - {fileID: 8300000, guid: d06dacbc7cd681644b4c67cbfd118a2a, type: 3}
-      - {fileID: 8300000, guid: c78876d0234e1634197805bfc65e4954, type: 3}
-      volume: 0.55
+      - {fileID: 8300000, guid: dd353a0905cf9f447af3d85d7aeedf23, type: 3}
+      - {fileID: 8300000, guid: 8daa0f024d422d940850445137819cdb, type: 3}
+      - {fileID: 8300000, guid: d9fe2a20bab132b41ad0fd3182dec97a, type: 3}
+      - {fileID: 8300000, guid: 7e699d315e1a7b14284e0f86fc047f25, type: 3}
+      volume: 0.69881576
       pitch: {x: 0.96, y: 1.04}
       minDistance: 3
       maxDistance: 45
@@ -88,8 +97,8 @@ MonoBehaviour:
     fireFar:
       id: Vector_FireFar
       clips:
-      - {fileID: 8300000, guid: ded211558bd4114478ad225dcb45f5c8, type: 3}
-      - {fileID: 8300000, guid: 88e490192747a2f408bfa56de7980a4b, type: 3}
+      - {fileID: 8300000, guid: 989d94f8888df674dab3b837010cb910, type: 3}
+      - {fileID: 8300000, guid: fcf0aa54962fe3641aa7bd7982b61047, type: 3}
       volume: 0.09
       pitch: {x: 0.94, y: 1.06}
       minDistance: 12
@@ -106,8 +115,8 @@ MonoBehaviour:
     dryFire:
       id: DryFire
       clips:
-      - {fileID: 8300000, guid: f7bbe478c8d825e46b338b47ed236767, type: 3}
-      volume: 0.6
+      - {fileID: 8300000, guid: b6d81aa3b1857554a820427c790fdb44, type: 3}
+      volume: 0.63628435
       pitch: {x: 0.95, y: 1.05}
       minDistance: 1
       maxDistance: 12
@@ -123,8 +132,8 @@ MonoBehaviour:
     draw:
       id: Draw_Light
       clips:
-      - {fileID: 8300000, guid: 783d79e649ad6b14a875cf6481860c68, type: 3}
-      volume: 0.5
+      - {fileID: 8300000, guid: 8bb17a686d0f19e4c8a900edd500fcd0, type: 3}
+      volume: 0.7103461
       pitch: {x: 0.95, y: 1.05}
       minDistance: 1
       maxDistance: 12
@@ -140,11 +149,12 @@ MonoBehaviour:
     reloadStart:
       id: SMG_MagOut
       clips:
-      - {fileID: 8300000, guid: 1790b70c31cc4bb4b964fd67341ca62d, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: d7b88b44bf282b247a7e8b474cd8ff9e, type: 3}
+      - {fileID: 8300000, guid: d812dbfd534455b4c82f025932380378, type: 3}
+      volume: 0.8893854
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
@@ -157,11 +167,12 @@ MonoBehaviour:
     reloadMid:
       id: SMG_MagIn
       clips:
-      - {fileID: 8300000, guid: c137e8cae123dec47b757198a435c0d3, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: c6b114132ca27194f9bf24f3b202d0d8, type: 3}
+      - {fileID: 8300000, guid: 2b40362b811c81141b1ee3c5b0895cd5, type: 3}
+      volume: 0.8
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
@@ -174,16 +185,33 @@ MonoBehaviour:
     reloadEnd:
       id: SMG_Rack
       clips:
-      - {fileID: 8300000, guid: cadaf1b1b0eb69d4f835946da5122720, type: 3}
-      volume: 0.7
+      - {fileID: 8300000, guid: a5402be4cba99274fa4116f7e86f966b, type: 3}
+      - {fileID: 8300000, guid: e2b52465539c4044cba47213fee8144a, type: 3}
+      volume: 0.8
       pitch: {x: 0.96, y: 1.04}
       minDistance: 1
-      maxDistance: 15
+      maxDistance: 18
       spatialBlend: 1
       maxVoices: 4
       stealOldest: 0
       cooldown: 0
       priority: 90
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    chargePull:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
       falloff: 0.85
       fadeOutFrom: 0.5
       fadeInFrom: 0
@@ -221,6 +249,86 @@ MonoBehaviour:
       fadeInFrom: 0
       fadeInTo: 0
     cycleDelay: 0.3
+    fireLoop:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinUp:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinDown:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    overheat:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    mount:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
   arms:
     hold: {fileID: 7400000, guid: 1d4cd04ad69e08f4e814758abaf5539f, type: 2}
     reload: {fileID: 7400000, guid: 0bbd6e598760f8441abf8fba9aa9ccf8, type: 2}

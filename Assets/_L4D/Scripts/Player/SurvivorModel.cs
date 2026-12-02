@@ -65,6 +65,13 @@ namespace L4D
         readonly List<Vector3> _bindPos = new List<Vector3>();
         readonly List<Transform> _fingers = new List<Transform>();
         readonly List<Quaternion> _fingerOpen = new List<Quaternion>(), _fingerGrip = new List<Quaternion>();
+        int _leftFingers; // _fingers 앞쪽의 왼손 손가락 수
+        Vector3 _hipsFwdLocal = Vector3.forward; // 골반 뼈 기준 몸 앞쪽 (누운 자세에서 무릎이 굽는 방향)
+
+        // 상호작용 손짓 (Interactor.GetGesture — 잡기·누르기·장치 조작): 왼손 목표·상체 숙임·무릎 굽힘. 각 피어가 복제된 손짓으로 같은 자세
+        float _gW, _gPhase, _gCrouch, _gGrip, _gLean;
+        Vector3 _gPoint;
+        InteractMotion _gKind;
         readonly Quaternion[] _footRelRoot = new Quaternion[2];
         float _footHeight, _legLength, _palmLength;
         Vector3 _hipsBindLocal;
@@ -156,6 +163,10 @@ namespace L4D
         Vector2 _lean;
 
         public bool HasModel => _model != null;
+        // 상체·머리를 총구 위아래와 상관없이 수평으로 (메인 화면: 총을 내려도 고개를 들고 카메라를 봄 — 내 화면만)
+        public bool LevelGaze { get; set; }
+        // 지금 입힌 모델 프리팹 (Survivor 가 같은 모델이면 다시 만들지 않는다)
+        public GameObject Prefab { get; private set; }
         public Animator Animator => _anim;
         // 발 뼈 (0 = 왼쪽) / 바인드 자세의 발목 높이 (측정·테스트용)
         public Transform Foot(int s) => _model != null ? _foot[s] : null;
@@ -167,6 +178,9 @@ namespace L4D
         // 테스트용: 클립이 있어도 절차 애니로 / 클립 그대로(차분한 걸음 보정 끔) (DevTools.AnimMode, 비교 측정)
         public static bool ForceProcedural, RawClips;
         public Transform Hips => _model != null ? _hips : null;
+        public Transform Head => _model != null ? _head : null; // 이름표 자리 (로비 PvpLobbyStage)
+        // 휴머노이드 뼈 (인벤토리 화면의 장비 자리 — InventoryView). 모델이 없으면 null
+        public Transform Bone(HumanBodyBones b) => _model != null && _anim != null ? _anim.GetBoneTransform(b) : null;
         public int StepCount => Animated ? _animator.Steps : 0;
         public float StepMoving => Animated ? _animator.Moving : 0f;
         public string AnimInfo => Animated
@@ -180,6 +194,8 @@ namespace L4D
 
         public void Apply(GameObject prefab)
         {
+            Prefab = prefab;
+            _partRenderers.Clear();
             if (_animator != null) _animator.Destroy();
             _animator = null;
             _props?.Clear();
@@ -203,9 +219,49 @@ namespace L4D
             _anim.enabled = false;
             CacheBones();
             SetPrimitives(false);
+            CacheParts();
+            SetParts(_partFlips);
             RendererVersion++;
             // 이동 클립 세트가 있으면 클립 재생 (손가락 자세를 머슬로 만든 뒤에 Animator 를 켠다)
             CreateAnimator();
+        }
+
+        // 켜고 끌 수 있는 부품 (SurvivorLook.Parts) — 렌더러와 프리팹 기본 상태
+        readonly List<(Renderer r, int part, bool on)> _partRenderers = new List<(Renderer, int, bool)>();
+        uint _partFlips;
+
+        void CacheParts()
+        {
+            _partRenderers.Clear();
+            foreach (Renderer r in _model.GetComponentsInChildren<Renderer>(true))
+            {
+                int part = SurvivorLook.PartOf(r.transform, _model.transform);
+                if (part >= 0) _partRenderers.Add((r, part, r.enabled && SurvivorLook.ActiveUnder(r.transform, _model.transform)));
+            }
+        }
+
+        // 부품 뒤집기 (기본에서 켜고 끈 것 — 플레이어가 고른 외형). 꺼진 채 저장된 부품(멀티캠의 바람막이 등)도 켤 수 있다.
+        // 부품 단위로: 켬 = 각 렌더러의 기본 상태 (부품 안에 원래 꺼져 있던 보조 구체 등은 그대로 꺼짐), 끔 = 모두 끔
+        public void SetParts(uint flips)
+        {
+            _partFlips = flips;
+            uint partOn = 0; // 부품의 기본 상태 (렌더러 하나라도 보이면 켜짐 — SurvivorLook.PartsIn 과 같은 규칙)
+            foreach ((Renderer r, int part, bool on) p in _partRenderers)
+                if (p.on) partOn |= 1u << p.part;
+            bool changed = false;
+            foreach ((Renderer r, int part, bool on) p in _partRenderers)
+            {
+                if (p.r == null) continue;
+                bool partDefault = (partOn & (1u << p.part)) != 0;
+                bool show = partDefault != ((flips & (1u << p.part)) != 0) && (p.on || !partDefault);
+                if (show)
+                {
+                    for (Transform t = p.r.transform; t != null && t != _model.transform; t = t.parent)
+                        if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+                }
+                if (p.r.enabled != show) { p.r.enabled = show; changed = true; }
+            }
+            if (changed) RendererVersion++;
         }
 
         void CreateAnimator()
@@ -256,6 +312,7 @@ namespace L4D
         void CacheBones()
         {
             _hips = B(HumanBodyBones.Hips);
+            if (_hips != null) _hipsFwdLocal = Quaternion.Inverse(_hips.rotation) * transform.forward; // 막 입힌 바인드 자세 = 몸 앞
             _spine = B(HumanBodyBones.Spine);
             _chest = B(HumanBodyBones.Chest);
             _upperChest = B(HumanBodyBones.UpperChest);
@@ -306,10 +363,13 @@ namespace L4D
         void BuildFingerPoses()
         {
             _fingers.Clear(); _fingerOpen.Clear(); _fingerGrip.Clear();
+            _leftFingers = 0;
             for (int i = (int)HumanBodyBones.LeftThumbProximal; i <= (int)HumanBodyBones.RightLittleDistal; i++)
             {
                 Transform t = B((HumanBodyBones)i);
-                if (t != null) _fingers.Add(t);
+                if (t == null) continue;
+                _fingers.Add(t);
+                if (i < (int)HumanBodyBones.RightThumbProximal) _leftFingers++;
             }
             if (_fingers.Count == 0) return;
             var handler = new HumanPoseHandler(_anim.avatar, _model.transform);
@@ -362,6 +422,7 @@ namespace L4D
             if (_setVersion != SurvivorAnimSet.Version) RebuildAnimator();
 
             UpdateState(dt);
+            UpdateGesture();
 
             Vector3 up = Vector3.up, fwd = transform.forward, right = transform.right;
             Vector3 groundPos = transform.position;
@@ -386,7 +447,7 @@ namespace L4D
 
             // 골반: 앉기/걸음 바운스/다운 (클립 재생 중엔 클립이 정하고, 지면 보정만큼 내린다)
             float bob = _speed > 0.3f && _air < 0.5f ? (0.5f + 0.5f * Mathf.Cos(_phase * 2f)) * Mathf.Clamp01(_speed / 6f) * 0.045f * proc : 0f;
-            Vector3 hipsPos = _hips.position + up * (-_crouch * crouchDrop * proc - bob + _pelvisDrop * (1f - proc));
+            Vector3 hipsPos = _hips.position + up * (-_crouch * crouchDrop * proc - bob + _pelvisDrop * (1f - proc) - _gCrouch);
             // 총구 방향 (몸 기준). 엎드림은 ±180 전체를 쓴다
             float aimYaw = 0f, aimPitch = 0f, aimYawFull = 0f;
             float lie = Lie, stand = 1f - Mathf.Max(LieState, _getUpS * 0.7f);
@@ -398,9 +459,21 @@ namespace L4D
                 if (Baking) aimYawFull = Bake.aimYaw;
 #endif
                 aimYaw = Mathf.Clamp(aimYawFull, -70f, 70f);
-                aimPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, e.x), -60f, 60f);
+                aimPitch = LevelGaze ? 0f : Mathf.Clamp(Mathf.DeltaAngle(0f, e.x), -60f, 60f);
             }
             UpdateProneRoll(aimYawFull, dt);
+            // 상호작용 손짓: 내린 총 대신 손이 가는 곳으로 상체를 숙이고 돌린다
+            if (_gW > 0f)
+            {
+                Vector3 to = _gPoint - (_chest != null ? _chest.position : transform.position + up * 1.3f);
+                float horiz = new Vector2(to.x, to.z).magnitude;
+                // 아래로 향한 만큼 + 멀수록 앞으로 더 숙여 손을 뻗는다 (E 는 2m 안팎에서 누르므로 팔만으로는 안 닿는다)
+                float leanPitch = Mathf.Clamp(Mathf.Atan2(-to.y, Mathf.Max(horiz, 0.25f)) * Mathf.Rad2Deg * 0.75f + Mathf.Clamp((horiz - 0.45f) * 22f, 0f, 22f), -15f, 55f);
+                float leanYaw = Mathf.Clamp(Mathf.DeltaAngle(transform.eulerAngles.y, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg) * 1.1f, -60f, 60f); // 가슴이 대상을 보게 (뻗는 왼손이 몸을 가로지르지 않게)
+                aimPitch = Mathf.Lerp(aimPitch, leanPitch, _gW);
+                _gLean = leanPitch * _gW;
+                aimYaw = Mathf.Lerp(aimYaw, leanYaw, _gW);
+            }
 
             // 다운: 주저앉아 뒤로 기댐 / 사망: 옆으로 누움 / 헌터 제압: 등을 대고 누움
             float sitDrop = _hips.position.y - groundPos.y - 0.22f;
@@ -429,8 +502,14 @@ namespace L4D
             Twist(_spine, bodyUp, bodyRight, aimYaw * 0.25f * stand, aimPitch * 0.15f * stand);
             Twist(_chest, bodyUp, bodyRight, aimYaw * 0.25f * stand, aimPitch * 0.15f * stand);
             if (_upperChest != null) Twist(_upperChest, bodyUp, bodyRight, aimYaw * 0.2f * stand, aimPitch * 0.1f * stand);
+            if (_gW > 0f)
+            {
+                // 손짓: 허리·가슴을 더 숙여 어깨를 대상 쪽으로 (조준 비틀기는 상체에 40% 만 주므로), 고개는 덜 숙이게 되돌림
+                Twist(_spine, bodyUp, bodyRight, 0f, _gLean * 0.3f * stand);
+                Twist(_chest, bodyUp, bodyRight, 0f, _gLean * 0.3f * stand);
+            }
             if (lie > 0f) ProneUpperBody(aimYawFull, lie, bodyRight);
-            Twist(_neck, bodyUp, bodyRight, aimYaw * 0.1f * stand, (aimPitch * 0.2f + 14f * _slide - 8f * _vault) * stand);
+            Twist(_neck, bodyUp, bodyRight, aimYaw * 0.1f * stand, (aimPitch * 0.2f + 14f * _slide - 8f * _vault - _gLean * 0.35f) * stand);
             Twist(_head, bodyUp, bodyRight, aimYaw * 0.1f * stand, (aimPitch * 0.3f + 12f * _slide) * stand);
             if (lie > 0f) LookHead(lie);
             if (_slide > 0f) Twist(_chest, bodyUp, bodyRight, 0f, 10f * _slide);
@@ -875,6 +954,16 @@ namespace L4D
                     pole = Vector3.Lerp(animPole, pole, proc);
                     footRot = Quaternion.Slerp(_clipFootRot[s], footRot, proc);
                 }
+                // 다운·사망·제압(앉거나 누움): 무릎은 골반 앞쪽(누우면 하늘 쪽)으로 굽힌다.
+                // 골반을 뒤로 젖히면 허벅지가 앞-아래로 돌아 무릎이 엉덩이-발 선 아래에 오는데, 지금 무릎 자리로 굽힐 방향을 잡으면
+                // 무릎이 바닥 쪽으로 꺾였다(사마귀 다리) — 그 절차 자세가 다운 클립에도 구워져 있어 클립 재생 때도 같은 방향을 썼다
+                float lying = Mathf.Max(Mathf.Max(Mathf.Max(_downS, _down), Mathf.Max(_deadS, _dead)), Mathf.Max(_pinnedS, _pinned));
+                if (lying > 0f && _hips != null)
+                {
+                    Vector3 front = _hips.rotation * _hipsFwdLocal;
+                    Vector3 mid = (hip + target) * 0.5f;
+                    pole = Vector3.Lerp(pole, mid + front * 0.6f + right * (s == 0 ? -0.1f : 0.1f), lying);
+                }
                 if (Lie > 0f) footRot = Quaternion.Slerp(footRot, Quaternion.AngleAxis(_pelvisRoll, fwd) * Quaternion.AngleAxis(Mathf.Lerp(75f, 20f, _supine), right) * transform.rotation * _footRelRoot[s], Lie);
                 HumanoidIK.SolveTwoBone(_upperLeg[s], _lowerLeg[s], _foot[s], target, pole);
                 _foot[s].rotation = footRot;
@@ -973,6 +1062,34 @@ namespace L4D
                 gripTarget = 0.6f;
                 gotTargets = true;
             }
+            else if (weapons != null && weapons.Mount != null && weapons.Mount.model != null && weapons.Mount.model.gripRight != null)
+            {
+                // 거치 무기: 두 손으로 세운 뒤 손잡이를 쥔다 (손가락은 앞으로 감고 손바닥은 서로 마주 봄), 팔꿈치는 바깥 아래로
+                WeaponModel mm = weapons.Mount.model;
+                Transform g = mm.transform;
+                tr = mm.gripRight.position;
+                tl = (mm.gripLeft != null ? mm.gripLeft : mm.gripRight).position;
+                fr = g.forward; nr = -g.right;
+                fl = g.forward; nl = g.right;
+                pr = tr - g.forward * 0.3f + g.right * 0.3f - g.up * 0.25f;
+                pl = tl - g.forward * 0.3f - g.right * 0.3f - g.up * 0.25f;
+                gripTarget = 1f;
+                gotTargets = true;
+            }
+            else if (items != null && items.ThrowableHand(out Vector3 throwLocal, out float wind))
+            {
+                // 투척물: 오른손이 손 자리(젖힘 → 휘두름)를 따라가고, 왼손은 던질 쪽을 가리킨다 (젖힐수록 앞으로 뻗음)
+                Transform p = weapons.aimPivot;
+                tr = p.TransformPoint(throwLocal);
+                fr = (p.forward * 0.6f + p.up * 0.8f).normalized;
+                nr = -p.right;
+                tl = Vector3.Lerp(p.position + p.forward * 0.3f - p.up * 0.12f - p.right * 0.3f,
+                                  p.position + p.forward * 0.52f + p.up * 0.06f - p.right * 0.42f, wind);
+                fl = p.forward;
+                nl = -p.up;
+                gripTarget = 0.85f;
+                gotTargets = true;
+            }
             else if (weapons != null && weapons.Holstered)
             {
                 // 아이템을 양손으로 앞에 든다 (아이템 모델은 조준 피벗 아래)
@@ -1061,10 +1178,16 @@ namespace L4D
                 }
             }
 
+            if (_gW > 0.001f) GestureHand(fwd, right, up, ref tl, ref fl, ref nl, ref pl, ref tr, ref fr, ref nr, ref pr, ref gotTargets);
+
             _grip = Mathf.MoveTowards(_grip, gripTarget, Time.deltaTime * 6f);
             if (!clipFingers)
                 for (int i = 0; i < _fingers.Count; i++)
                     _fingers[i].localRotation = Quaternion.Slerp(_fingerOpen[i], _fingerGrip[i], _grip);
+            // 손짓하는 왼손 손가락 (잡기 = 닿는 순간 쥠, 누르기 = 편 손, 조작 = 반쯤 쥐고 꼼지락)
+            if (_gW > 0.001f)
+                for (int i = 0; i < _leftFingers && i < _fingers.Count; i++)
+                    _fingers[i].localRotation = Quaternion.Slerp(_fingers[i].localRotation, Quaternion.Slerp(_fingerOpen[i], _fingerGrip[i], _gGrip), _gW);
 
             if (!gotTargets)
             {
@@ -1081,6 +1204,111 @@ namespace L4D
             Arm(0, tl, fl, nl, pl);
             _dbgLeftErr = Vector3.Distance(HumanoidIK.PalmCenter(_hand[0], fl, nl, _palmLength), tl);
         }
+
+        // ---------------- 상호작용 손짓 ----------------
+
+        void UpdateGesture()
+        {
+            _gW = 0f;
+            _gCrouch = 0f;
+            _gLean = 0f;
+            bool busy = _deadS > 0.5f || _downS > 0.5f || _pinnedS > 0.5f || Lie > 0.3f || _vaultS + _mantleS + _slideS > 0.01f;
+            if (interactor == null || busy || !interactor.GetGesture(out Vector3 p, out InteractMotion k, out float w, out float phase)) return;
+            _gPoint = p;
+            _gKind = k;
+            _gW = w;
+            _gPhase = phase;
+            // 낮은 곳(바닥·낮은 상자)은 무릎을 굽혀 내려간다 — 팔 + 상체 숙임으로 닿는 높이(발 기준 ~0.56m)보다 낮은 만큼
+            _gCrouch = Mathf.Clamp(0.56f - (p.y - transform.position.y), 0f, 0.42f) * w;
+        }
+
+        // 왼손을 대상으로 (오른손은 내린 총을 쥔 그대로). 닿지 않으면 팔 길이까지
+        void GestureHand(Vector3 fwd, Vector3 right, Vector3 up, ref Vector3 tl, ref Vector3 fl, ref Vector3 nl, ref Vector3 pl,
+            ref Vector3 tr, ref Vector3 fr, ref Vector3 nr, ref Vector3 pr, ref bool gotTargets)
+        {
+            if (_upperArm[0] == null || _lowerArm[0] == null || _hand[0] == null) return;
+            if (!gotTargets)
+            {
+                // 빈손: 오른팔은 내리고 왼팔만 뻗는다
+                tr = _upperArm[1].position + right * 0.08f - up * 0.5f + fwd * 0.05f; fr = -up; nr = -right;
+                pr = _upperArm[1].position - up + fwd * -0.3f + right * 0.3f;
+                tl = _upperArm[0].position - right * 0.08f - up * 0.5f + fwd * 0.05f; fl = -up; nl = right;
+                pl = _upperArm[0].position - up + fwd * -0.3f - right * 0.3f;
+                gotTargets = true;
+            }
+            Vector3 shoulder = _upperArm[0].position;
+            float reach = Vector3.Distance(shoulder, _lowerArm[0].position) + Vector3.Distance(_lowerArm[0].position, _hand[0].position) + _palmLength;
+            Vector3 flat = Vector3.ProjectOnPlane(_gPoint - shoulder, up);
+            Vector3 dir = flat.sqrMagnitude > 0.0001f ? flat.normalized : fwd;
+            Vector3 target, f, n;
+            switch (_gKind)
+            {
+                case InteractMotion.Grab:
+                    // 위에서 덮어 잡는다: 손바닥 아래, 손가락은 앞으로 조금 숙여서. 닿는 순간(28~43%) 쥔다
+                    target = _gPoint + up * 0.04f;
+                    f = (dir * 0.8f - up * 0.2f).normalized;
+                    n = -up;
+                    _gGrip = Mathf.SmoothStep(0f, 1f, (_gPhase - 0.28f) / 0.15f);
+                    break;
+                case InteractMotion.Pick:
+                {
+                    // 락픽: 왼손 = 텐션 도구를 자물쇠 아래쪽에 눌러 대고 (거의 고정), 오른손은 아래에서 따로 (픽을 꼼지락)
+                    float t = _gPhase;
+                    target = _gPoint - up * 0.025f - right * 0.02f + right * (Mathf.Sin(t * 3f) * 0.004f);
+                    f = dir;
+                    n = (-up * 0.3f + dir * 0.7f).normalized;
+                    _gGrip = 0.7f;
+                    break;
+                }
+                case InteractMotion.Work:
+                {
+                    // 장치를 만진다: 손가락은 장치 쪽, 손바닥은 비스듬히 아래, 손이 조금씩 움직이고 손가락이 꼼지락
+                    float t = _gPhase;
+                    Vector3 jiggle = right * (Mathf.Sin(t * 7f) * 0.03f) + up * (Mathf.Sin(t * 11f + 1f) * 0.02f) + dir * (Mathf.Sin(t * 5f) * 0.015f);
+                    target = _gPoint + up * 0.03f + jiggle;
+                    f = dir;
+                    n = (-up * 0.6f + dir * 0.4f).normalized;
+                    _gGrip = 0.45f + 0.15f * Mathf.Sin(t * 6f);
+                    break;
+                }
+                default:
+                    // 누르기: 편 손바닥으로 민다 (손가락은 위로)
+                    target = _gPoint - dir * 0.03f;
+                    f = (up * 0.75f + dir * 0.25f).normalized;
+                    n = dir;
+                    _gGrip = 0.1f;
+                    break;
+            }
+            Vector3 off = target - shoulder;
+            if (off.magnitude > reach * 0.97f) target = shoulder + off.normalized * reach * 0.97f;
+            tl = Vector3.Lerp(tl, target, _gW);
+            fl = Vector3.Slerp(fl, f, _gW).normalized;
+            nl = Vector3.Slerp(nl, n, _gW).normalized;
+            pl = Vector3.Lerp(pl, shoulder - up * 0.45f - right * 0.35f + dir * 0.1f, _gW);
+            if (_gKind == InteractMotion.Pick && _upperArm[1] != null) PickRightHand(up, right, dir, ref tr, ref fr, ref nr, ref pr);
+        }
+
+        // 락픽 오른손: 픽을 쥐고 자물쇠 구멍 바로 앞에서 조금씩 비튼다 (총은 집어넣은 상태)
+        void PickRightHand(Vector3 up, Vector3 right, Vector3 dir, ref Vector3 tr, ref Vector3 fr, ref Vector3 nr, ref Vector3 pr)
+        {
+            Vector3 shoulder = _upperArm[1].position;
+            float reach = Vector3.Distance(shoulder, _lowerArm[1].position) + Vector3.Distance(_lowerArm[1].position, _hand[1].position) + _palmLength;
+            float t = _gPhase;
+            Vector3 jiggle = up * (Mathf.Sin(t * 9f) * 0.008f) + right * (Mathf.Sin(t * 5.3f + 1f) * 0.006f) + dir * (Mathf.Sin(t * 3.1f) * 0.006f);
+            Vector3 target = _gPoint + right * 0.05f - dir * 0.05f + up * 0.01f + jiggle;
+            Vector3 off = target - shoulder;
+            if (off.magnitude > reach * 0.97f) target = shoulder + off.normalized * reach * 0.97f;
+            tr = Vector3.Lerp(tr, target, _gW);
+            fr = Vector3.Slerp(fr, (dir * 0.8f - right * 0.2f).normalized, _gW).normalized;
+            nr = Vector3.Slerp(nr, (-right * 0.6f - up * 0.4f).normalized, _gW).normalized;
+            pr = Vector3.Lerp(pr, shoulder - up * 0.45f + right * 0.35f + dir * 0.1f, _gW);
+        }
+
+        // 개발: 지금 손짓 (DevTools.Gesture)
+        public string DescribeGesture() =>
+            $"w={_gW:F2} kind={_gKind} phase={_gPhase:F2} crouch={_gCrouch:F2} grip={_gGrip:F2} point={_gPoint:F2} " +
+            $"leftHand={(_hand[0] != null ? _hand[0].position : Vector3.zero):F2} dist={(_hand[0] != null && _gW > 0f ? Vector3.Distance(_hand[0].position, _gPoint) : -1f):F2} " +
+            $"shoulder={(_upperArm[0] != null ? _upperArm[0].position : Vector3.zero):F2} armSpan={(_upperArm[0] != null ? Vector3.Distance(_upperArm[0].position, _hand[0].position) : 0f):F2}";
 
         // 구운 손 자세 → 월드 목표 (gunWeight 로 총 기준/몸 기준을 섞음). 팔꿈치는 클립 팔꿈치 쪽으로 굽힌다
         void PoseHand(HandSample h, int s, Transform gun, Quaternion bodyRot, out Vector3 grip, out Vector3 fingers, out Vector3 palm, out Vector3 pole)

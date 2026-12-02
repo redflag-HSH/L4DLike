@@ -115,6 +115,7 @@ namespace L4D
             _agent = GetComponent<NavMeshAgent>();
             _health = GetComponent<Health>();
             _agent.updateRotation = false;
+            _agent.areaMask = NavAreas.Walk; // 감염자 이동 링크(Jump)는 쓰지 않는다
             _health.Damaged += OnDamaged;
             _health.Died += OnDied;
             _home = transform.position;
@@ -227,7 +228,7 @@ namespace L4D
                 float d2 = (z.transform.position - transform.position).sqrMagnitude;
                 float range = z.IsCalm ? 8f : zombieEngageRange;
                 if (d2 > range * range || d2 >= zBest) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, z.AimPoint(false))) continue;
+                if (!PhysicsUtil.CanSee(eye, z.AimPoint(false))) continue;
                 zBest = d2;
                 zombie = z;
             }
@@ -236,7 +237,7 @@ namespace L4D
                 if (sp.IsDead) continue;
                 float d2 = (sp.transform.position - transform.position).sqrMagnitude;
                 if (d2 > zombieEngageRange * zombieEngageRange * 1.5f || d2 * 0.5f >= zBest) continue;
-                if (!PhysicsUtil.HasLineOfSight(eye, sp.transform.position + Vector3.up)) continue;
+                if (!PhysicsUtil.CanSee(eye, sp.transform.position + Vector3.up)) continue;
                 zBest = d2 * 0.5f;
                 zombie = sp;
             }
@@ -254,7 +255,7 @@ namespace L4D
                     if (d > range) continue;
                     bool near = d < 5f;
                     if (!near && Vector3.Angle(fwd, to) > sightAngle * 0.5f && _local.mode != Mode.Combat) continue;
-                    if (!PhysicsUtil.HasLineOfSight(eye, s.ChestPosition)) continue;
+                    if (!PhysicsUtil.CanSee(eye, s.ChestPosition)) continue;
                     float score = d * (s.IsIncapacitated ? 2.5f : 1f);
                     if (score >= sBest) continue;
                     sBest = score;
@@ -411,7 +412,7 @@ namespace L4D
         {
             if (_target == null || !TargetAlive()) return; // Perceive 가 정리
             Vector3 aimPoint = TargetPoint(false);
-            bool visible = PhysicsUtil.HasLineOfSight(HeadPosition, aimPoint);
+            bool visible = PhysicsUtil.CanSee(HeadPosition, aimPoint);
             if (visible)
             {
                 _lastSeen = aimPoint;

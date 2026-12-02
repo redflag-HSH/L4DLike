@@ -44,6 +44,8 @@ namespace L4D
         public WeaponData fireAxe;
         public WeaponData baseballBat;
         public WeaponData machete;
+        [Tooltip("거치 무기 데이터 (번호 = MountedType: 중기관총·미니건·자동 유탄발사기). 줍는 무기 목록(Weapons)에는 없다 — 레벨의 MountedGun 이 쓴다")]
+        public WeaponData[] mounted = new WeaponData[MountedGuns.Count];
         [Tooltip("조준경 PiP 렌즈 (ScopeView): 조준경 카메라 렌더 텍스처를 보여 주는 원판 (Unlit, 양면) / 십자선·렌즈 그늘 (Unlit 반투명, 양면)")]
         public Material scopeLensMaterial;
         public Material scopeReticleMaterial;
@@ -55,6 +57,11 @@ namespace L4D
         [Tooltip("상호작용 대상 하이라이트: 외곽선 / 림 글로우 셰이더 그래프 (InteractHighlight)")]
         public Shader highlightOutlineShader;
         public Shader highlightRimShader;
+        [Tooltip("동료 체력 테두리: 안쪽 선을 깊이로 숨기는 껍데기 셰이더 (TeamOutline)")]
+        public Shader teamOutlineShader;
+        [Tooltip("동상 오버랩 (모닥불 체온 — FrostOverlay): 화면 가장자리부터 서리가 자라는 UI 셰이더 + 서리 무늬 (FrostOverlayFactory)")]
+        public Shader frostOverlayShader;
+        public Texture2D frostOverlayTexture;
         public GameObject hunter;
         public GameObject boomer;
         public GameObject smoker;
@@ -66,6 +73,9 @@ namespace L4D
         [Tooltip("생존자 4명 공용 프리팹 (슬롯 번호로 이름/색/목소리를 입힌다)")]
         public GameObject survivor;
         public GameObject tankRock;
+        public GameObject throwable;     // 던진 투척물 (ThrowableProjectile, 종류는 복제 값)
+        public Material smokeMaterial;   // 연막 파티클 (L4D/SmokeParticle, 뭉게 텍스처)
+        public Material flameMaterial;   // 불꽃 파티클 (가산)
         [Tooltip("슬롯별 생존자 표현 모델 (휴머노이드, SurvivorModel 이 입힘). 비어 있으면 프리미티브 몸")]
         public GameObject[] survivorModels = new GameObject[4];
         [Tooltip("생존자 이동 클립 세트 (비면 절차 애니)")]
@@ -77,6 +87,8 @@ namespace L4D
         public SurvivorActionClips actionClips = new SurvivorActionClips();
         [Tooltip("떨군 무기 (줍기)")]
         public GameObject droppedWeapon;
+        [Tooltip("떨군 소지품 아이템 (가방·단축키 칸에서 떨어뜨림) — ItemPickup, 모양은 자식 V_<코드> 중 하나")]
+        public GameObject droppedItem;
         [Header("Humans")]
         [Tooltip("인간형 적 프리팹 (HumanFactory) — 적대(약탈자) / 중립(떠돌이 생존자), 남·여")]
         public GameObject[] humanHostile = new GameObject[0];
@@ -89,12 +101,14 @@ namespace L4D
         public GearData[] gear = new GearData[0];
         [Tooltip("장비 줍기 모형의 바탕 머티리얼 (URP Lit, 색은 장비마다 복사본)")]
         public Material gearMaterial;
+        [Tooltip("열쇠 색 머티리얼 (KeyCatalog 번호 순, 0 = 비움) — 열쇠 꼬리표·문의 자물쇠 판. 발광 (KeyFactory)")]
+        public Material[] keyMaterials;
 
         [Header("Audio")]
         public SoundBank sounds;
 
         [Header("Scenes")]
-        public string menuScene = "L4D_Menu";
+        public string menuScene = "L4D_Lobby"; // 시작 화면 = 전진 기지 (나가기·끊김도 여기로)
         public string firstChapterScene = "L4D_Chapter1";
 
         // 네트워크로 무기를 주고받을 때 쓰는 번호 순서 (모든 피어 동일)
@@ -112,13 +126,21 @@ namespace L4D
             if (data == baseballBat) return 6;
             if (data == machete) return 7;
             if (data == vector) return 8;
+            if (mounted != null)
+                for (int i = 0; i < mounted.Length; i++)
+                    if (data == mounted[i]) return MountedIndexBase + i;
             return -1;
         }
 
         public WeaponData WeaponAt(int index) => index switch
         {
-            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, 8 => vector, _ => null,
+            0 => pistol, 1 => smg, 2 => pumpShotgun, 3 => assaultRifle, 4 => huntingRifle, 5 => fireAxe, 6 => baseballBat, 7 => machete, 8 => vector,
+            _ => index >= MountedIndexBase && mounted != null && index - MountedIndexBase < mounted.Length ? mounted[index - MountedIndexBase] : null,
         };
+
+        // 거치 무기의 네트워크 무기 번호 = 20 + MountedType (사격 RPC 가 같은 길을 쓴다)
+        public const int MountedIndexBase = 20;
+        public WeaponData MountedData(MountedType t) => mounted != null && (int)t < mounted.Length ? mounted[(int)t] : null;
 
         public int IndexOf(GearData g) => g == null || gear == null ? -1 : System.Array.IndexOf(gear, g);
         public GearData GearAt(int index) => gear != null && index >= 0 && index < gear.Length ? gear[index] : null;

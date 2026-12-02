@@ -57,5 +57,45 @@ namespace L4D
         {
             NetFx.PlayLocal(kind, position, direction, count);
         }
+
+        // ---------------- 빠른 대화·핑 (QuickChat) ----------------
+
+        // 말한 사람 (그 피어가 조종하는 생존자): 서버로 → 서버가 들을 사람을 골라 보낸다
+        public void SendQuick(Survivor me, byte msg, Vector3 point)
+        {
+            if (me == null) return;
+            if (Net.IsAuthority) ServerQuick(me, msg, point);
+            else if (IsSpawned) QuickRpc((byte)me.Slot, msg, point);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        void QuickRpc(byte slot, byte msg, Vector3 point, RpcParams p = default)
+        {
+            Survivor s = Survivor.BySlot(slot);
+            if (s == null || s.ControllerId != p.Receive.SenderClientId) return; // 남의 슬롯으로 말할 수 없다
+            ServerQuick(s, msg, point);
+        }
+
+        // 서버: 모닥불(숨은 역할)이면 근처(QuickChat.NearRange)에 있는 사람만, 아니면 모두 (말한 사람은 늘 자기 말을 본다)
+        void ServerQuick(Survivor speaker, byte msg, Vector3 point)
+        {
+            bool near = GameRules.HiddenRoles;
+            float r2 = QuickChat.NearRange * QuickChat.NearRange;
+            var targets = new System.Collections.Generic.List<ulong>();
+            bool local = false;
+            foreach (Survivor s in Survivor.All)
+            {
+                if (s.IsBot) continue;
+                bool hears = s == speaker || !near || (s.IsAlive && (s.Position - speaker.Position).sqrMagnitude <= r2);
+                if (!hears) continue;
+                if (s.ControllerId == Net.LocalClientId) local = true;
+                else targets.Add(s.ControllerId);
+            }
+            if (local || !Net.IsOnline) QuickChat.Receive(speaker.Slot, msg, point);
+            if (IsSpawned && targets.Count > 0) QuickShowRpc((byte)speaker.Slot, msg, point, RpcTarget.Group(targets, RpcTargetUse.Temp));
+        }
+
+        [Rpc(SendTo.SpecifiedInParams)]
+        void QuickShowRpc(byte slot, byte msg, Vector3 point, RpcParams p) => QuickChat.Receive(slot, msg, point);
     }
 }

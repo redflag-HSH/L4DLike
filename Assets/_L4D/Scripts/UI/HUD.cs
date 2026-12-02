@@ -22,29 +22,28 @@ namespace L4D
 
         RectTransform _reticle;
         Image _reticleImage, _reticleDot;
-        GameObject _armBar;
-        Image _armBg, _armFill;
-        float _armAlpha;
+        BodyGauge _gauge;   // 몸 옆 3중 호 (체력·스테미나·방어막) + 탄약 — 2026-11-30 (예전 레티클 아래 스테미나 막대·우하단 탄약 대신)
         readonly Image[] _hitBars = new Image[4];
         float _hitAlpha;
         Color _hitColor = Color.white;
 
-        Text _weaponName, _ammoMag, _ammoReserve;
-        Text _gear;  // 인벤토리 (방탄복·가방·벨트) — 탄약 위
-        Image _reloadFill;
-        GameObject _reloadBar;
+        InventoryView _inventory;   // Tab 인벤토리 화면 (장비 설명·가방 창) — 2026-12-01 우하단 장비 글자 대신
+        public InventoryView Inventory => _inventory;
 
         Text _prompt;
         Image _holdFill;
         GameObject _holdBar;
 
         Text _toast;
+        Text _keys;                 // 오른쪽 아래: 팀이 지닌 열쇠 (2026-12-01 열쇠 기믹)
+        string _keysShown;
         float _toastUntil;
 
         // 사망 등으로 조준/탄약 UI 숨김
         public bool CombatHidden { get; set; }
 
         public RectTransform Root => _root;
+        public string GaugeInfo => _gauge != null ? _gauge.Describe() : "";
         public Font Font => _font;
         public Font FontBold => _fontBold;
         public Font FontTitle => _fontTitle;
@@ -114,11 +113,6 @@ namespace L4D
             _reticleImage = Img("WeaponReticle", _root, Center, Vector2.zero, new Vector2(40f, 40f), new Color(1f, 1f, 1f, 0.75f), _ring);
             _reticle = _reticleImage.rectTransform;
             _reticleDot = Img("ReticleDot", _reticle, Center, Vector2.zero, new Vector2(4f, 4f), new Color(1f, 0.9f, 0.6f, 0.9f), _dot);
-            // 팔 스테미나 (레티클 아래 얇은 막대, 가득이면 숨김)
-            _armBar = Bar("ArmStamina", _root, Center, Vector2.zero, new Vector2(44f, 4f), out _armFill);
-            _armBg = _armBar.GetComponent<Image>();
-            _armBar.SetActive(false);
-
             // 히트마커
             for (int i = 0; i < 4; i++)
             {
@@ -129,27 +123,24 @@ namespace L4D
                 _hitBars[i] = bar;
             }
 
-            // 탄약 (우하단)
-            var ammo = Rect("Ammo", _root, new Vector2(1f, 0f), new Vector2(-60f, 60f), new Vector2(360f, 130f));
-            ammo.pivot = new Vector2(1f, 0f);
-            _weaponName = Txt("WeaponName", ammo, new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(360f, 34f), 26, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.85f), Weight.Title);
-            _weaponName.rectTransform.pivot = new Vector2(1f, 1f);
-            _ammoMag = Txt("Mag", ammo, new Vector2(1f, 0f), new Vector2(-130f, 0f), new Vector2(200f, 80f), 64, TextAnchor.LowerRight, Color.white, Weight.Bold);
-            _ammoMag.rectTransform.pivot = new Vector2(1f, 0f);
-            _ammoReserve = Txt("Reserve", ammo, new Vector2(1f, 0f), new Vector2(0f, 8f), new Vector2(125f, 40f), 30, TextAnchor.LowerLeft, new Color(1f, 1f, 1f, 0.7f), Weight.Bold);
-            _ammoReserve.rectTransform.pivot = new Vector2(1f, 0f);
-            _reloadBar = Bar("ReloadBar", ammo, new Vector2(1f, 1f), new Vector2(0f, -42f), new Vector2(220f, 6f), out _reloadFill);
-            _reloadBar.GetComponent<RectTransform>().pivot = new Vector2(1f, 1f);
+            // 몸 옆 게이지 (체력·스테미나·방어막 호 + 탄약) — 화면 UI 가 아니라 캐릭터 옆 월드 캔버스 (게이지 카메라가 그림)
+            _gauge = new BodyGauge(this);
 
-            // 인벤토리 (탄약 위, 세 줄: 방탄복 / 가방 / 벨트)
-            _gear = Txt("Gear", _root, new Vector2(1f, 0f), new Vector2(-60f, 200f), new Vector2(520f, 80f), 17, TextAnchor.LowerRight, new Color(1f, 1f, 1f, 0.75f));
-            _gear.rectTransform.pivot = new Vector2(1f, 0f);
-            _gear.supportRichText = true;
-            _gear.lineSpacing = 1.1f;
+            // 인벤토리 화면 (Tab — 장비 설명 + 가방 창, 따로 캔버스). 우하단 장비 글자는 2026-12-01 이 화면으로 옮겨 없앴다
+            _inventory = new InventoryView(this);
 
-            // 상호작용 프롬프트
-            _prompt = Txt("Prompt", _root, Center, new Vector2(0f, -150f), new Vector2(900f, 40f), 28, TextAnchor.MiddleCenter, Color.white, Weight.Title);
-            _holdBar = Bar("HoldBar", _root, Center, new Vector2(0f, -182f), new Vector2(260f, 8f), out _holdFill);
+            // 빠른 대화·핑 (Z — 모든 모드, 모닥불은 근처만 들린다)
+            if (GetComponent<QuickChat>() == null) gameObject.AddComponent<QuickChat>();
+
+            // 열쇠 (오른쪽 아래): 팀 누군가 지닌 열쇠마다 한 줄 — 색 네모 · 이름 · 지닌 사람 (없으면 빈칸)
+            _keys = Txt("Keys", _root, new Vector2(1f, 0f), new Vector2(-48f, 48f), new Vector2(420f, 140f), 19, TextAnchor.LowerRight, Color.white, Weight.Title);
+            _keys.rectTransform.pivot = new Vector2(1f, 0f);
+            _keys.supportRichText = true;
+            _keys.lineSpacing = 1.1f;
+
+            // 상호작용 프롬프트 (몸 옆 게이지 아래 — 2026-11-30 예전 -150)
+            _prompt = Txt("Prompt", _root, Center, new Vector2(0f, -320f), new Vector2(900f, 40f), 28, TextAnchor.MiddleCenter, Color.white, Weight.Title);
+            _holdBar = Bar("HoldBar", _root, Center, new Vector2(0f, -352f), new Vector2(260f, 8f), out _holdFill);
 
             // 알림
             _toast = Txt("Toast", _root, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(1200f, 50f), 34, TextAnchor.MiddleCenter, Color.white, Weight.Title);
@@ -246,25 +237,55 @@ namespace L4D
         {
             Bind();
             UpdateReticle();
-            UpdateArmStamina();
-            UpdateAmmo();
-            UpdateGear();
+            _inventory.Update(Survivor.Local, cam);
+            _gauge.Update(Survivor.Local, weapons, cam, _canvas.enabled, CombatHidden || InventoryView.IsOpen || LockpickGame.Active); // 락픽 미니게임과 겹치지 않게
             UpdatePrompt();
+            UpdateKeys();
             UpdateHitMarker();
             if (_toast.enabled && Time.unscaledTime > _toastUntil) _toast.enabled = false;
         }
 
+        // 팀이 지닌 열쇠: 내 것은 금색 "나", 남의 것은 그 사람 이름 (누가 문을 열 수 있는지)
+        void UpdateKeys()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (KeyPickup k in KeyPickup.All)
+            {
+                Survivor c = k != null ? k.Carrier : null;
+                if (c == null) continue;
+                if (sb.Length > 0) sb.Append('\n');
+                string who = c == Survivor.Local ? "<color=#ffd36b>나</color>" : c.displayName;
+                sb.Append($"<color=#{KeyCatalog.Hex(k.key)}>■</color> {k.KeyName} <color=#ffffff90>· {who}</color>");
+            }
+            // 내 락픽 (2026-12-01)
+            Survivor me = Survivor.Local;
+            int picks = me != null && me.Inventory != null ? me.Inventory.Lockpicks : 0;
+            if (picks > 0)
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append($"<color=#c9d3dc>⚷</color> 락픽 × {picks}");
+            }
+            string text = sb.ToString();
+            if (text == _keysShown) return;
+            _keysShown = text;
+            _keys.text = text;
+        }
+
+        public string KeysInfo => _keysShown ?? "";
+
         void UpdateReticle()
         {
+            // 거치 무기: 거치 무기 총구가 가리키는 곳
+            bool mounted = weapons != null && weapons.Mounted;
             // 조준경 시점에선 조준경 십자선이 대신한다 (ScopeView)
-            if (weapons == null || cam == null || weapons.Current == null || weapons.Holstered || CombatHidden || (ScopeView.I != null && ScopeView.I.Amount > 0.3f))
+            if (weapons == null || cam == null || (!mounted && (weapons.Current == null || weapons.Holstered)) || CombatHidden || InventoryView.IsOpen || (ScopeView.I != null && ScopeView.I.Amount > 0.3f))
             {
                 _reticle.gameObject.SetActive(false);
                 return;
             }
 
-            Vector3 screen = cam.Cam.WorldToScreenPoint(weapons.WeaponAimPoint);
-            bool visible = screen.z > 0f && !weapons.IsLowered;
+            Vector3 screen = cam.Cam.WorldToScreenPoint(mounted ? weapons.MountAimPoint : weapons.WeaponAimPoint);
+            bool visible = screen.z > 0f && (mounted || !weapons.IsLowered);
             _reticle.gameObject.SetActive(visible);
             if (!visible) return;
 
@@ -273,75 +294,13 @@ namespace L4D
 
             // 탄퍼짐 각 → 화면 반지름
             float pxPerUnit = Screen.height * 0.5f / Mathf.Tan(cam.Cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            float radius = Mathf.Tan(weapons.CurrentSpread * Mathf.Deg2Rad) * pxPerUnit / _canvas.scaleFactor;
+            float radius = Mathf.Tan((mounted ? weapons.MountSpread : weapons.CurrentSpread) * Mathf.Deg2Rad) * pxPerUnit / _canvas.scaleFactor;
             float d = Mathf.Max(14f, radius * 2f + 6f);
             _reticle.sizeDelta = new Vector2(d, d);
 
             // 총구가 크로스헤어에 붙으면 살짝 밝게
             bool aligned = local.magnitude < 6f;
             _reticleImage.color = aligned ? new Color(1f, 1f, 1f, 0.9f) : new Color(1f, 0.85f, 0.6f, 0.7f);
-        }
-
-        // 팔 스테미나 막대: 총구 레티클 아래 (조준경 시점이면 화면 가운데 아래). 흰색 → 30% 아래 주황 → 지침(0 에 닿음) 빨강, 저격소총이 고정된 동안 하늘색
-        void UpdateArmStamina()
-        {
-            bool has = weapons != null && weapons.Current != null && !weapons.Holstered && !CombatHidden;
-            bool show = has && (weapons.ArmStamina < 0.995f || weapons.ArmExhausted);
-            _armAlpha = Mathf.MoveTowards(_armAlpha, show ? 1f : 0f, Time.unscaledDeltaTime * (show ? 8f : 2.5f));
-            bool on = has && _armAlpha > 0.01f;
-            if (_armBar.activeSelf != on) _armBar.SetActive(on);
-            if (!on) return;
-            var rt = (RectTransform)_armBar.transform;
-            rt.anchoredPosition = _reticle.gameObject.activeSelf
-                ? _reticle.anchoredPosition + new Vector2(0f, -(_reticle.sizeDelta.y * 0.5f + 9f))
-                : new Vector2(0f, -90f);
-            float st = weapons.ArmStamina;
-            _armFill.fillAmount = st;
-            Color c = weapons.ArmExhausted ? new Color(1f, 0.3f, 0.25f) : weapons.SteadyAim > 0.5f ? new Color(0.55f, 0.85f, 1f) : st < 0.3f ? new Color(1f, 0.65f, 0.25f) : new Color(1f, 1f, 1f);
-            c.a = 0.9f * _armAlpha;
-            _armFill.color = c;
-            _armBg.color = new Color(0f, 0f, 0f, 0.55f * _armAlpha);
-        }
-
-        void UpdateGear()
-        {
-            Survivor me = Survivor.Local;
-            SurvivorInventory inv = me != null ? me.Inventory : null;
-            _gear.enabled = inv != null && !CombatHidden;
-            if (!_gear.enabled) return;
-            _gear.text = GearLine(inv, GearSlot.Armor) + "\n" + GearLine(inv, GearSlot.Backpack) + "\n" + GearLine(inv, GearSlot.Belt);
-        }
-
-        static string GearLine(SurvivorInventory inv, GearSlot slot)
-        {
-            GearData g = inv.Get(slot);
-            string label = $"<color=#ffffff80>{GearData.SlotName(slot)}</color>  ";
-            if (g == null) return label + "<color=#ffffff50>없음</color>";
-            string extra = slot == GearSlot.Armor ? $"  <color=#7fc4ff>방어막 {Mathf.CeilToInt(inv.Shield)}/{g.shield:0}</color> · 탄창 +{g.extraMagazines}" :
-                slot == GearSlot.Belt ? $"  <color=#ffffffa0>{g.Summary}</color>" : "";
-            return label + g.displayName + extra;
-        }
-
-        void UpdateAmmo()
-        {
-            WeaponInstance w = weapons != null ? weapons.Current : null;
-            bool has = w != null && !CombatHidden;
-            _weaponName.enabled = _ammoMag.enabled = _ammoReserve.enabled = has;
-            _reloadBar.SetActive(has && weapons.IsReloading);
-            if (!has) return;
-
-            _weaponName.text = w.data.displayName;
-            if (w.data.melee)
-            {
-                _ammoMag.text = "";
-                _ammoReserve.text = "근접";
-                _reloadFill.fillAmount = 0f;
-                return;
-            }
-            _ammoMag.text = w.magazine.ToString();
-            _ammoMag.color = w.magazine <= Mathf.Max(1, w.data.magazineSize / 5) ? new Color(1f, 0.35f, 0.3f) : Color.white;
-            _ammoReserve.text = w.data.infiniteReserve ? "/ ∞" : $"/ {w.reserve}";
-            _reloadFill.fillAmount = weapons.ReloadProgress;
         }
 
         void UpdatePrompt()
@@ -351,9 +310,13 @@ namespace L4D
             // 엎드림: 일어서기는 점프로만 (조작 안내)
             Survivor me = Survivor.Local;
             bool prone = focus == null && !holding && !CombatHidden && me != null && me.Motor != null && me.Motor.Parkour.kind == ParkourKind.Prone;
-            _prompt.enabled = focus != null || holding || prone;
-            _prompt.color = prone ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
-            if (focus != null) _prompt.text = $"[{GameInput.KeyName(GameInput.I.Interact)}] {focus.GetPrompt(interactor)}";
+            // 거치 무기를 잡은 동안: 내리기 안내 (과열이면 식는 중)
+            bool mounted = focus == null && !holding && !CombatHidden && weapons != null && weapons.Mounted;
+            // 인벤토리 화면(Tab)이 열린 동안엔 가방 창과 겹치므로 숨긴다 (E 줍기는 그대로)
+            _prompt.enabled = (focus != null || holding || prone || mounted) && !InventoryView.IsOpen;
+            _prompt.color = prone || mounted ? new Color(1f, 1f, 1f, 0.6f) : Color.white;
+            if (mounted) _prompt.text = (weapons.MountOverheated ? "과열 — 식는 중 · " : "") + $"[{GameInput.KeyName(GameInput.I.Interact)}] 내리기";
+            else if (focus != null) _prompt.text = $"[{GameInput.KeyName(GameInput.I.Interact)}] {focus.GetPrompt(interactor)}";
             else if (prone) _prompt.text = me.Motor.UnderLowCeiling ? "머리 위가 낮아 일어설 수 없다 · 이동 키로 기어 나가기" : $"[{GameInput.KeyName(GameInput.I.Jump)}] 일어서기";
             _holdBar.SetActive(holding);
             if (holding) _holdFill.fillAmount = interactor.HoldProgress;

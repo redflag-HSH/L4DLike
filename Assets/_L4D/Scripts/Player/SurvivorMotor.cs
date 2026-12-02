@@ -109,6 +109,8 @@ namespace L4D
         public float SpeedMultiplier { get; set; } = 1f;
         // 다운/잡힘 상태 등에서 입력을 무시
         public bool InputLocked { get; set; }
+        // 거치 무기를 붙잡은 동안 서 있을 자리 (소유자 로컬, PlayerController 가 매 프레임). 총이 돌면 함께 돈다 — 그 자리로 걸어가 머문다
+        [System.NonSerialized] public Vector3? MountAnchor;
         // 누운 자세 (캡슐을 낮춘다)
         public bool Prone { get; set; }
         float _prone, _slide;
@@ -378,6 +380,12 @@ namespace L4D
             _planar = ApplyBodyBlock(_planar);
             Vector3? forced = ForcedVelocity;
             if (forced.HasValue) _planar = new Vector3(forced.Value.x, 0f, forced.Value.z);
+            else if (MountAnchor.HasValue)
+            {
+                Vector3 to = MountAnchor.Value - transform.position;
+                to.y = 0f;
+                _planar = Vector3.ClampMagnitude(to / Mathf.Max(dt, 0.001f) * 0.6f, 6f);
+            }
 
             // 수직
             if (IsGrounded && _verticalSpeed < 0f) _verticalSpeed = -2f;
@@ -586,7 +594,7 @@ namespace L4D
         }
 
         bool CanParkour() =>
-            !InputLocked && !IsDragging && ForcedVelocity == null && !Prone && Time.time >= _nextParkour &&
+            !InputLocked && !IsDragging && ForcedVelocity == null && MountAnchor == null && !Prone && Time.time >= _nextParkour &&
             (_health == null || (!_health.IsIncapacitated && !_health.IsDead && !_health.IsPinned));
 
         static Vector3 Flat(Vector3 v)

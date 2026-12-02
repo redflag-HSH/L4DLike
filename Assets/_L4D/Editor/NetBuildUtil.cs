@@ -103,9 +103,11 @@ namespace L4D.EditorTools
         public static void BuildAll(GameDatabase db)
         {
             EnsureFolder(NetDir);
+            ThrowableFactory.BuildAll(db); // 투척물 투사체 + 연막·불꽃 머티리얼 (생존자 손 모델이 같은 머티리얼을 쓴다)
             db.survivor = SurvivorFactory.BuildPrefab(db);
             db.droppedWeapon = BuildDroppedWeapon();
-            var list = new System.Collections.Generic.List<GameObject> { db.survivor, db.commonInfected, db.hunter, db.boomer, db.smoker, db.tank, db.tankRock, db.droppedWeapon };
+            db.droppedItem = BuildDroppedItem();
+            var list = new System.Collections.Generic.List<GameObject> { db.survivor, db.commonInfected, db.hunter, db.boomer, db.smoker, db.tank, db.tankRock, db.droppedWeapon, db.throwable, db.droppedItem };
             foreach (GameObject h in db.humanHostile) if (h != null) list.Add(h);
             foreach (GameObject h in db.humanNeutral) if (h != null) list.Add(h);
             db.networkPrefabs = list.ToArray();
@@ -125,6 +127,42 @@ namespace L4D.EditorTools
             pickup.count = 1;
             AddNetworkObject(go);
             return Save(go, "DroppedWeapon");
+        }
+
+        // 떨군 소지품 아이템: 모든 아이템 모양을 V_<코드> 자식으로 품고(꺼진 채), 스폰된 뒤 코드에 맞는 것만 남긴다 (ItemPickup.ApplyCode)
+        static GameObject BuildDroppedItem()
+        {
+            var go = new GameObject("DroppedItem") { layer = Layers.Interactable };
+            var col = go.AddComponent<BoxCollider>();
+            col.isTrigger = true;
+            col.center = new Vector3(0f, 0.15f, 0f);
+            col.size = new Vector3(0.6f, 0.4f, 0.6f);
+            var pickup = go.AddComponent<ItemPickup>();
+            pickup.count = 1;
+            pickup.dropped = true;
+            foreach (byte code in ItemCatalog.All)
+            {
+                ItemType t = ItemCatalog.TypeOf(code);
+                ItemPickup src = t == ItemType.Throwable
+                    ? L4DSceneBuilder.Throwable(go.transform, ItemCatalog.ThrowableOf(code), Vector3.zero, 1)
+                    : L4DSceneBuilder.Item(go.transform, t, Vector3.zero, 1);
+                GameObject v = src.gameObject;
+                Object.DestroyImmediate(src);
+                Object.DestroyImmediate(v.GetComponent<BoxCollider>());
+                v.name = "V_" + code;
+                v.layer = 0;
+                v.SetActive(false);
+            }
+            AddNetworkObject(go);
+            return Save(go, "DroppedItem");
+        }
+
+        // 네트워크 프리팹만 다시 (invoke L4D.EditorTools.NetBuildUtil.BuildNow) — 생존자·떨군 무기/아이템·NetworkManager·목록·해시
+        public static string BuildNow()
+        {
+            var db = AssetDatabase.LoadAssetAtPath<GameDatabase>("Assets/_L4D/Resources/L4DDatabase.asset");
+            BuildAll(db);
+            return $"network prefabs {db.networkPrefabs.Length}: droppedItem={(db.droppedItem != null ? db.droppedItem.name : "null")}";
         }
 
         static GameObject BuildNetworkManager()

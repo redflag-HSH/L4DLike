@@ -81,11 +81,15 @@ namespace L4D.EditorTools
             audio.ApplyModifiedProperties();
         }
 
-        public const int ChapterCount = 5;
+        public const int ChapterCount = 6;
         public static string ChapterScene(int n) => $"L4D_Chapter{n}";
         public static string ChapterPath(int n) => $"{SceneDir}/{ChapterScene(n)}.unity";
         public const string OpenFieldPath = SceneDir + "/" + GameScenes.OpenField + ".unity";
-        public const string BattleRoyalePath = SceneDir + "/" + GameScenes.BattleRoyale + ".unity";
+        // PVP 모닥불 (숨은 역할 생존 — 2026-12-02, 예전 배틀로얄 자리)
+        public const string HoldoutPath = SceneDir + "/" + GameScenes.Holdout + ".unity";
+        // 오픈 필드 맵 2·3 (산간 벌목장 · 사막 정유 기지) — 오픈 미션 (맵 번호 순서)
+        public const string OpenField2Path = SceneDir + "/" + GameScenes.OpenField2 + ".unity", OpenField3Path = SceneDir + "/" + GameScenes.OpenField3 + ".unity";
+        public static readonly string[] OpenFieldPaths = { OpenFieldPath, OpenField2Path, OpenField3Path };
         public const string ArenaPath = SceneDir + "/" + GameScenes.Arena + ".unity";
         public const string LobbyPath = SceneDir + "/" + GameScenes.Lobby + ".unity";
         public const string DowntownPath = SceneDir + "/" + GameScenes.ArenaDowntown + ".unity";
@@ -98,6 +102,14 @@ namespace L4D.EditorTools
             Transform level = new GameObject("Level").transform;
             BuildTestYard(level);
             BuildShootingRange(level, db);
+            // 열쇠 기믹 시연 (남동쪽): 빨간 열쇠로 잠긴 보급 창고 — 열쇠는 경사로 위 플랫폼 (문짝은 Dynamic = NavMesh 베이크 밖)
+            Transform dynamic = new GameObject("Dynamic").transform;
+            BuildKeyRoom(level, dynamic, db);
+            // 거치 무기 3종 (사격장 양옆, 북쪽 마당을 본다 — Level 밖이라 NavMesh 베이크에 안 들어감)
+            Transform mounted = new GameObject("MountedGuns").transform;
+            MountedGunFactory.Place(mounted, MountedType.HeavyMG, new Vector3(-13f, 0f, -20f), 0f, 90f);
+            MountedGunFactory.Place(mounted, MountedType.Minigun, new Vector3(-9.5f, 0f, -20.5f), 0f, 180f);
+            MountedGunFactory.Place(mounted, MountedType.Launcher, new Vector3(14f, 0f, -18f), 0f, 90f);
             BakeNavMesh(level.gameObject, "L4D_Main_NavMesh");
             SpawnZoneBuilder.TestYard();
             SpawnZoneBuilder.Validate("Test Yard", new Vector3(0f, 0.05f, -30f));
@@ -118,13 +130,16 @@ namespace L4D.EditorTools
             HumanFactory.BuildAll(db);
             NetBuildUtil.BuildAll(db);
             AudioFactory.BuildAll(db);
+            KeyFactory.BuildAll(db); // 열쇠 색 머티리얼
             SetupLighting();
+            EnvMeshes.Begin(); // 여기부터 짓는 레벨 프리미티브는 절차 메시로 (무기·좀비 공장은 위에서 끝났다)
             return db;
         }
 
         public const string OcclusionFadeShaderPath = Root + "/Shaders/CharacterOcclusionFade.shadergraph";
         public const string HighlightOutlineShaderPath = Root + "/Shaders/InteractHighlightOutline.shadergraph";
         public const string HighlightRimShaderPath = Root + "/Shaders/InteractHighlightRim.shadergraph";
+        public const string TeamOutlineShaderPath = Root + "/Shaders/TeamOutline.shader";
 
         // 런타임에 머티리얼을 만들어 쓰는 셰이더 (빌드에 포함되도록 DB 에서 참조)
         public static void AssignShaders(GameDatabase db)
@@ -134,6 +149,9 @@ namespace L4D.EditorTools
             db.highlightOutlineShader = AssetDatabase.LoadAssetAtPath<Shader>(HighlightOutlineShaderPath);
             db.highlightRimShader = AssetDatabase.LoadAssetAtPath<Shader>(HighlightRimShaderPath);
             if (db.highlightOutlineShader == null || db.highlightRimShader == null) Debug.LogError("[L4D] 하이라이트 셰이더 그래프가 없습니다");
+            db.teamOutlineShader = AssetDatabase.LoadAssetAtPath<Shader>(TeamOutlineShaderPath);
+            if (db.teamOutlineShader == null) Debug.LogError("[L4D] 셰이더가 없습니다: " + TeamOutlineShaderPath);
+            FrostOverlayFactory.Ensure(db); // 동상 오버랩 셰이더 + 서리 무늬 (없을 때만 만든다)
             EditorUtility.SetDirty(db);
         }
 
@@ -144,7 +162,7 @@ namespace L4D.EditorTools
             AssignShaders(db);
             AssetDatabase.SaveAssets();
             string D(Shader s) => s == null ? "missing" : $"{s.name} supported={s.isSupported} passes={s.passCount} props={s.GetPropertyCount()}";
-            return $"{D(db.occlusionFadeShader)} | {D(db.highlightOutlineShader)} | {D(db.highlightRimShader)}";
+            return $"{D(db.occlusionFadeShader)} | {D(db.highlightOutlineShader)} | {D(db.highlightRimShader)} | {D(db.teamOutlineShader)}";
         }
 
         // 생존자 시작 위치 4 + 로컬 표현(카메라/리스너/음악/HUD/포스트) + 네트워크 매니저 오브젝트(게임 흐름/통계/이벤트, 디렉터).
@@ -164,7 +182,8 @@ namespace L4D.EditorTools
                 Transform t = Empty(spawn.transform, $"Slot{i}", playerPos + rot * offsets[i]);
                 t.rotation = rot;
             }
-            spawn.startPrimary = campaign ? new WeaponData[4] : new[] { db.smg, db.pumpShotgun, db.smg, db.assaultRifle };
+            // 시작 장비 = 권총만 (캠페인·테스트 야드 모두 — 2026-12-01 사용자 요청, 예전 테스트 야드는 슬롯별 주무기). 다른 무기는 레벨에서 줍는다
+            spawn.startPrimary = new WeaponData[4];
 
             // 로컬 전용 (네트워크 동기화 없음): 조종하는 생존자가 정해지면 런타임에 연결된다
             ThirdPersonCamera cam = BuildCamera(playerPos, yaw);
@@ -189,10 +208,13 @@ namespace L4D.EditorTools
             game.AddComponent<NetEvents>();
         }
 
-        // 저장 + 빌드 설정 (메뉴 → 캠페인 챕터 1~5 → 테스트 야드 → 오픈 미션 → PVP 배틀로얄 → 데스매치 맵 → PVP 로비 → 데스매치 맵 2·3 순).
+        // 저장 + 빌드 설정 (부트 → 전진 기지 → 캠페인 챕터 1~6 → 테스트 야드 → 오픈 미션 → PVP 모닥불 → 데스매치 맵 → 오픈 미션 2·3 순).
         // 네트워크: NetworkBehaviour 에 NetworkObject 를 붙이고, 빌드 목록에 오른 뒤 저장된 씬 기준으로 GlobalObjectIdHash 를 생성해 다시 저장
         public static void SaveScene(Scene scene, string path)
         {
+            EnvMeshes.End();
+            EnvTextures.FixMoving();
+            EnvSky.Apply(System.IO.Path.GetFileNameWithoutExtension(path)); // 하늘 + 반사 큐브맵 + 실내 반사 프로브
             NetBuildUtil.PrepareScene();
             EditorSceneManager.SaveScene(scene, path);
             UpdateBuildSettings();
@@ -201,21 +223,25 @@ namespace L4D.EditorTools
             Debug.Log("[L4D] Scene built: " + path);
         }
 
-        public const string MenuPath = SceneDir + "/L4D_Menu.unity";
+        public const string MenuPath = SceneDir + "/L4D_Menu.unity"; // 옛 메인 메뉴 (지운다)
+        public const string BootPath = SceneDir + "/" + GameScenes.Boot + ".unity";
 
         public static void UpdateBuildSettings()
         {
             var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
-            if (System.IO.File.Exists(MenuPath)) list.Add(new EditorBuildSettingsScene(MenuPath, true));
+            // 0번 = 부트(빈 씬 → 곧바로 전진 기지), 1번 = 시작 화면 = 전진 기지 (옛 메인 메뉴 L4D_Menu 는 목록에서 뺀다)
+            if (System.IO.File.Exists(BootPath)) list.Add(new EditorBuildSettingsScene(BootPath, true));
+            if (System.IO.File.Exists(LobbyPath)) list.Add(new EditorBuildSettingsScene(LobbyPath, true));
             for (int n = 1; n <= ChapterCount; n++)
                 if (System.IO.File.Exists(ChapterPath(n))) list.Add(new EditorBuildSettingsScene(ChapterPath(n), true));
             if (System.IO.File.Exists(ScenePath)) list.Add(new EditorBuildSettingsScene(ScenePath, true));
             if (System.IO.File.Exists(OpenFieldPath)) list.Add(new EditorBuildSettingsScene(OpenFieldPath, true));
-            if (System.IO.File.Exists(BattleRoyalePath)) list.Add(new EditorBuildSettingsScene(BattleRoyalePath, true));
+            if (System.IO.File.Exists(HoldoutPath)) list.Add(new EditorBuildSettingsScene(HoldoutPath, true));
             if (System.IO.File.Exists(ArenaPath)) list.Add(new EditorBuildSettingsScene(ArenaPath, true));
-            if (System.IO.File.Exists(LobbyPath)) list.Add(new EditorBuildSettingsScene(LobbyPath, true));
             if (System.IO.File.Exists(DowntownPath)) list.Add(new EditorBuildSettingsScene(DowntownPath, true));
             if (System.IO.File.Exists(FactoryPath)) list.Add(new EditorBuildSettingsScene(FactoryPath, true));
+            foreach (string p in new[] { OpenField2Path, OpenField3Path })
+                if (System.IO.File.Exists(p)) list.Add(new EditorBuildSettingsScene(p, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
 
@@ -397,6 +423,40 @@ namespace L4D.EditorTools
             Part(radio.transform, PrimitiveType.Cylinder, "Antenna", new Vector3(0.18f, 0.65f, 0f), new Vector3(0.02f, 0.25f, 0.02f), metal);
         }
 
+        // 열쇠 기믹 시연: 남동쪽 빈 마당(x 18~24, z -42~-37)의 잠긴 보급 창고 + 플랫폼 위 빨간 열쇠
+        static void BuildKeyRoom(Transform level, Transform dynamic, GameDatabase db)
+        {
+            Material wall = Mat("KeyRoomWall", new Color(0.36f, 0.34f, 0.3f));
+            Material floor = Mat("Concrete", new Color(0.54f, 0.54f, 0.52f));
+            Material door = Mat("KeyRoomDoor", new Color(0.22f, 0.24f, 0.26f), 0.4f, 0.5f);
+            Material table = Mat("Table", new Color(0.33f, 0.3f, 0.26f));
+            KeyFactory.LockedRoom(level, dynamic, "KeyRoom", 18f, -42f, 24f, -37f, true, 20.4f, 21.8f, KeyCatalog.Red, floor, wall, door);
+            Transform loot = new GameObject("KeyRoomLoot").transform;
+            loot.SetParent(level, false);
+            Box(loot, "KeyRoomTable", new Vector3(21f, 0.45f, -41.2f), new Vector3(3.4f, 0.9f, 1f), table);
+            Pickup(loot, db.huntingRifle, new Vector3(19.9f, 0.97f, -41.2f));
+            Item(loot, ItemType.Medkit, new Vector3(21.3f, 0.9f, -41.2f));
+            Throwable(loot, ThrowableType.Frag, new Vector3(22.3f, 0.9f, -41.2f));
+            KeyFactory.PlaceKey(level, KeyCatalog.Red, new Vector3(-22.2f, 2f, -11.6f), 35f);
+            BuildLockpickCorner(level, dynamic, db, table);
+        }
+
+        // 락픽 기믹 시연 (2026-12-01, 스폰 남동쪽 빈자리 x 8~15, z -38~-42): 락픽 테이블(무한) + 잠긴 사물함 2 + 잠긴 보급 상자.
+        // 빨간 열쇠 창고 문도 열쇠 없이 락픽으로 딸 수 있다 (SaferoomDoor.lockpickable)
+        static void BuildLockpickCorner(Transform level, Transform dynamic, GameDatabase db, Material table)
+        {
+            Transform corner = new GameObject("LockpickCorner").transform;
+            corner.SetParent(level, false);
+            Box(corner, "LockpickTable", new Vector3(8f, 0.45f, -37.6f), new Vector3(1f, 0.9f, 1f), table);
+            LockpickFactory.PlaceLockpicks(level, new Vector3(8f, 0.9f, -37.6f), 20f, 3, -1);
+            LockpickFactory.Locker(level, dynamic, "Locker_A", new Vector3(9.8f, 0f, -41.3f), 0f,
+                LockpickFactory.Picks(2), LockpickFactory.Item(ItemType.Medkit), LockpickFactory.Item(ItemType.Pills));
+            LockpickFactory.Locker(level, dynamic, "Locker_B", new Vector3(10.5f, 0f, -41.3f), 0f,
+                LockpickFactory.Item(ItemType.Throwable, ThrowableType.Molotov), LockpickFactory.Item(ItemType.Throwable, ThrowableType.Frag), LockpickFactory.Item(ItemType.Pills));
+            LockpickFactory.SupplyBox(level, dynamic, "SupplyBox_A", new Vector3(13.2f, 0f, -40.8f), 0f,
+                LockpickFactory.Weapon(db.assaultRifle), LockpickFactory.Item(ItemType.Medkit), LockpickFactory.Item(ItemType.Throwable, ThrowableType.Smoke));
+        }
+
         // 2단계 사격장: 무기 테이블, 탄약 더미, 거리별 표적, 관통 테스트 줄
         static void BuildShootingRange(Transform level, GameDatabase db)
         {
@@ -416,6 +476,10 @@ namespace L4D.EditorTools
             WeaponData[] melee = { db.fireAxe, db.baseballBat, db.machete };
             for (int i = 0; i < melee.Length; i++)
                 Pickup(range, melee[i], new Vector3(-4.7f, 0.97f, -27.3f + i * 0.95f));
+            // 투척물 테이블 (근접무기 테이블 왼쪽): 수류탄·연막탄·화염병·파이프 폭탄·담즙병 (무한)
+            Box(range, "ThrowTable", new Vector3(-6.2f, 0.45f, -26.3f), new Vector3(1f, 0.9f, 3.8f), table);
+            for (int i = 1; i < Throwables.Count; i++)
+                if (Throwables.IsItem((ThrowableType)i)) Throwable(range, (ThrowableType)i, new Vector3(-6.2f, 0.9f, -27.85f + (i - 1) * 0.78f));
 
             // 탄약 더미 (스폰 오른쪽 앞)
             var pile = new GameObject("AmmoPile") { layer = Layers.Interactable };
@@ -434,17 +498,19 @@ namespace L4D.EditorTools
             Item(range, ItemType.Medkit, new Vector3(5.6f, 0.9f, -26.5f));
             Item(range, ItemType.Pills, new Vector3(5.6f, 0.9f, -25.5f));
 
-            // 장비 테이블 (아이템 테이블 오른쪽): 방탄복 4 / 가방 3 + 벨트 2 — 착용하면 끼던 장비를 그 자리에 내려놓는다
+            // 장비 테이블 (아이템 테이블 오른쪽): 방탄복 4 / 가방 4 + 벨트 2 — 착용하면 끼던 장비를 그 자리에 내려놓는다
             Box(range, "ArmorTable", new Vector3(7.2f, 0.45f, -26f), new Vector3(1f, 0.9f, 3.6f), table);
             Box(range, "GearTable", new Vector3(8.6f, 0.45f, -26f), new Vector3(1f, 0.9f, 3.6f), table);
             if (db.gear != null)
             {
-                int armor = 0, other = 0;
+                int armor = 0, other = 0, others = 0;
+                foreach (GearData g in db.gear) if (g != null && g.slot != GearSlot.Armor) others++;
+                float step = Mathf.Min(0.75f, 3.2f / Mathf.Max(1, others - 1)); // 테이블 3.6m 안에 고르게
                 foreach (GearData g in db.gear)
                 {
                     if (g == null) continue;
                     if (g.slot == GearSlot.Armor) GearFactory.Place(range, g, new Vector3(7.2f, 0.9f, -27.35f + 0.9f * armor++), 90f);
-                    else GearFactory.Place(range, g, new Vector3(8.6f, 0.9f, -27.5f + 0.75f * other++), 90f);
+                    else GearFactory.Place(range, g, new Vector3(8.6f, 0.9f, -26f - step * (others - 1) * 0.5f + step * other++), 90f);
                 }
             }
 
@@ -462,7 +528,8 @@ namespace L4D.EditorTools
                 .GetComponent<Collider>().enabled = false;
         }
 
-        public static void Pickup(Transform parent, WeaponData data, Vector3 pos)
+        // count -1 = 무한 (테스트 야드·기지), 1 = 한 번 줍고 사라짐 (캠페인 — CampaignBuilder 가 넣는다)
+        public static void Pickup(Transform parent, WeaponData data, Vector3 pos, int count = -1)
         {
             var go = new GameObject($"Pickup_{data.name}") { layer = Layers.Interactable };
             go.transform.SetParent(parent, false);
@@ -473,7 +540,7 @@ namespace L4D.EditorTools
             col.size = new Vector3(1.1f, 0.35f, 0.8f);
             var p = go.AddComponent<WeaponPickup>();
             p.weapon = data;
-            p.count = -1;
+            p.count = count;
             p.prompt = data.displayName;
             p.visual = WeaponPickup.BuildVisual(data, go.transform);
         }
@@ -504,7 +571,28 @@ namespace L4D.EditorTools
             return p;
         }
 
-        static void Dummy(Transform parent, Vector3 pos, float yaw)
+        // 투척물 줍기 (모델은 눕혀 놓는다 — 병·파이프는 옆으로)
+        public static ItemPickup Throwable(Transform parent, ThrowableType type, Vector3 pos, int count = -1)
+        {
+            var go = new GameObject($"Throwable_{type}") { layer = Layers.Interactable };
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            var col = go.AddComponent<BoxCollider>();
+            col.isTrigger = true;
+            col.center = new Vector3(0f, 0.12f, 0f);
+            col.size = new Vector3(0.55f, 0.35f, 0.55f);
+            var p = go.AddComponent<ItemPickup>();
+            p.item = ItemType.Throwable;
+            p.throwable = type;
+            p.count = count;
+            GameObject m = ThrowableFactory.BuildModel(type, go.transform);
+            bool lying = type == ThrowableType.Molotov || type == ThrowableType.PipeBomb;
+            m.transform.localPosition = new Vector3(0f, lying ? 0.04f : type == ThrowableType.Frag ? 0.04f : 0.065f, 0f);
+            m.transform.localRotation = lying ? Quaternion.Euler(0f, 30f, 90f) : Quaternion.identity;
+            return p;
+        }
+
+        public static void Dummy(Transform parent, Vector3 pos, float yaw)
         {
             Material skin = Mat("Dummy", new Color(0.55f, 0.62f, 0.45f));
             Material stand = Mat("DummyStand", new Color(0.25f, 0.25f, 0.27f));
@@ -550,14 +638,19 @@ namespace L4D.EditorTools
             root.SetParent(level, false);
             root.localPosition = pos;
             root.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            Box(root, "Body", new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 0.9f, 4.4f), paint);
-            Box(root, "Cabin", new Vector3(0f, 1.5f, -0.2f), new Vector3(1.7f, 0.65f, 2.3f), glass);
-            Material tire = Mat("Tire", new Color(0.08f, 0.08f, 0.08f));
-            for (int i = 0; i < 4; i++)
+            GameObject body = Box(root, "Body", new Vector3(0f, 0.75f, 0f), new Vector3(1.9f, 0.9f, 4.4f), paint);
+            GameObject cabin = Box(root, "Cabin", new Vector3(0f, 1.5f, -0.2f), new Vector3(1.7f, 0.65f, 2.3f), glass);
+            bool shaped = EnvMeshes.Active; // 차체 상자에 차 전체 메시(바퀴 포함)를 끼운다 — 두 상자는 콜라이더로 그대로
+            if (shaped) EnvMeshes.MakeCar(body, cabin, glass);
+            else
             {
-                float x = i % 2 == 0 ? -0.9f : 0.9f;
-                float z = i < 2 ? 1.4f : -1.4f;
-                Part(root, PrimitiveType.Cylinder, "Wheel", new Vector3(x, 0.35f, z), new Vector3(0.7f, 0.12f, 0.7f), tire, Quaternion.Euler(0f, 0f, 90f));
+                Material tire = Mat("Tire", new Color(0.08f, 0.08f, 0.08f));
+                for (int i = 0; i < 4; i++)
+                {
+                    float x = i % 2 == 0 ? -0.9f : 0.9f;
+                    float z = i < 2 ? 1.4f : -1.4f;
+                    Part(root, PrimitiveType.Cylinder, "Wheel", new Vector3(x, 0.35f, z), new Vector3(0.7f, 0.12f, 0.7f), tire, Quaternion.Euler(0f, 0f, 90f));
+                }
             }
             if (!alarm) return;
 
@@ -566,9 +659,11 @@ namespace L4D.EditorTools
             var lamps = new Renderer[4];
             for (int i = 0; i < 4; i++)
             {
-                float x = i % 2 == 0 ? -0.7f : 0.7f;
+                float x = (i % 2 == 0 ? -1f : 1f) * (shaped ? 0.61f : 0.7f);
                 float z = i < 2 ? 2.2f : -2.2f;
-                lamps[i] = Part(root, PrimitiveType.Cube, "Lamp", new Vector3(x, 0.85f, z), new Vector3(0.35f, 0.15f, 0.06f), lamp).GetComponent<Renderer>();
+                // 차 메시의 전조등·후미등 자리에 겹친다 (경보가 울리면 이 등이 깜빡인다)
+                Vector3 at = shaped ? new Vector3(x, i < 2 ? 0.85f : 0.9f, i < 2 ? 2.19f : -2.19f) : new Vector3(x, 0.85f, z);
+                lamps[i] = Part(root, PrimitiveType.Cube, "Lamp", at, shaped ? new Vector3(0.34f, 0.17f, 0.07f) : new Vector3(0.35f, 0.15f, 0.06f), lamp).GetComponent<Renderer>();
             }
             var lightGo = new GameObject("AlarmLight");
             lightGo.transform.SetParent(root, false);

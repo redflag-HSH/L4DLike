@@ -41,12 +41,19 @@ MonoBehaviour:
   fireAxe: {fileID: 11400000, guid: c5b32a8a6321a0c47955f7cfb37d38d2, type: 2}
   baseballBat: {fileID: 11400000, guid: dc22a27e23a334545bbb9e128dc9099d, type: 2}
   machete: {fileID: 11400000, guid: 62852040f3ea8db40997fd9270e6db6c, type: 2}
+  mounted:
+  - {fileID: 11400000, guid: 63d2371a5ec48834e806e6e84b0a3385, type: 2}
+  - {fileID: 11400000, guid: c838de6c9e0dc6043ad348be6e12e9d0, type: 2}
+  - {fileID: 11400000, guid: 64c021ba337f7f74eb5287806befed48, type: 2}
   scopeLensMaterial: {fileID: 2100000, guid: 4944c107e5ab2f342b633aafd638694d, type: 2}
   scopeReticleMaterial: {fileID: 2100000, guid: 70dc05e5fb75d8d44b78110c8902eff7, type: 2}
   commonInfected: {fileID: 4380508762352743594, guid: d016fdc93cc56ca4b8c5a7ec86d733dd, type: 3}
   occlusionFadeShader: {fileID: -6465566751694194690, guid: a3a4523cb102d614284344cd4a8e0fde, type: 3}
   highlightOutlineShader: {fileID: -6465566751694194690, guid: 274de7e3ade849042bb564c4f946f634, type: 3}
   highlightRimShader: {fileID: -6465566751694194690, guid: a17acb5abd07b194ba88f3286862a3f9, type: 3}
+  teamOutlineShader: {fileID: 4800000, guid: a3cc954b76bbe624e85f818fc6e9a69a, type: 3}
+  frostOverlayShader: {fileID: 4800000, guid: f0a516251355ae64f818dfef9d85aff8, type: 3}
+  frostOverlayTexture: {fileID: 2800000, guid: ee0499491124bba41a5d927c2d5872d4, type: 3}
   hunter: {fileID: 2098238737106384114, guid: a2e7c814e5669b54eb1aeae2f2d4d5f0, type: 3}
   boomer: {fileID: 927461398691990157, guid: eed8ec2a6e176964294ae3f0c75f7fac, type: 3}
   smoker: {fileID: 4602945469311091310, guid: e4bdc3493a2fffa4aa2dda284305c5fc, type: 3}
@@ -54,6 +61,9 @@ MonoBehaviour:
   networkManager: {fileID: 61019791889998169, guid: b6046faa12b969e428f82185dbf3e740, type: 3}
   survivor: {fileID: 9216360739682060300, guid: 99fa2a09fc0b7394fbde999866c3e13b, type: 3}
   tankRock: {fileID: 5273965343271603353, guid: 41af82103dad9ab4bbe475ced845ca7f, type: 3}
+  throwable: {fileID: 550935881639620532, guid: 72132ee42d268a443b252c429ccb265e, type: 3}
+  smokeMaterial: {fileID: 2100000, guid: d22571d7f27d02e488a256fe83873c6d, type: 2}
+  flameMaterial: {fileID: 2100000, guid: f386128f927f52c44bd47abde5b5a462, type: 2}
   survivorModels:
   - {fileID: 5142011629753758950, guid: 5261a712ef0d21b4dae16f22bec5975f, type: 3}
   - {fileID: 2901157382550834515, guid: fb3ac88cdb96e1e4b91fda1326f94fab, type: 3}
@@ -96,6 +106,7 @@ MonoBehaviour:
     dead: {fileID: 7400000, guid: a37d4335e07d08a4d9df1d11fe146781, type: 2}
     pinned: {fileID: 7400000, guid: ba5400a91ca3bde40a52bd2e25ed491d, type: 2}
   droppedWeapon: {fileID: 7554990272147309490, guid: bcf6aca17b787b64bbebb3b7b72707d0, type: 3}
+  droppedItem: {fileID: 7294783099394276312, guid: a6fa1caf5d84c8942bd4e8fde3d7fedb, type: 3}
   humanHostile:
   - {fileID: 8613228770252957245, guid: 9288fb2ce9c12584d9d3ee3afabb50c3, type: 3}
   - {fileID: 8570870871854771052, guid: df91252702a30e24baba626ff83f5939, type: 3}
@@ -111,6 +122,8 @@ MonoBehaviour:
   - {fileID: 5388787409512466239, guid: 1111185a08332084493b16842092d646, type: 3}
   - {fileID: 5273965343271603353, guid: 41af82103dad9ab4bbe475ced845ca7f, type: 3}
   - {fileID: 7554990272147309490, guid: bcf6aca17b787b64bbebb3b7b72707d0, type: 3}
+  - {fileID: 550935881639620532, guid: 72132ee42d268a443b252c429ccb265e, type: 3}
+  - {fileID: 7294783099394276312, guid: a6fa1caf5d84c8942bd4e8fde3d7fedb, type: 3}
   - {fileID: 8613228770252957245, guid: 9288fb2ce9c12584d9d3ee3afabb50c3, type: 3}
   - {fileID: 8570870871854771052, guid: df91252702a30e24baba626ff83f5939, type: 3}
   - {fileID: 467000877497751778, guid: 959cda0be1dc99244ad940762c8bdc5d, type: 3}
@@ -125,7 +138,15 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d5a6436818404e847bb1ad13f9f15be4, type: 2}
   - {fileID: 11400000, guid: 26c9b6e41d76bf74da98565e00f53481, type: 2}
   - {fileID: 11400000, guid: 3b60dc98255dfd64c8c93568cdf2d3c8, type: 2}
+  - {fileID: 11400000, guid: 34474ebb484703f43bbeddc9206fb335, type: 2}
   gearMaterial: {fileID: 2100000, guid: 495429464a985f54d808ae809a873200, type: 2}
+  keyMaterials:
+  - {fileID: 0}
+  - {fileID: 2100000, guid: fa96a4ff587e3774490a51d917e52499, type: 2}
+  - {fileID: 2100000, guid: f13dd580fb88ed740b21fe74ede9e1f6, type: 2}
+  - {fileID: 2100000, guid: 05ceae1c3f675174a9945fbc6fe375ee, type: 2}
+  - {fileID: 2100000, guid: 781041dbdd2b2864794e1df0f0df5acb, type: 2}
+  - {fileID: 2100000, guid: 9319f63c2f0314f4db247ec749929afd, type: 2}
   sounds: {fileID: 11400000, guid: e212e88a0edd4ae44b4d14cb4a4a31e5, type: 2}
-  menuScene: L4D_Menu
+  menuScene: L4D_Lobby
   firstChapterScene: L4D_Chapter1

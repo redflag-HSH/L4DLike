@@ -17,6 +17,13 @@ namespace L4D.EditorTools
         public static string Sheet(string path)
         {
             if (EditorApplication.isPlaying) return "stop play mode first";
+            string[] only = null;
+            int bar = path.IndexOf('|');
+            if (bar >= 0)
+            {
+                only = path.Substring(bar + 1).Split(';');
+                path = path.Substring(0, bar);
+            }
             var db = AssetDatabase.LoadAssetAtPath<GameDatabase>(L4DBuildUtil.Root + "/Resources/L4DDatabase.asset");
             GameObject prefab = db != null ? db.commonInfected : null;
             var pv = prefab != null ? prefab.GetComponent<InfectedVisual>() : null;
@@ -37,7 +44,14 @@ namespace L4D.EditorTools
                 ("crawlAttackR", pv.crawlAttackR, new[] { 0f, 0.44f, 0.55f, 0.62f }, 12),
                 ("crawlBite", pv.crawlBite, new[] { 0f, 0.5f, 0.68f }, 15),
                 ("stagger", pv.stagger, new[] { 0f, 0.22f, 0.55f, 1f }, 0),
+                // 2026-12-01 좀비 개편: 포효 · 잠듦 · 맥박 · 링크 건너기
+                ("roar", pv.roar, new[] { 0.2f, 0.34f, 0.6f, 0.95f }, 0),
+                ("sleep", pv.sleep, new[] { 0f, 0.25f, 0.5f, 0.75f }, 0),
+                ("sleepWarn", pv.sleepWarn, new[] { 0.12f, 0.3f, 0.65f, 1f }, 0),
+                ("leap", pv.leap, new[] { 0.14f, 0.38f, 0.6f, 0.84f }, 0),
             };
+            // "경로|이름;이름" = 그 클립 줄만
+            if (only != null) rows.RemoveAll(r => System.Array.IndexOf(only, r.name) < 0 || r.clip == null);
             int cols = 4;
             const float dx = 1.7f, dy = 2.3f;
             Vector3 origin = new Vector3(0f, 1000f, 0f);

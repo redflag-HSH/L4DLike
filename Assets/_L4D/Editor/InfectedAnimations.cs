@@ -55,6 +55,10 @@ namespace L4D.EditorTools
             v.crawlAttackL = Make("Z_CrawlAttackL", 0.75f, false, u => Mirror(CrawlAttackR(u)));
             v.crawlBite = Make("Z_CrawlBite", 0.8f, false, CrawlBite);
             v.stagger = Make("Z_Stagger", 0.9f, false, Stagger);
+            v.roar = Make("Z_Roar", 1.8f, false, Roar);
+            v.sleep = Make("Z_Sleep", 6f, true, Sleep);
+            v.sleepWarn = Make("Z_SleepWarn", 1f, false, SleepWarn);
+            v.leap = Make("Z_Leap", 1f, false, Leap);
             AssetDatabase.SaveAssets();
         }
 
@@ -394,6 +398,136 @@ namespace L4D.EditorTools
             strike.body = X(50f);
             strike.neck = X(28f);
             return Seq(u, (0f, ready), (0.5f, wind), (0.66f, strike), (1f, ready));
+        }
+
+        // 포효 (1.8초, CommonInfected.roarDuration): 숨을 들이켜며 고개를 젖혔다가 → 팔을 벌리고 상체를 내밀며 지른다(부들부들 떨림) → 추적 자세로
+        static Pose Roar(float u)
+        {
+            Pose ready = Ready();
+            Pose inhale = ready;
+            inhale.hipsPos = X(0f, 0f, -0.06f);
+            inhale.hips = X(-4f);
+            inhale.body = X(-16f, 0f, 0f);
+            inhale.neck = X(-38f);
+            inhale.armL = X(-35f, 0f, -40f);
+            inhale.armR = X(-35f, 0f, 40f);
+            inhale.foreL = inhale.foreR = X(-40f);
+            inhale.legL = X(-8f, 0f, -8f);
+            inhale.shinL = X(10f);
+            inhale.legR = X(6f, 0f, 8f);
+            inhale.shinR = X(12f);
+            Pose scream = inhale;
+            scream.hipsPos = X(0f, -0.04f, 0.06f);
+            scream.hips = X(8f);
+            scream.body = X(32f);
+            scream.neck = X(-22f);
+            scream.armL = X(25f, 0f, -72f);
+            scream.armR = X(25f, 0f, 72f);
+            scream.foreL = scream.foreR = X(-18f);
+            scream.legL = X(-16f, 0f, -10f);
+            scream.shinL = X(22f);
+            scream.legR = X(12f, 0f, 10f);
+            scream.shinR = X(24f);
+            Pose p = Seq(u, (0f, ready), (0.2f, inhale), (0.34f, scream), (0.82f, scream), (1f, ready));
+            // 지르는 동안 몸·고개·팔이 떨린다
+            float shake = Mathf.Clamp01((u - 0.3f) / 0.06f) * Mathf.Clamp01((0.86f - u) / 0.08f);
+            float t = u * 1.8f * Tau;
+            p.body += X(2.5f * Sin(t * 7f), 3f * Sin(t * 5.3f), 2f * Sin(t * 6.1f)) * shake;
+            p.neck += X(5f * Sin(t * 9f + 1f), 6f * Sin(t * 6.7f), 7f * Sin(t * 8.3f)) * shake;
+            p.armL += X(6f * Sin(t * 8f), 0f, -5f * Sin(t * 7.4f + 0.5f)) * shake;
+            p.armR += X(6f * Sin(t * 7.6f + 2f), 0f, 5f * Sin(t * 6.9f)) * shake;
+            return p;
+        }
+
+        // 잠듦 (GTFO 식, 6초 반복): 선 채로 허리를 굽히고 고개를 떨군 채 계속 꿈틀거린다 — 어깨·몸통이 느리게 뒤틀리고,
+        // 한 바퀴에 몇 번 고개·팔이 움찔한다 (정수 주기만 써서 이음매 없음)
+        static Pose Sleep(float u)
+        {
+            float s = u * Tau;
+            float twitchA = Mathf.Pow(Pos(Sin(s * 3f + 0.4f)), 8f);  // 짧게 움찔 (한 바퀴 3번)
+            float twitchB = Mathf.Pow(Pos(Sin(s * 5f + 2.1f)), 10f); // (5번, 다른 박자)
+            return new Pose
+            {
+                ground = 1,
+                hips = X(8f + 2f * Sin(s), 3f * Sin(s * 2f + 0.5f), 1.5f + 2f * Sin(s + 1f)),
+                body = X(46f + 4f * Sin(s * 2f) - 6f * twitchA, 6f * Sin(s + 0.3f) + 5f * twitchB, -3f + 5f * Sin(s * 2f + 1.2f)),
+                neck = X(42f + 4f * Sin(s * 3f + 0.6f) - 14f * twitchA, 6f + 12f * Sin(s * 2f + 0.9f) - 10f * twitchB, 10f + 10f * Sin(s + 2f) + 8f * twitchA),
+                armL = X(-4f + 6f * Sin(s * 2f + 0.3f) - 14f * twitchB, 4f * Sin(s * 3f), -3f - 6f * Sin(s + 0.8f) - 8f * twitchA),
+                armR = X(-2f + 6f * Sin(s * 2f + 2.8f) - 12f * twitchA, 4f * Sin(s * 3f + 1f), 4f + 6f * Sin(s + 2.2f) + 10f * twitchB),
+                foreL = X(-8f - 10f * Pos(Sin(s * 3f + 1.5f)) - 20f * twitchB),
+                foreR = X(-12f - 10f * Pos(Sin(s * 2f + 0.2f)) - 18f * twitchA),
+                legL = X(-5f + 2f * Sin(s), 0f, -3f), shinL = X(14f + 4f * Pos(Sin(s * 2f))),
+                legR = X(6f - 2f * Sin(s), 0f, 3f), shinR = X(11f + 4f * Pos(Sin(s * 2f + Mathf.PI))),
+            };
+        }
+
+        // 경고 인식 (1초, 마지막 자세로 멈춰 선다): 상체가 확 들리며 고개가 젖혀지고 팔이 벌어지는 큰 경련 → 반쯤 든 상체·고개로 굳어 귀를 기울임
+        static Pose SleepWarn(float u)
+        {
+            Pose rest = Sleep(0f);
+            Pose jolt = rest;
+            jolt.hips = X(-2f, 0f, 1.5f);
+            jolt.body = X(14f, 0f, -4f);
+            jolt.neck = X(-10f, 14f, -16f);
+            jolt.armL = X(-30f, 0f, -38f);
+            jolt.armR = X(-26f, 0f, 42f);
+            jolt.foreL = X(-55f);
+            jolt.foreR = X(-60f);
+            jolt.legL = X(-12f, 0f, -6f);
+            jolt.shinL = X(26f);
+            jolt.legR = X(10f, 0f, 6f);
+            jolt.shinR = X(22f);
+            Pose freeze = rest;
+            freeze.hips = X(5f, 0f, 1.5f);
+            freeze.body = X(24f, 0f, -2f);
+            freeze.neck = X(-2f, 14f, 4f);
+            freeze.armL = X(-10f, 0f, -8f);
+            freeze.armR = X(-8f, 0f, 9f);
+            freeze.foreL = X(-20f);
+            freeze.foreR = X(-24f);
+            Pose p = Seq(u, (0f, rest), (0.12f, jolt), (0.3f, jolt), (0.65f, freeze), (1f, freeze));
+            float shake = Mathf.Clamp01((u - 0.06f) / 0.05f) * Mathf.Clamp01((0.5f - u) / 0.15f);
+            float t = u * Tau;
+            p.body += X(4f * Sin(t * 9f), 4f * Sin(t * 7.3f), 3f * Sin(t * 8.1f)) * shake;
+            p.neck += X(8f * Sin(t * 11f + 1f), 9f * Sin(t * 8.7f), 8f * Sin(t * 10.2f)) * shake;
+            p.armL += X(9f * Sin(t * 12f), 0f, -8f * Sin(t * 10.5f + 0.5f)) * shake;
+            p.armR += X(9f * Sin(t * 11.4f + 2f), 0f, 8f * Sin(t * 9.8f)) * shake;
+            return p;
+        }
+
+        // 링크 건너기 (진행도 0~1 로 재생 — 실제 길이는 높이에 따라 0.3~1.5초): 웅크림 → 몸을 날려 두 팔을 앞으로 뻗음 → 웅크려 착지 → 일어남
+        static Pose Leap(float u)
+        {
+            Pose ready = Ready();
+            Pose crouch = ready;
+            crouch.hipsPos = X(0f, -0.12f, 0f);
+            crouch.hips = X(22f);
+            crouch.body = X(42f);
+            crouch.neck = X(-24f);
+            crouch.armL = X(28f, 0f, -22f);
+            crouch.armR = X(28f, 0f, 22f);
+            crouch.foreL = crouch.foreR = X(-30f);
+            crouch.legL = X(-48f, 0f, -4f);
+            crouch.shinL = X(78f);
+            crouch.legR = X(-42f, 0f, 4f);
+            crouch.shinR = X(72f);
+            Pose air = ready;
+            air.hips = X(14f);
+            air.body = X(30f);
+            air.neck = X(-28f);
+            air.armL = X(-135f, 0f, -16f);
+            air.armR = X(-140f, 0f, 16f);
+            air.foreL = air.foreR = X(-14f);
+            air.legL = X(-62f, 0f, -6f);
+            air.shinL = X(95f);
+            air.legR = X(-30f, 0f, 6f);
+            air.shinR = X(55f);
+            Pose land = crouch;
+            land.hipsPos = X(0f, -0.16f, 0.04f);
+            land.body = X(48f);
+            land.armL = X(-55f, 0f, -30f);
+            land.armR = X(-60f, 0f, 30f);
+            return Seq(u, (0f, ready), (0.14f, crouch), (0.38f, air), (0.68f, air), (0.84f, land), (1f, ready));
         }
 
         // 기어오는 좀비: 상체를 들어 오른팔로 할퀸다

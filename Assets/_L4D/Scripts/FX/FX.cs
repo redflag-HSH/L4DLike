@@ -10,7 +10,7 @@ namespace L4D
     {
         static FX _instance;
 
-        ParticleSystem _sparks, _dust, _blood, _bile, _smoke;
+        ParticleSystem _sparks, _dust, _blood, _bile, _smoke, _flame;
         readonly List<TracerLine> _tracers = new List<TracerLine>();
         int _tracerCursor;
 
@@ -53,6 +53,7 @@ namespace L4D
             _blood = CreateSystem("Blood", particleMat, 1.4f);
             _bile = CreateSystem("Bile", particleMat, 0.9f);
             _smoke = CreateSystem("Smoke", particleMat, -0.08f);
+            _flame = CreateSystem("Flame", db != null && db.flameMaterial != null ? db.flameMaterial : particleMat, -0.3f);
 
             for (int i = 0; i < 32; i++)
             {
@@ -203,8 +204,62 @@ namespace L4D
                     new Color(0.45f, 0.45f, 0.42f, 0.45f));
         }
 
+        // 폭발 (수류탄·파이프 폭탄, 화염병은 scale 0.35): 불덩이 + 불꽃 + 연기 + 흙먼지 + 잠깐 번쩍이는 빛
+        public static void Explosion(Vector3 center, float scale = 1f)
+        {
+            FX fx = I;
+            Vector3 c = center + Vector3.up * 0.3f;
+            int fire = Mathf.RoundToInt(40 * scale);
+            for (int i = 0; i < fire; i++)
+                Emit(fx._flame, c + Random.insideUnitSphere * 0.4f * scale, Random.insideUnitSphere * 5f * scale + Vector3.up * 2.5f * scale, Random.Range(0.8f, 1.8f) * scale, Random.Range(0.25f, 0.55f),
+                    new Color(1f, Random.Range(0.6f, 0.85f), 0.35f, 1f));
+            for (int i = 0; i < Mathf.RoundToInt(30 * scale); i++)
+                Emit(fx._sparks, c, Random.onUnitSphere * Random.Range(6f, 16f) * scale + Vector3.up * 3f, Random.Range(0.03f, 0.06f), Random.Range(0.3f, 0.8f),
+                    new Color(1f, Random.Range(0.6f, 0.85f), 0.3f, 1f));
+            for (int i = 0; i < Mathf.RoundToInt(26 * scale); i++)
+                Emit(fx._smoke, c + Random.insideUnitSphere * 1.2f * scale, Random.insideUnitSphere * 2.5f * scale + Vector3.up * 1.6f, Random.Range(1.6f, 3.2f) * scale, Random.Range(2.5f, 4.5f),
+                    new Color(0.2f, 0.19f, 0.18f, 0.55f));
+            for (int i = 0; i < Mathf.RoundToInt(20 * scale); i++)
+                Emit(fx._dust, center + Vector3.up * 0.1f, new Vector3(Random.Range(-1f, 1f), Random.Range(0.1f, 0.6f), Random.Range(-1f, 1f)) * 7f * scale, Random.Range(0.3f, 0.7f), Random.Range(0.6f, 1.2f),
+                    new Color(0.5f, 0.47f, 0.42f, 0.6f));
+            fx.Flash(c, scale);
+        }
+
+        // 폭발 빛 (짧게, 그림자 없음 — 하나를 다시 쓴다)
+        Light _flash;
+        float _flashUntil, _flashPeak;
+
+        void Flash(Vector3 at, float scale)
+        {
+            if (_flash == null)
+            {
+                var go = new GameObject("ExplosionFlash");
+                go.transform.SetParent(transform, false);
+                _flash = go.AddComponent<Light>();
+                _flash.type = LightType.Point;
+                _flash.color = new Color(1f, 0.7f, 0.35f);
+                _flash.shadows = LightShadows.None;
+            }
+            _flash.transform.position = at + Vector3.up * 0.8f;
+            _flash.range = 16f * Mathf.Max(0.5f, scale);
+            _flashPeak = 9f * Mathf.Max(0.4f, scale);
+            _flashUntil = Time.time + 0.28f;
+            _flash.intensity = _flashPeak;
+            _flash.enabled = true;
+        }
+
+        void LateUpdate()
+        {
+            if (_flash == null || !_flash.enabled) return;
+            float left = _flashUntil - Time.time;
+            if (left <= 0f) _flash.enabled = false;
+            else _flash.intensity = _flashPeak * (left / 0.28f);
+        }
+
         public static void Tracer(Vector3 from, Vector3 to, Color color, float width = 0.03f, float duration = 0.07f)
         {
+            // 총알이 지나간 연막에 잠깐 구멍 (모든 사격 연출 — 내 사격·원격 ShotRpc·인간형 적 — 이 여기를 지난다)
+            if (SmokeVolume.Active.Count > 0) SmokeVolume.DisturbSegment(from, to);
             FX fx = I;
             TracerLine t = fx._tracers[fx._tracerCursor];
             fx._tracerCursor = (fx._tracerCursor + 1) % fx._tracers.Count;

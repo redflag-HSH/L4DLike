@@ -489,6 +489,39 @@ namespace L4D
             DemoStatus = "done";
         }
 
+        // ---- 연속 프레임 녹화 (DevTools.Record — 포트폴리오 GIF 등) ----
+        // Time.captureFramerate 로 게임 시각을 프레임당 1/fps 로 고정 → 저장이 느려도 영상 속도가 일정. 화면 전체를 JPG 로
+        public static string RecordStatus = "idle";
+
+        public static void BeginRecord(string dir, int frames, int fps, bool hideHud)
+        {
+            _ = I;
+            _i.StartCoroutine(_i.RecordLoop(dir, frames, fps, hideHud));
+        }
+
+        System.Collections.IEnumerator RecordLoop(string dir, int frames, int fps, bool hideHud)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            int prevCapture = Time.captureFramerate;
+            Time.captureFramerate = fps;
+            var hidden = new List<Canvas>();
+            if (hideHud)
+                foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
+                    if (c.enabled && c.isRootCanvas && c.renderMode != RenderMode.WorldSpace) { c.enabled = false; hidden.Add(c); }
+            var wait = new WaitForEndOfFrame();
+            for (int k = 0; k < frames; k++)
+            {
+                RecordStatus = $"{k}/{frames}";
+                yield return wait;
+                Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+                System.IO.File.WriteAllBytes($"{dir}/f_{k:000}.jpg", shot.EncodeToJPG(92));
+                Destroy(shot);
+            }
+            foreach (Canvas c in hidden) if (c != null) c.enabled = true;
+            Time.captureFramerate = prevCapture;
+            RecordStatus = "done " + frames;
+        }
+
         void Update()
         {
             for (int i = _scheduled.Count - 1; i >= 0; i--)

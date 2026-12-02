@@ -1,0 +1,362 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 81a3d78c1482e82488e3df0b3db99e60, type: 3}
+  m_Name: Mounted_Minigun
+  m_EditorClassIdentifier: Assembly-CSharp::L4D.WeaponData
+  displayName: "\uBBF8\uB2C8\uAC74"
+  slot: 0
+  modelPrefab: {fileID: 0}
+  holdOffset: {x: 0, y: -0.06, z: 0.22}
+  damage: 30
+  pellets: 1
+  range: 120
+  falloffStart: 50
+  minDamageScale: 0.6
+  penetration: 1
+  stagger: 0.5
+  fireMode: 1
+  roundsPerMinute: 1800
+  magazineSize: 0
+  maxReserve: 0
+  infiniteReserve: 1
+  reloadTime: 2.2
+  shellReload: 0
+  shellReloadTime: 0.45
+  drawTime: 0.45
+  hipSpread: 1.8
+  aimSpread: 1.2
+  bloomPerShot: 0.02
+  maxBloom: 0.8
+  bloomRecovery: 3
+  aimSmoothTime: 0.2
+  maxAimSpeed: 85
+  sway: 0.6
+  moveBobScale: 1
+  noiseRadius: 50
+  steadyWhenStill: 0
+  aimHoldStaminaDrain: 0.16
+  recoilPitch: 0.08
+  recoilYaw: 0.08
+  cameraKick: 0.04
+  scoped: 0
+  scopeFov: 11
+  scopeEye: {x: 0, y: 0, z: 0}
+  scopeRear: {x: 0, y: 0, z: 0}
+  scopeFront: {x: 0, y: 0, z: 0}
+  scopeLensRadius: 0
+  casing: 2
+  ejectPos: {x: 0.1, y: -0.1, z: 0.02}
+  ejectEuler: {x: 0, y: 0, z: -90}
+  ejectDelay: 0
+  ejectOnCycle: 0
+  casingScale: 1.3
+  melee: 0
+  meleeRange: 2
+  meleeArc: 100
+  meleeHitDelay: 0.16
+  meleeMaxTargets: 5
+  mounted: 1
+  heatPerShot: 0.0036
+  coolRate: 0.2
+  coolDelay: 0.5
+  overheatResume: 0.2
+  spinUpTime: 0.5
+  launchSpeed: 0
+  loopFireSound: 1
+  tracerEvery: 3
+  sounds:
+    fire:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    fireFar:
+      id: SMG_FireFar
+      clips:
+      - {fileID: 8300000, guid: a85a66fd8fa4ea74982cff4c29ad89c1, type: 3}
+      - {fileID: 8300000, guid: 4078718a91991e34e8d5dce7c3190c70, type: 3}
+      - {fileID: 8300000, guid: b298492afd597fa4a8b81809cba65923, type: 3}
+      volume: 0.09822963
+      pitch: {x: 0.94, y: 1.06}
+      minDistance: 40
+      maxDistance: 400
+      spatialBlend: 1
+      maxVoices: 6
+      stealOldest: 1
+      cooldown: 0
+      priority: 60
+      falloff: 0.75
+      fadeOutFrom: 0.75
+      fadeInFrom: 25
+      fadeInTo: 75
+    dryFire:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    draw:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    reloadStart:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    reloadMid:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    reloadEnd:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    chargePull:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    shellInsert:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    cycle:
+      id: 
+      clips: []
+      volume: 1
+      pitch: {x: 0.96, y: 1.04}
+      minDistance: 2
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 128
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    cycleDelay: 0.3
+    fireLoop:
+      id: Minigun_Loop
+      clips:
+      - {fileID: 8300000, guid: 0fe00a819d4e2b94485be851f59932aa, type: 3}
+      volume: 0.85
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 7
+      maxDistance: 160
+      spatialBlend: 1
+      maxVoices: 4
+      stealOldest: 0
+      cooldown: 0
+      priority: 10
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinUp:
+      id: Minigun_SpinUp
+      clips:
+      - {fileID: 8300000, guid: e70d3e1fe4436bf45b463cd602331c9e, type: 3}
+      volume: 0.7
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 3
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 3
+      stealOldest: 0
+      cooldown: 0
+      priority: 40
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    spinDown:
+      id: Minigun_SpinDown
+      clips:
+      - {fileID: 8300000, guid: f00b39a284187aa4e946e345d26e58e1, type: 3}
+      volume: 0.7
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 3
+      maxDistance: 40
+      spatialBlend: 1
+      maxVoices: 3
+      stealOldest: 0
+      cooldown: 0
+      priority: 40
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    overheat:
+      id: Mounted_Overheat
+      clips:
+      - {fileID: 8300000, guid: 8ece6b8b2c354224aa32aa14f44c0ce6, type: 3}
+      volume: 0.7113741
+      pitch: {x: 0.95, y: 1.05}
+      minDistance: 2
+      maxDistance: 30
+      spatialBlend: 1
+      maxVoices: 3
+      stealOldest: 0
+      cooldown: 0
+      priority: 60
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+    mount:
+      id: Mounted_Clank
+      clips:
+      - {fileID: 8300000, guid: be2f4c4ff34b9ec46ac666a45bb338d7, type: 3}
+      volume: 0.75
+      pitch: {x: 0.85, y: 0.95}
+      minDistance: 1.5
+      maxDistance: 18
+      spatialBlend: 1
+      maxVoices: 3
+      stealOldest: 0
+      cooldown: 0
+      priority: 80
+      falloff: 0.85
+      fadeOutFrom: 0.5
+      fadeInFrom: 0
+      fadeInTo: 0
+  arms:
+    hold: {fileID: 0}
+    reload: {fileID: 0}
+    holdSample:
+      left:
+        gunPos: {x: 0, y: 0, z: 0}
+        gunFingers: {x: 0, y: 0, z: 0}
+        gunPalm: {x: 0, y: 0, z: 0}
+        gunElbow: {x: 0, y: 0, z: 0}
+        bodyPos: {x: 0, y: 0, z: 0}
+        bodyFingers: {x: 0, y: 0, z: 0}
+        bodyPalm: {x: 0, y: 0, z: 0}
+        bodyElbow: {x: 0, y: 0, z: 0}
+        gunWeight: 0
+      right:
+        gunPos: {x: 0, y: 0, z: 0}
+        gunFingers: {x: 0, y: 0, z: 0}
+        gunPalm: {x: 0, y: 0, z: 0}
+        gunElbow: {x: 0, y: 0, z: 0}
+        bodyPos: {x: 0, y: 0, z: 0}
+        bodyFingers: {x: 0, y: 0, z: 0}
+        bodyPalm: {x: 0, y: 0, z: 0}
+        bodyElbow: {x: 0, y: 0, z: 0}
+        gunWeight: 0
+    reloadSamples: []
+    baked: 0
+    reloadProps: []
+    hideMagazine: {x: -1, y: -1}
+    charge: {x: -1, y: 0, z: 0, w: 0}
+    tactical:
+      clip: {fileID: 0}
+      samples: []
+      props: []
+      hideMagazine: {x: -1, y: -1}
+      charge: {x: -1, y: 0, z: 0, w: 0}
+      insert: 0.6
+      timeScale: 1.25

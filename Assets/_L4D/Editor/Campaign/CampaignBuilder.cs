@@ -13,7 +13,7 @@ namespace L4D.EditorTools
     // 빌드 후 흐름 경로 전 구간의 NavMesh 연결을 검증해 로그로 남긴다 ([L4D] Chapter N route: OK/FAIL).
     public static partial class CampaignBuilder
     {
-        public static readonly string[] Titles = { "무너진 거리", "지하철", "고가도로", "쇼핑몰", "항구" };
+        public static readonly string[] Titles = { "무너진 거리", "지하철", "고가도로", "쇼핑몰", "항구", "폭주 열차" };
 
         class Mats
         {
@@ -37,6 +37,15 @@ namespace L4D.EditorTools
         static System.Random _rng;
         static SoundBank _sounds;
 
+        // 거치 무기 (웨이브 지점 — 크레센도·피날레·방어 목표). Dynamic 루트 = NavMesh 베이크 밖 (길을 막지 않음, 좀비는 NavMeshObstacle 로 비켜 감)
+        static MountedGun Mounted(Ctx c, MountedType type, Vector3 pos, float yaw, float yawLimit = 80f) =>
+            MountedGunFactory.Place(c.dyn, type, pos, yaw, yawLimit);
+
+        // 캠페인 하드코어 보급 (챕터 빌드 중에만 켜짐 — 오픈 미션·PVP·기지는 같은 도구를 무한으로 쓴다):
+        // 무기 테이블의 총·근접무기는 한 번 줍고 사라지고, 탄약 더미는 CampaignAmmoUses 번만. 주운 총의 예비탄 0 은 런타임 규칙 (GameRules.ScarceAmmo)
+        static bool _campaignLoot;
+        const int CampaignAmmoUses = 2;
+
         [MenuItem("L4DLike/Build Campaign (All Chapters)", priority = 0)]
         public static void BuildAll()
         {
@@ -49,7 +58,8 @@ namespace L4D.EditorTools
         [MenuItem("L4DLike/Build Chapter/2 지하철", priority = 2)] static void Build2() => BuildChapter(2);
         [MenuItem("L4DLike/Build Chapter/3 고가도로", priority = 3)] static void Build3() => BuildChapter(3);
         [MenuItem("L4DLike/Build Chapter/4 쇼핑몰", priority = 4)] static void Build4() => BuildChapter(4);
-        [MenuItem("L4DLike/Build Chapter/5 항구 (피날레)", priority = 5)] static void Build5() => BuildChapter(5);
+        [MenuItem("L4DLike/Build Chapter/5 항구", priority = 5)] static void Build5() => BuildChapter(5);
+        [MenuItem("L4DLike/Build Chapter/6 폭주 열차 (피날레)", priority = 6)] static void Build6() => BuildChapter(6);
 
         public static void BuildChapter(int n)
         {
@@ -67,20 +77,27 @@ namespace L4D.EditorTools
                 playerStart = new Vector3(0f, 0.05f, -5.2f),
             };
 
-            switch (n)
+            _campaignLoot = true;
+            try
             {
-                case 1: Chapter1(c); break;
-                case 2: Chapter2(c); break;
-                case 3: Chapter3(c); break;
-                case 4: Chapter4(c); break;
-                default: Chapter5(c); break;
+                switch (n)
+                {
+                    case 1: Chapter1(c); break;
+                    case 2: Chapter2(c); break;
+                    case 3: Chapter3(c); break;
+                    case 4: Chapter4(c); break;
+                    case 5: Chapter5(c); break;
+                    default: Chapter6(c); break;
+                }
             }
+            finally { _campaignLoot = false; }
 
             var flow = new GameObject("FlowPath").AddComponent<FlowPath>();
             for (int i = 0; i < c.flow.Length; i++) Empty(flow.transform, $"P{i:00}", c.flow[i]);
 
             L4DSceneBuilder.BakeNavMesh(c.level.gameObject, $"L4D_Chapter{n}_NavMesh");
             ValidateRoute($"Chapter {n}", c.flow);
+            CheckLoot($"Chapter {n}");
             SpawnZones(n);
             SpawnZoneBuilder.Validate($"Chapter {n}", c.playerStart);
             L4DSceneBuilder.BuildActors(db, c.playerStart, c.playerYaw, true);
@@ -94,8 +111,44 @@ namespace L4D.EditorTools
             info.nextScene = L4DSceneBuilder.ChapterScene(next);
             info.nextTitle = Titles[next - 1];
             TuneDirector(n);
+            if (n == 6) TuneTrainDirector();
 
             L4DSceneBuilder.SaveScene(scene, L4DSceneBuilder.ChapterPath(n));
+        }
+
+        // 보급 집계 + 보급 테이블이 다른 물체에 파묻히지 않았는지 (테이블을 늘렸을 때 벽·차·선반과 겹침 — 경고만)
+        static void CheckLoot(string label)
+        {
+            Physics.SyncTransforms();
+            int guns = 0, melee = 0, medkits = 0, pills = 0, piles = 0, pileUses = 0, tables = 0, throws = 0;
+            foreach (WeaponPickup w in Object.FindObjectsByType<WeaponPickup>(FindObjectsSortMode.None))
+                if (w.weapon != null) { if (w.weapon.melee) melee++; else guns++; }
+            foreach (ItemPickup it in Object.FindObjectsByType<ItemPickup>(FindObjectsSortMode.None))
+            {
+                if (it.item == ItemType.Medkit) medkits++;
+                else if (it.item == ItemType.Pills) pills++;
+                else if (it.item == ItemType.Throwable) throws++;
+            }
+            foreach (AmmoPile a in Object.FindObjectsByType<AmmoPile>(FindObjectsSortMode.None))
+            {
+                piles++;
+                pileUses += a.uses;
+            }
+            var overlaps = new System.Text.StringBuilder();
+            foreach (BoxCollider col in Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+            {
+                string nm = col.gameObject.name;
+                if (col.isTrigger || (nm != "WeaponTable" && nm != "ItemTable" && nm != "GearTable")) continue;
+                tables++;
+                Transform t = col.transform;
+                Vector3 half = Vector3.Scale(col.size, t.lossyScale) * 0.5f - new Vector3(0.04f, 0.04f, 0.04f);
+                foreach (Collider o in Physics.OverlapBox(t.TransformPoint(col.center), half, t.rotation, ~0, QueryTriggerInteraction.Ignore))
+                    if (o != col && !(o is TerrainCollider))
+                        overlaps.Append($" {nm}@({t.position.x:F1},{t.position.z:F1})↔{o.name}");
+            }
+            Debug.Log($"[L4D] {label} 보급: 총 {guns} · 근접 {melee} · 구급상자 {medkits} · 진통제 {pills} · 탄약 더미 {piles}개({pileUses}회) · 투척물 {throws} · 테이블 {tables}" +
+                      (overlaps.Length == 0 ? " · 겹침 없음" : ""));
+            if (overlaps.Length > 0) Debug.LogWarning($"[L4D] {label} 보급 테이블 겹침:{overlaps}");
         }
 
         // 챕터가 진행될수록 조금씩 빡빡하게
@@ -104,9 +157,11 @@ namespace L4D.EditorTools
             var d = Object.FindAnyObjectByType<AIDirector>();
             if (d == null) return;
             d.wandererCount = 12 + (n - 1);
-            d.maxCommons = 30 + (n - 1) * 2;
-            d.mobInterval = new Vector2(Mathf.Max(38f, 50f - n * 3f), Mathf.Max(60f, 80f - n * 4f));
-            d.specialInterval = new Vector2(Mathf.Max(18f, 25f - n * 1.5f), Mathf.Max(30f, 40f - n * 2f));
+            d.maxCommons = 55 + (n - 1) * 3; // 2026-12-01 호드 규모 확대 (30 + 2n → 55 + 3n)
+            // 호드는 포효·이벤트로만 (2026-12-01) — 챕터가 갈수록 포효 쿨다운이 짧고 특수가 자주 섞인다
+            d.roarCooldown = new Vector2(Mathf.Max(24f, 36f - n * 2f), Mathf.Max(36f, 52f - n * 3f));
+            d.commonsPerSpecial = Mathf.Max(12, 19 - n);
+            d.preSpecialMax = 3 + n / 2;
         }
 
         // 이전 단일 캠페인 씬 (L4D_Campaign) 정리
@@ -261,6 +316,26 @@ namespace L4D.EditorTools
             Block(parent, name, x0, z0, x1, z1, y0, h, mat);
             if (!float.IsNaN(faceX)) Windows(parent, m, true, faceX, Mathf.Min(z0, z1), Mathf.Max(z0, z1), h, faceX > (x0 + x1) * 0.5f ? 1f : -1f, Mathf.Max(0f, y0));
             if (!float.IsNaN(faceZ)) Windows(parent, m, false, faceZ, Mathf.Min(x0, x1), Mathf.Max(x0, x1), h, faceZ > (z0 + z1) * 0.5f ? 1f : -1f, Mathf.Max(0f, y0));
+            if (!EnvMeshes.Active || h - y0 < 4f) return;
+            // 건물 장식 (콜라이더 없음): 옥상 처마 돌림 + 창 있는 면의 밑단·층 사이 돌림띠·1층 문
+            float bx0 = Mathf.Min(x0, x1), bx1 = Mathf.Max(x0, x1), bz0 = Mathf.Min(z0, z1), bz1 = Mathf.Max(z0, z1), gy = Mathf.Max(0f, y0);
+            Part(parent, PrimitiveType.Cube, "Cornice", new Vector3((bx0 + bx1) * 0.5f, h - 0.05f, (bz0 + bz1) * 0.5f), new Vector3(bx1 - bx0 + 0.3f, 0.3f, bz1 - bz0 + 0.3f), m.roof);
+            if (!float.IsNaN(faceX)) FacadeTrim(parent, m, true, faceX, bz0, bz1, h, faceX > (x0 + x1) * 0.5f ? 1f : -1f, gy);
+            if (!float.IsNaN(faceZ)) FacadeTrim(parent, m, false, faceZ, bx0, bx1, h, faceZ > (z0 + z1) * 0.5f ? 1f : -1f, gy);
+        }
+
+        // 창 있는 면의 장식: 밑단 띠 · 층 사이 돌림띠 · 세 칸마다 1층 문 (난수를 쓰지 않는다 — 레벨 배치 순서 유지)
+        static void FacadeTrim(Transform parent, Mats m, bool alongZ, float face, float from, float to, float h, float sign, float yStart)
+        {
+            float len = to - from, mid = (from + to) * 0.5f;
+            Vector3 P(float t, float y, float off) => alongZ ? new Vector3(face + sign * off, y, t) : new Vector3(t, y, face + sign * off);
+            Vector3 S(float along, float tall, float deep) => alongZ ? new Vector3(deep, tall, along) : new Vector3(along, tall, deep);
+            Part(parent, PrimitiveType.Cube, "Plinth", P(mid, yStart + 0.3f, 0.03f), S(len, 0.6f, 0.1f), m.concrete);
+            for (float y = yStart + 3f - 1.05f; y < h - 1.5f; y += 3.2f)
+                Part(parent, PrimitiveType.Cube, "StringCourse", P(mid, y, 0.03f), S(len, 0.14f, 0.1f), m.concrete);
+            int bay = 0;
+            for (float t = from + 2f; t < to - 1.5f; t += 3.6f, bay++)
+                if (bay % 3 == 1) Part(parent, PrimitiveType.Cube, "DoorUnit", P(t, yStart + 1.12f, 0.03f), S(1.25f, 2.25f, 0.1f), m.darkWall);
         }
 
         static void Windows(Transform parent, Mats m, bool alongZ, float face, float from, float to, float h, float sign, float yStart = 0f)
@@ -302,7 +377,8 @@ namespace L4D.EditorTools
 
         static void Lamp(Transform parent, Mats m, Vector3 pos, bool lit, bool flicker = false)
         {
-            Box(parent, "LampPole", pos + Vector3.up * 2.75f, new Vector3(0.18f, 5.5f, 0.18f), m.pole);
+            GameObject pole = Box(parent, "LampPole", pos + Vector3.up * 2.75f, new Vector3(0.18f, 5.5f, 0.18f), m.pole);
+            EnvMeshes.MakeLampPost(pole, lit ? m.windowLit : m.window);
             if (!lit) return;
             PointLight(parent, "LampLight", pos + Vector3.up * 5.3f, new Color(1f, 0.78f, 0.5f), 14f, 3f, flicker, flicker);
         }
@@ -349,6 +425,7 @@ namespace L4D.EditorTools
             barrel.transform.localScale = new Vector3(0.6f, 0.5f, 0.6f);
             barrel.GetComponent<Renderer>().sharedMaterial = m.barrel;
             barrel.isStatic = true;
+            EnvMeshes.MakeDrum(barrel);
             Part(parent, PrimitiveType.Sphere, "Fire", pos + Vector3.up * 1.05f, new Vector3(0.5f, 0.35f, 0.5f), m.fire)
                 .GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Light l = PointLight(parent, "FireLight", pos + Vector3.up * 1.6f, new Color(1f, 0.55f, 0.2f), 9f, 3.5f);
@@ -376,9 +453,10 @@ namespace L4D.EditorTools
             root.SetParent(parent, false);
             root.localPosition = pos;
             root.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            Box(root, "Trailer", new Vector3(0f, 1.9f, -1.6f), new Vector3(2.5f, 3f, 8f), trailer);
-            Box(root, "Cab", new Vector3(0f, 1.3f, 3.6f), new Vector3(2.4f, 2.4f, 2.4f), m.carGray);
-            Part(root, PrimitiveType.Cube, "Windshield", new Vector3(0f, 1.9f, 4.82f), new Vector3(2.1f, 0.9f, 0.05f), m.glass);
+            GameObject box = Box(root, "Trailer", new Vector3(0f, 1.9f, -1.6f), new Vector3(2.5f, 3f, 8f), trailer);
+            GameObject cab = Box(root, "Cab", new Vector3(0f, 1.3f, 3.6f), new Vector3(2.4f, 2.4f, 2.4f), m.carGray);
+            if (EnvMeshes.Active) EnvMeshes.MakeTruck(box, cab, m.glass); // 두 상자는 콜라이더 그대로, 보이는 건 짐칸·운전석 메시
+            else Part(root, PrimitiveType.Cube, "Windshield", new Vector3(0f, 1.9f, 4.82f), new Vector3(2.1f, 0.9f, 0.05f), m.glass);
         }
 
         // 컨테이너 (길이 방향 = yaw 0 이면 z)
@@ -410,8 +488,6 @@ namespace L4D.EditorTools
         static void Hint(Transform parent, Vector3 center, Vector3 size, string message) =>
             ZoneGet<HintZone>(parent, "Hint", center, size).message = message;
 
-        static void Pickup(Transform parent, WeaponData data, Vector3 pos) => L4DSceneBuilder.Pickup(parent, data, pos);
-
         static void AmmoPile(Transform parent, Mats m, Vector3 pos)
         {
             var pile = new GameObject("AmmoPile") { layer = Layers.Interactable };
@@ -421,7 +497,9 @@ namespace L4D.EditorTools
             trigger.isTrigger = true;
             trigger.center = new Vector3(0f, 0.4f, 0f);
             trigger.size = new Vector3(1.4f, 0.8f, 1.2f);
-            pile.AddComponent<AmmoPile>().prompt = "탄약 보충";
+            var ap = pile.AddComponent<AmmoPile>();
+            ap.prompt = "탄약 보충";
+            if (_campaignLoot) ap.uses = CampaignAmmoUses;
             Material ammo = Mat("AmmoBox", new Color(0.28f, 0.33f, 0.2f));
             Box(pile.transform, "Crate", new Vector3(0f, 0.25f, 0f), new Vector3(0.9f, 0.5f, 0.6f), ammo, 10f);
             Box(pile.transform, "CrateTop", new Vector3(0.05f, 0.62f, 0.02f), new Vector3(0.6f, 0.24f, 0.4f), ammo, -15f);
@@ -433,7 +511,7 @@ namespace L4D.EditorTools
             float len = Mathf.Max(1.6f, weapons.Length * 0.85f + 0.5f);
             Box(parent, "WeaponTable", pos + new Vector3(0f, 0.45f, 0f), new Vector3(1f, 0.9f, len), m.table);
             for (int i = 0; i < weapons.Length; i++)
-                Pickup(parent, weapons[i], pos + new Vector3(0f, 0.97f, -len * 0.5f + 0.6f + i * 0.85f));
+                L4DSceneBuilder.Pickup(parent, weapons[i], pos + new Vector3(0f, 0.97f, -len * 0.5f + 0.6f + i * 0.85f), _campaignLoot ? 1 : -1);
         }
 
         // 장비 테이블 (z 방향으로 늘어놓음): 방탄복·가방·벨트 줍기 — 착용하면 끼던 장비를 그 자리에 내려놓는다 (GearPickup)
@@ -459,12 +537,20 @@ namespace L4D.EditorTools
             GearTable(t, m, Vector3.zero, db, ids);
         }
 
-        static void ItemTable(Transform parent, Mats m, Vector3 pos, params ItemType[] items)
+        static void ItemTable(Transform parent, Mats m, Vector3 pos, params ItemType[] items) => ItemTable(parent, m, pos, items, null);
+
+        // 의약품 + 투척물: 투척물은 같은 칸 옆자리 (테이블 길이는 그대로 — 벽·선반과 겹치지 않게)
+        static void ItemTable(Transform parent, Mats m, Vector3 pos, ItemType[] items, params ThrowableType[] throws)
         {
-            float len = Mathf.Max(1.2f, items.Length * 0.8f + 0.4f);
+            int n = Mathf.Max(items.Length, throws != null ? throws.Length : 0);
+            float len = Mathf.Max(1.2f, n * 0.8f + 0.4f);
+            bool two = throws != null && throws.Length > 0;
             Box(parent, "ItemTable", pos + new Vector3(0f, 0.45f, 0f), new Vector3(1f, 0.9f, len), m.table);
             for (int i = 0; i < items.Length; i++)
-                L4DSceneBuilder.Item(parent, items[i], pos + new Vector3(0f, 0.9f, -len * 0.5f + 0.5f + i * 0.8f), 1);
+                L4DSceneBuilder.Item(parent, items[i], pos + new Vector3(two ? -0.22f : 0f, 0.9f, -len * 0.5f + 0.5f + i * 0.8f), 1);
+            if (two)
+                for (int i = 0; i < throws.Length; i++)
+                    L4DSceneBuilder.Throwable(parent, throws[i], pos + new Vector3(0.25f, 0.9f, -len * 0.5f + 0.5f + i * 0.8f), 1);
         }
 
         // ---------------- Saferooms ----------------
@@ -533,13 +619,14 @@ namespace L4D.EditorTools
             Reverb(c, "StartSaferoom", center, 3.5f, 6f, AudioReverbPreset.Room);
         }
 
-        // 도착 세이프룸 (남쪽 문, 열린 채 시작): 구급상자 4 + 탄약. 모두 들어와 문을 닫으면 클리어
+        // 도착 세이프룸 (남쪽 문, 열린 채 시작): 구급상자 4 + 진통제 2 + 탄약. 모두 들어와 문을 닫으면 클리어
         static void EndRoom(Ctx c, float x0, float z0, float x1, float z1, float doorX0, float doorX1, float y = 0f)
         {
             SaferoomDoor door = Room(c.level, c.dyn, c.m, "EndSaferoom", x0, z0, x1, z1, false, doorX0, doorX1, 100f, true, y);
             Transform props = new GameObject("EndSaferoom_Props").transform;
             props.SetParent(c.level, false);
-            ItemTable(props, c.m, new Vector3(x1 - 0.8f, y, (z0 + z1) * 0.5f + 0.4f), ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit);
+            ItemTable(props, c.m, new Vector3(x1 - 0.8f, y, (z0 + z1) * 0.5f + 0.4f),
+                ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, c.m, new Vector3(x0 + 1f, y, z1 - 1.5f));
 
             var zoneGo = new GameObject("EndSaferoomZone") { layer = 2 };

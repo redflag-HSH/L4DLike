@@ -14,20 +14,24 @@ namespace L4D.EditorTools
     //   목표: A 발전기 가동(홀드 4초 → 패닉) / B 교회 중계기 업로드(방어 45초) / C 급수탑 안테나 정렬(홀드 8초)
     public static partial class CampaignBuilder
     {
-        // 크기는 빌드마다 정한다 (오픈 미션 = 아래 기본값, PVP 배틀로얄 = 바깥 고리까지 넓힘 — SetFieldSize)
+        // 크기는 빌드마다 정한다 (SetFieldSize — 지금은 오픈 미션·모닥불 모두 아래 기본값)
         static float FieldHalf = 160f, PlayHalf = 140f;
         const float FieldHeight = 40f;
         static int HeightRes = 257, AlphaRes = 512;
-        // PVP 배틀로얄: 가운데 = 오픈 미션 지도 그대로, 바깥 고리에 거점·도로·숲을 더 (CampaignBuilder.BattleRoyaleOuter)
-        static bool _brOuter;
+        // 오픈 필드 맵 변형 (2026-11-06): 0 외곽 농촌 지대 · 1 산간 벌목장 · 2 사막 정유 기지 — 같은 빌더 위에 지형·거점·식생·조명을 맵마다
+        //   (CampaignBuilder.FieldLogging / .FieldDesert). 오픈 미션이 쓰고, 모닥불(PVP)이 벌목장을 설원으로 바꿔 쓴다 (CampaignBuilder.Holdout)
+        static int _fieldMap;
+        public static readonly string[] FieldMapNames = { "외곽 농촌 지대", "산간 벌목장", "사막 정유 기지" };
+        static readonly int[] FieldSeeds = { 77, 1213, 4021 };
+        // 씬·에셋 이름 뒤에 붙는 번호 (농촌 = 없음, 벌목장 = 2, 사막 = 3)
+        static string FieldSuffix(int map) => map <= 0 ? "" : (map + 1).ToString();
 
-        static void SetFieldSize(float fieldHalf, float playHalf, int heightRes, int alphaRes, bool outer)
+        static void SetFieldSize(float fieldHalf, float playHalf, int heightRes, int alphaRes)
         {
             FieldHalf = fieldHalf;
             PlayHalf = playHalf;
             HeightRes = heightRes;
             AlphaRes = alphaRes;
-            _brOuter = outer;
         }
 
         struct Pad
@@ -41,6 +45,7 @@ namespace L4D.EditorTools
             public Vector2[] pts;
             public float half;
             public bool dirt;
+            public bool poles; // 길가 전봇대 (새 맵 — 농촌은 동서 도로 규칙)
         }
 
         class Field
@@ -54,17 +59,53 @@ namespace L4D.EditorTools
         }
 
         static Field _f;
-        // 지형 데이터 에셋 이름 — 씬마다 따로 (같은 경로를 지우고 다시 만들면 다른 씬의 지형이 바뀐다). PVP 배틀로얄이 바꿔 부른다
+        // 지형 데이터 에셋 이름 — 씬마다 따로 (같은 경로를 지우고 다시 만들면 다른 씬의 지형이 바뀐다). 모닥불이 바꿔 부른다
         static string _terrainAsset = "L4D_OpenField_TerrainData";
-        // 이번 빌드에서 지은 집 (루트, 폭, 깊이) — PVP 배틀로얄이 실내 전리품을 놓는다
+        // 이번 빌드에서 지은 집 (루트, 폭, 깊이) — 모닥불이 실내 전리품을 놓는다
         static readonly List<(Transform root, float w, float d)> _houses = new List<(Transform, float, float)>();
+        // 집마다 문 자리 (문 x · 폭 · 깊이 · 높이) — LockHouse 가 그 출입구에 열쇠 문을 단다
+        static readonly Dictionary<Transform, (float doorX, float doorW, float d, float h)> _houseDoors = new Dictionary<Transform, (float, float, float, float)>();
 
         [MenuItem("L4DLike/Build Open Mission (외곽 농촌 지대)", priority = 6)]
-        public static void BuildOpenField()
+        public static void BuildOpenField() => BuildOpenFieldMap(0);
+
+        [MenuItem("L4DLike/Build Open Mission 2 (산간 벌목장)", priority = 6)]
+        public static void BuildOpenField2() => BuildOpenFieldMap(1);
+
+        [MenuItem("L4DLike/Build Open Mission 3 (사막 정유 기지)", priority = 6)]
+        public static void BuildOpenField3() => BuildOpenFieldMap(2);
+
+        // 오픈 필드 맵 3개 (오픈 미션) + 모닥불 (~1분)
+        [MenuItem("L4DLike/Build All Field Maps (오픈 미션 × 3 + 모닥불)", priority = 7)]
+        public static void BuildAllFieldMaps()
         {
-            _rng = new System.Random(77);
-            _terrainAsset = "L4D_OpenField_TerrainData";
-            SetFieldSize(160f, 140f, 257, 512, false);
+            for (int m = 0; m < FieldMapNames.Length; m++) BuildOpenFieldMap(m);
+            BuildHoldout();
+        }
+
+        // invoke L4D.EditorTools.CampaignBuilder.BuildFieldNow "mission|holdout|all,맵번호(0~2)|all"
+        public static string BuildFieldNow(string arg)
+        {
+            string[] a = (arg ?? "all,all").Split(',');
+            string kind = a[0].Trim();
+            string which = a.Length > 1 ? a[1].Trim() : "all";
+            for (int m = 0; m < FieldMapNames.Length; m++)
+            {
+                if (which != "all" && which != m.ToString()) continue;
+                if (kind == "mission" || kind == "all") BuildOpenFieldMap(m);
+            }
+            if (kind == "holdout" || kind == "all") BuildHoldout();
+            return $"built {kind} {which}";
+        }
+
+        public static void BuildOpenFieldMap(int map)
+        {
+            _fieldMap = Mathf.Clamp(map, 0, FieldMapNames.Length - 1);
+            string sfx = FieldSuffix(_fieldMap);
+            _rng = new System.Random(FieldSeeds[_fieldMap]);
+            _terrainAsset = $"L4D_OpenField{sfx}_TerrainData";
+            SetFieldSize(160f, 140f, 257, 512);
+            _snow = false;
             GameDatabase db = L4DSceneBuilder.BeginScene(out Scene scene);
             _sounds = db.sounds;
             var c = new Ctx
@@ -78,21 +119,38 @@ namespace L4D.EditorTools
             };
             OpenFieldLevel(c);
 
-            L4DSceneBuilder.BakeNavMesh(c.level.gameObject, "L4D_OpenField_NavMesh", 0.25f);
-            ValidateRoute("OpenField", c.flow);
-            OpenFieldSpawnZones();
-            SpawnZoneBuilder.Validate("OpenField", c.playerStart);
-            OpenFieldPatrols();
-            ValidatePatrols("OpenField", c.playerStart);
+            L4DSceneBuilder.BakeNavMesh(c.level.gameObject, $"L4D_OpenField{sfx}_NavMesh", 0.25f);
+            ValidateRoute("OpenField" + sfx, c.flow);
+            FieldSpawnZones(_fieldMap);
+            SpawnZoneBuilder.Validate("OpenField" + sfx, c.playerStart);
+            FieldPatrols(_fieldMap);
+            ValidatePatrols("OpenField" + sfx, c.playerStart);
             L4DSceneBuilder.BuildActors(db, c.playerStart, c.playerYaw, true);
 
-            // MW3 식 시작 장비 (권총 + 슬롯별 주무기), 목표 HUD, 넓은 필드용 디렉터
+            // 시작 장비 = 권총만 (2026-12-01 사용자 요청 — 예전엔 슬롯별 주무기 SMG·샷건·소총·SMG, 이제 주무기는 맵에서 줍는다), 목표 HUD, 넓은 필드용 디렉터
             var spawn = Object.FindAnyObjectByType<TeamSpawn>();
-            spawn.startPrimary = new[] { db.smg, db.pumpShotgun, db.assaultRifle, db.smg };
+            spawn.startPrimary = new WeaponData[4];
             Object.FindAnyObjectByType<HUD>().gameObject.AddComponent<MissionHUD>();
             TuneOpenFieldDirector();
 
-            L4DSceneBuilder.SaveScene(scene, L4DSceneBuilder.OpenFieldPath);
+            // 로비 미리보기 (들판 맵 — Field_Minimap / Field2 / Field3)
+            Physics.SyncTransforms();
+            BakeMinimap(new Vector2(-PlayHalf, -PlayHalf), PlayHalf * 2f, $"Field{sfx}_Minimap");
+            L4DSceneBuilder.SaveScene(scene, L4DSceneBuilder.OpenFieldPaths[_fieldMap]);
+        }
+
+        static void FieldSpawnZones(int map)
+        {
+            if (map == 1) LoggingSpawnZones();
+            else if (map == 2) DesertSpawnZones();
+            else OpenFieldSpawnZones();
+        }
+
+        static void FieldPatrols(int map)
+        {
+            if (map == 1) LoggingPatrols();
+            else if (map == 2) DesertPatrols();
+            else OpenFieldPatrols();
         }
 
         static void TuneOpenFieldDirector()
@@ -100,27 +158,33 @@ namespace L4D.EditorTools
             var d = Object.FindAnyObjectByType<AIDirector>();
             if (d == null) return;
             d.wandererCount = 14;
-            d.maxCommons = 40;
+            d.maxCommons = 70;
             d.wandererMinDistance = 30f;
             d.wandererMaxDistance = 65f;
             d.despawnDistance = 110f; // 거점 둥지(80m에서 생성)가 바로 회수되지 않게
-            d.mobInterval = new Vector2(70f, 110f);
+            d.roarCooldown = new Vector2(45f, 70f);
+            d.roarMobMaxDistance = 50f;
             d.mobMinDistance = 25f;
             d.mobMaxDistance = 45f;
             d.mobAheadBias = 0f;
-            d.specialInterval = new Vector2(30f, 50f);
+            d.preSpecialMax = 5;
         }
 
         // ---------------- Level ----------------
 
         static void OpenFieldLevel(Ctx c)
         {
-            // 흐린 해 질 녘, 넓은 시야 (안개는 100m 너머를 지운다)
-            Lighting(new Color(1f, 0.8f, 0.64f), 1.25f, new Vector3(18f, -58f, 0f),
-                new Color(0.52f, 0.53f, 0.58f), new Color(0.4f, 0.38f, 0.36f), new Color(0.17f, 0.15f, 0.12f), new Color(0.5f, 0.49f, 0.48f), 0.0105f);
+            if (_fieldMap == 1 && _snow) SnowLighting();
+            else if (_fieldMap == 1) LoggingLighting();
+            else if (_fieldMap == 2) DesertLighting();
+            else
+                // 흐린 해 질 녘, 넓은 시야 (안개는 100m 너머를 지운다)
+                Lighting(new Color(1f, 0.8f, 0.64f), 1.25f, new Vector3(18f, -58f, 0f),
+                    new Color(0.52f, 0.53f, 0.58f), new Color(0.4f, 0.38f, 0.36f), new Color(0.17f, 0.15f, 0.12f), new Color(0.5f, 0.49f, 0.48f), 0.0105f);
 
             _f = new Field { sx = Rand(0f, 500f), sz = Rand(0f, 500f) };
             _houses.Clear();
+            _houseDoors.Clear();
             FieldMats(_f);
             DefineLayout(_f);
             BuildTerrain(c, _f);
@@ -139,38 +203,55 @@ namespace L4D.EditorTools
 
             Transform mission = new GameObject("Mission").transform;
             var om = mission.gameObject.AddComponent<OpenMission>();
-            om.title = "외곽 농촌 지대";
+            om.title = FieldMapNames[_fieldMap];
             om.briefing = "목표 3곳(화면 마커)을 아무 순서로 완료해 구조 헬기를 불러라";
 
             Insertion(c, props);
-            MissionObjective genA = Farm(c, props);
-            MissionObjective relayB = Village(c, props);
-            MissionObjective antennaC = WaterTower(c, props);
-            GasStation(c, props);
-            CommStation(c, props);
-            CrashSite(c, props);
-            FinaleController extraction = LandingZone(c, props, out Transform lzMarker);
+            MissionObjective genA, relayB, antennaC;
+            FinaleController extraction;
+            Transform lzMarker;
+            if (_fieldMap == 1) LoggingOutposts(c, props, out genA, out relayB, out antennaC, out extraction, out lzMarker);
+            else if (_fieldMap == 2) DesertOutposts(c, props, out genA, out relayB, out antennaC, out extraction, out lzMarker);
+            else
+            {
+                genA = Farm(c, props);
+                relayB = Village(c, props);
+                antennaC = WaterTower(c, props);
+                GasStation(c, props);
+                CommStation(c, props);
+                CrashSite(c, props);
+                extraction = LandingZone(c, props, out lzMarker);
+            }
 
             om.objectives = new[] { genA, relayB, antennaC };
             om.extraction = extraction;
             om.extractionPoint = lzMarker;
 
-            if (_brOuter) OuterRing(c, props);
             RoadsideClutter(c, props);
             Nature(c, nature);
+            FieldMounted(c, relayB, lzMarker); // 거치 무기 (배틀로얄은 StripMission 이 걷어냄)
 
             // 경로 검증: 출발 → 각 목표 → 착륙장 → 통신 기지
-            c.flow = new[]
+            c.flow = _fieldMap == 1 ? LoggingFlow() : _fieldMap == 2 ? DesertFlow() : new[]
             {
                 G(0f, -122f), G(-74f, -77f), G(96f, -45f), G(24f, 20f), G(-99f, 19f), G(-40f, 108f), G(56f, 98f),
             };
-            if (_brOuter) c.flow = c.flow.Concat(OuterFlow()).ToArray();
         }
 
         // ---------------- Layout / terrain ----------------
 
         static void DefineLayout(Field f)
         {
+            if (_fieldMap == 1)
+            {
+                LoggingLayout(f);
+                return;
+            }
+            if (_fieldMap == 2)
+            {
+                DesertLayout(f);
+                return;
+            }
             void P(float x, float z, float r) => f.pads.Add(new Pad { c = new Vector2(x, z), r = r, h = SmoothH(x, z) });
             P(0f, -122f, 16f);   // 출발
             P(24f, 20f, 15f);    // 주유소
@@ -196,7 +277,6 @@ namespace L4D.EditorTools
             R(2.4f, true, -12f, 104f, -28f, 107f);                            // 착륙장 진입
             R(2.4f, true, -4f, -62f, -30f, -66f, -56f, -72f, -68f, -74f);     // 급수탑 오르막
 
-            if (_brOuter) DefineOuterLayout(f);
             f.plots.Add(new Rect(98f, -40f, 28f, 20f));
             f.plots.Add(new Rect(103f, -90f, 24f, 24f));
             f.plots.Add(new Rect(50f, -99f, 22f, 16f));
@@ -224,9 +304,9 @@ namespace L4D.EditorTools
         // 큰 기복만 (도로/거점 높이 기준)
         static float SmoothH(float x, float z)
         {
-            float h = 6f + 4.5f * Fbm(x, z, 130f, 2);
-            h += Bump(x, z, -78f, -74f, 48f, 10f) + Bump(x, z, 58f, 104f, 42f, 8f) + Bump(x, z, -125f, 70f, 40f, 6f) + Bump(x, z, 125f, 40f, 35f, 5f);
-            if (_brOuter) h += OuterBumps(x, z);
+            float h = _fieldMap == 1 ? LoggingRelief(x, z) : _fieldMap == 2 ? DesertRelief(x, z)
+                : 6f + 4.5f * Fbm(x, z, 130f, 2) +
+                  Bump(x, z, -78f, -74f, 48f, 10f) + Bump(x, z, 58f, 104f, 42f, 8f) + Bump(x, z, -125f, 70f, 40f, 6f) + Bump(x, z, 125f, 40f, 35f, 5f);
             float e = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) - (PlayHalf - 2f);
             if (e > 0f) h += 14f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(e / 20f));
             return h;
@@ -234,7 +314,8 @@ namespace L4D.EditorTools
 
         static float GroundH(float x, float z)
         {
-            float h = SmoothH(x, z) + 1.4f * Fbm(x, z, 36f, 3, 300f, -200f);
+            float detail = _fieldMap == 1 ? 2.1f : _fieldMap == 2 ? 0.9f : 1.4f; // 잔 기복 (벌목장 = 거친 산비탈, 사막 = 모래 물결)
+            float h = SmoothH(x, z) + detail * Fbm(x, z, 36f, 3, 300f, -200f);
             float d = RoadDistance(x, z, out Vector2 cp, out _);
             if (d < 13f) h = Mathf.Lerp(h, SmoothH(cp.x, cp.y), 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4f, 13f, d)));
             var p2 = new Vector2(x, z);
@@ -281,12 +362,30 @@ namespace L4D.EditorTools
             for (int xi = 0; xi < HeightRes; xi++)
                 heights[zi, xi] = Mathf.Clamp01(GroundH(-FieldHalf + xi * step, -FieldHalf + zi * step) / FieldHeight);
 
-            TerrainLayer[] layers =
+            // 레이어 순서는 맵마다 같은 역할: 바탕 / 마른 바탕(잡음) / 흙(밭·거점·흙길) / 아스팔트. 이름이 맵마다 달라야 다른 씬 지형 색이 안 바뀐다
+            TerrainLayer[] layers = _snow ? SnowLayers(dir) : _fieldMap switch
             {
-                Layer(dir, "Grass", new Color(0.26f, 0.32f, 0.16f), 9f),
-                Layer(dir, "DryGrass", new Color(0.42f, 0.38f, 0.22f), 9f),
-                Layer(dir, "Dirt", new Color(0.36f, 0.29f, 0.21f), 6f),
-                Layer(dir, "Asphalt", new Color(0.2f, 0.2f, 0.21f), 5f),
+                1 => new[]
+                {
+                    Layer(dir, "Pine_Moss", new Color(0.2f, 0.27f, 0.15f), 8f),
+                    Layer(dir, "Pine_Needles", new Color(0.33f, 0.24f, 0.15f), 7f),
+                    Layer(dir, "Pine_Dirt", new Color(0.3f, 0.25f, 0.2f), 6f),
+                    Layer(dir, "Asphalt", new Color(0.2f, 0.2f, 0.21f), 5f),
+                },
+                2 => new[]
+                {
+                    Layer(dir, "Desert_Sand", new Color(0.66f, 0.52f, 0.34f), 10f),
+                    Layer(dir, "Desert_Pale", new Color(0.74f, 0.64f, 0.47f), 12f),
+                    Layer(dir, "Desert_Gravel", new Color(0.5f, 0.41f, 0.32f), 6f),
+                    Layer(dir, "Desert_Asphalt", new Color(0.27f, 0.26f, 0.25f), 5f),
+                },
+                _ => new[]
+                {
+                    Layer(dir, "Grass", new Color(0.26f, 0.32f, 0.16f), 9f),
+                    Layer(dir, "DryGrass", new Color(0.42f, 0.38f, 0.22f), 9f),
+                    Layer(dir, "Dirt", new Color(0.36f, 0.29f, 0.21f), 6f),
+                    Layer(dir, "Asphalt", new Color(0.2f, 0.2f, 0.21f), 5f),
+                },
             };
             var alpha = new float[AlphaRes, AlphaRes, layers.Length];
             float astep = FieldHalf * 2f / AlphaRes;
@@ -307,7 +406,8 @@ namespace L4D.EditorTools
                 }
                 foreach (Rect r in f.plots)
                     if (r.Contains(new Vector2(x, z))) dirt = 1f;
-                float dry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.7f, Mathf.PerlinNoise(f.sx * 2f + x / 24f, f.sz * 2f + z / 24f)));
+                float dryFrom = _fieldMap == 1 ? 0.38f : 0.45f;
+                float dry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(dryFrom, dryFrom + 0.25f, Mathf.PerlinNoise(f.sx * 2f + x / 24f, f.sz * 2f + z / 24f)));
                 float grass = (1f - asphalt) * (1f - dirt);
                 alpha[zi, xi, 0] = grass * (1f - dry);
                 alpha[zi, xi, 1] = grass * dry;
@@ -475,6 +575,24 @@ namespace L4D.EditorTools
             f.crop = Mat("F_Crop", new Color(0.36f, 0.4f, 0.16f));
             f.plaster = Mat("F_Plaster", new Color(0.6f, 0.56f, 0.48f));
             f.steel = Mat("F_Steel", new Color(0.45f, 0.47f, 0.48f), 0.5f, 0.6f);
+            // 맵별 식생·바위 (이름이 달라야 다른 맵 머티리얼 색이 안 바뀐다)
+            if (_fieldMap == 1)
+            {
+                f.trunk = Mat("F2_Trunk", new Color(0.22f, 0.15f, 0.1f));
+                f.leafA = Mat("F2_LeafA", new Color(0.1f, 0.2f, 0.12f));
+                f.leafB = Mat("F2_LeafB", new Color(0.13f, 0.23f, 0.13f));
+                f.leafC = Mat("F2_LeafC", new Color(0.18f, 0.24f, 0.12f));
+                f.rock = Mat("F2_Rock", new Color(0.36f, 0.37f, 0.37f), 0.2f);
+            }
+            else if (_fieldMap == 2)
+            {
+                f.trunk = Mat("F3_DeadWood", new Color(0.36f, 0.32f, 0.27f));
+                f.leafA = Mat("F3_Shrub", new Color(0.33f, 0.33f, 0.2f));
+                f.leafB = Mat("F3_ShrubDry", new Color(0.45f, 0.4f, 0.25f));
+                f.leafC = Mat("F3_Cactus", new Color(0.2f, 0.32f, 0.18f));
+                f.rock = Mat("F3_Rock", new Color(0.6f, 0.4f, 0.28f), 0.15f);
+            }
+            if (_snow) SnowMats(f); // 모닥불 (설원 벌목장)
         }
 
         // ---------------- Building helpers ----------------
@@ -494,6 +612,7 @@ namespace L4D.EditorTools
         {
             Transform r = Root(parent, name, pos, yaw);
             _houses.Add((r, w, d));
+            _houseDoors[r] = (doorX, doorW, d, h);
             const float t = 0.25f, y0 = 0.1f;
             Box(r, "Foundation", new Vector3(0f, -0.5f, 0f), new Vector3(w + 0.5f, 1.2f, d + 0.5f), _f.stone);
             Box(r, "WallBack", new Vector3(0f, y0 + h * 0.5f, -d * 0.5f + t * 0.5f), new Vector3(w, h, t), wall);
@@ -529,6 +648,22 @@ namespace L4D.EditorTools
                 for (float z = -d * 0.5f + 1.6f; z < d * 0.5f - 1f; z += 2.8f)
                 for (int s = -1; s <= 1; s += 2)
                     Part(r, PrimitiveType.Cube, "Window", new Vector3(s * (w * 0.5f + 0.02f), y0 + 1.6f, z), new Vector3(0.06f, 1.1f, 1.1f), CreateMatsWindow());
+            }
+            if (EnvMeshes.Active)
+            {
+                // 장식 (콜라이더 없음): 문틀 · 처마 끝 물받이 선 · 굴뚝 (집 크기로 정한 자리 — 난수 안 씀)
+                float fzo = d * 0.5f + 0.03f;
+                Part(r, PrimitiveType.Cube, "DoorFrame", new Vector3(doorX - doorW * 0.5f - 0.06f, y0 + doorH * 0.5f, fzo), new Vector3(0.12f, doorH, 0.12f), roof);
+                Part(r, PrimitiveType.Cube, "DoorFrame", new Vector3(doorX + doorW * 0.5f + 0.06f, y0 + doorH * 0.5f, fzo), new Vector3(0.12f, doorH, 0.12f), roof);
+                Part(r, PrimitiveType.Cube, "DoorFrame", new Vector3(doorX, y0 + doorH + 0.06f, fzo), new Vector3(doorW + 0.24f, 0.12f, 0.12f), roof);
+                for (int s = -1; s <= 1; s += 2)
+                    Part(r, PrimitiveType.Cube, "Fascia", new Vector3(0f, top + 0.02f, s * (half - 0.02f)), new Vector3(w + 0.66f, 0.12f, 0.1f), roof);
+                if (windows && w >= 5f)
+                {
+                    float cx = w * 0.26f, cz = -d * 0.18f, ridge = top + half * Mathf.Tan(a);
+                    Part(r, PrimitiveType.Cube, "Chimney", new Vector3(cx, ridge - 0.25f, cz), new Vector3(0.6f, 1.5f, 0.6f), _f.stone);
+                    Part(r, PrimitiveType.Cube, "ChimneyCap", new Vector3(cx, ridge + 0.54f, cz), new Vector3(0.74f, 0.1f, 0.74f), roof);
+                }
             }
             return r;
         }
@@ -574,6 +709,7 @@ namespace L4D.EditorTools
             go.transform.localScale = new Vector3(1.4f, 0.7f, 1.4f);
             go.GetComponent<Renderer>().sharedMaterial = _f.hay;
             go.isStatic = true;
+            EnvMeshes.MakeHayRoll(go);
         }
 
         // 깜빡이는 경고등 (작동 표시용, 발광 구 + 점광원)
@@ -656,10 +792,26 @@ namespace L4D.EditorTools
             ItemTable(t, m, Vector3.zero, items);
         }
 
+        static void LocalItems(Transform root, Mats m, Vector3 local, float yaw, ItemType[] items, params ThrowableType[] throws)
+        {
+            Transform t = Root(root, "ItemRoot", root.TransformPoint(local), root.eulerAngles.y + yaw);
+            ItemTable(t, m, Vector3.zero, items, throws);
+        }
+
         static void LocalGear(Transform root, Ctx c, Vector3 local, float yaw, params string[] ids)
         {
             Transform t = Root(root, "GearRoot", root.TransformPoint(local), root.eulerAngles.y + yaw);
             GearTable(t, c.m, Vector3.zero, c.db, ids);
+        }
+
+        // 열쇠 기믹: 집의 출입구에 열쇠로 잠긴 문 (House 와 같은 문 높이·자리, 바깥으로 열림)
+        static SaferoomDoor LockHouse(Ctx c, Transform house, byte key, Material doorMat)
+        {
+            if (!_houseDoors.TryGetValue(house, out var info)) return null;
+            const float t = 0.25f, y0 = 0.1f;
+            float doorH = info.doorW > 2.5f ? Mathf.Min(info.h - 0.4f, 4.2f) : Mathf.Min(info.h - 0.3f, 2.3f);
+            Vector3 center = c.dyn.InverseTransformPoint(house.TransformPoint(new Vector3(info.doorX, y0, info.d * 0.5f - t * 0.5f)));
+            return KeyFactory.Door(c.dyn, house.name + "_Door", center, house.eulerAngles.y, info.doorW, doorH, doorMat, key);
         }
 
         static void LocalAmmo(Transform root, Mats m, Vector3 local)
@@ -683,9 +835,10 @@ namespace L4D.EditorTools
             Sandbags(r, new Vector3(-12f, 0f, 3f), 80f, 5f);
             Sandbags(r, new Vector3(13f, 0f, 4f), -80f, 5f);
             LocalAmmo(r, c.m, new Vector3(-4.5f, 0f, 1.5f));
-            LocalItems(r, c.m, new Vector3(-4.5f, 0f, -2.5f), 0f, ItemType.Pills, ItemType.Pills, ItemType.Medkit, ItemType.Medkit);
+            LocalItems(r, c.m, new Vector3(-4.5f, 0f, -2.5f), 0f, new[] { ItemType.Pills, ItemType.Pills, ItemType.Medkit, ItemType.Medkit },
+                ThrowableType.Frag, ThrowableType.Smoke, ThrowableType.Molotov, ThrowableType.PipeBomb);
             LocalTable(r, c.m, new Vector3(4.2f, 0f, 3.5f), 0f, c.db.huntingRifle, c.db.fireAxe, c.db.baseballBat);
-            LocalGear(r, c, new Vector3(4.2f, 0f, -2.5f), 0f, "Armor_Light", "Armor_AmmoRig", "Belt_Sidearm", "Belt_Sidearm", "Backpack_Small");
+            LocalGear(r, c, new Vector3(4.2f, 0f, -2.5f), 0f, "Armor_Light", "Armor_AmmoRig", "Belt_Sidearm", "Belt_Sidearm", "Backpack_General");
             Lamp(r, c.m, new Vector3(0f, 0f, 6f), true);
 
             c.playerStart = o + new Vector3(0f, 0.05f, -1f);
@@ -800,6 +953,13 @@ namespace L4D.EditorTools
             LocalTable(roots[3], c.m, new Vector3(2.6f, 0.1f, -1.4f), 0f, c.db.pumpShotgun, c.db.machete);
             LocalItems(roots[4], c.m, new Vector3(2.4f, 0.1f, -1.6f), 0f, ItemType.Pills);
             LocalAmmo(roots[5], c.m, new Vector3(-2.4f, 0.1f, -1.4f));
+            // 열쇠 기믹: 서쪽 끝 집은 파란 열쇠로 잠김 (열쇠 = 남쪽 추락 헬기 옆) — 안에 소총·헌팅 라이플·구급상자
+            if (_fieldMap == 0)
+            {
+                LockHouse(c, roots[0], KeyCatalog.Blue, c.m.metal);
+                LocalTable(roots[0], c.m, new Vector3(2.6f, 0.1f, -1.4f), 0f, c.db.assaultRifle, c.db.huntingRifle);
+                LocalItems(roots[0], c.m, new Vector3(-2.4f, 0.1f, -1.6f), 0f, new[] { ItemType.Medkit, ItemType.Medkit }, ThrowableType.Frag);
+            }
 
             // 교회: 본당(문 = 남쪽 도로 쪽) + 뒤쪽 종탑과 안테나
             Transform church = House(props, "Church", new Vector3(-99f, y, 30f), 180f, 9f, 16f, 6f, _f.stone, _f.roofDark, 0f, 1.8f, 45f);
@@ -949,7 +1109,7 @@ namespace L4D.EditorTools
             LocalAmmo(hut, c.m, new Vector3(0f, 0.1f, -1.8f));
             // 좋은 장비 (약탈자가 지키는 마당, 철탑 남쪽)
             Transform gearRoot = Root(props, "CommGear", o + new Vector3(7.5f, 0f, -5f), 0f);
-            GearTable(gearRoot, c.m, Vector3.zero, c.db, "Armor_Heavy", "Armor_Plate", "Belt_Ammo", "Backpack_Tactical");
+            GearTable(gearRoot, c.m, Vector3.zero, c.db, "Armor_Heavy", "Armor_Plate", "Belt_Ammo", "Backpack_Ammo", "Backpack_Weapon");
             Lamp(props, c.m, o + new Vector3(0f, 0f, -13f), true, true);
             // 약탈자 캠프: 좋은 보급을 지키는 적대 인간형 적 (좀비 둥지 대신)
             Camp(c, o + new Vector3(0f, 0f, -2f), HumanFaction.Hostile, 4, 8f, c.db.assaultRifle, c.db.smg, c.db.pumpShotgun, c.db.huntingRifle);
@@ -969,11 +1129,32 @@ namespace L4D.EditorTools
             FireBarrel(props, c.m, o + new Vector3(-3f, 0f, -3f));
             LocalTable(w, c.m, new Vector3(-3.4f, 0f, 3.4f), 90f, c.db.pumpShotgun);
             LocalItems(w, c.m, new Vector3(3.2f, 0f, -2.6f), 0f, ItemType.Medkit);
+            KeyFactory.PlaceKey(w, KeyCatalog.Blue, new Vector3(-1.9f, 0.02f, -1.2f), 20f); // 마을 서쪽 끝 집 열쇠
             Nest(c, o, 6, 10f);
         }
 
         // 헬기 착륙장 (탈출): 콘크리트 패드 + H 표시 + 신호 상자, 피날레(헬기) + 탑승 구역
-        static FinaleController LandingZone(Ctx c, Transform props, out Transform marker)
+        // 거치 무기 (오픈 미션 웨이브 지점): 방어 목표(B) 둘레 빈 바닥에 중기관총 + 착륙장 남쪽 두 모서리에 미니건·자동 유탄발사기 (탈출 호드·탱크)
+        static void FieldMounted(Ctx c, MissionObjective defend, Transform lz)
+        {
+            if (defend != null)
+            {
+                Vector3 d = defend.transform.position;
+                Vector3 spot = MountedGunFactory.FindSpot(d, 5f, 9f, defend.transform.eulerAngles.y, false);
+                Vector3 away = spot - d;
+                away.y = 0f;
+                if (away.sqrMagnitude > 1f) Mounted(c, MountedType.HeavyMG, spot, Mathf.Atan2(away.x, away.z) * Mathf.Rad2Deg, 180f);
+                else Debug.LogWarning($"[L4D] {FieldMapNames[_fieldMap]}: 방어 목표 둘레에 거치 무기 놓을 자리가 없다");
+            }
+            if (lz != null)
+            {
+                Vector3 o = lz.position - Vector3.up * 3f;
+                Mounted(c, MountedType.Minigun, o + new Vector3(-5.5f, 0f, -5.5f), 225f, 180f);
+                Mounted(c, MountedType.Launcher, o + new Vector3(5.5f, 0f, -5.5f), 135f, 180f);
+            }
+        }
+
+        static FinaleController LandingZone(Ctx c, Transform props, out Transform marker, Vector3? approach = null)
         {
             Pad p = _f.pads[6];
             Vector3 o = new Vector3(p.c.x, p.h, p.c.y);
@@ -1001,7 +1182,7 @@ namespace L4D.EditorTools
             finale.waveInterval = 11f;
             finale.vehicleName = "헬기";
             finale.helicopter = true;
-            finale.vehicleApproach = new Vector3(-120f, 60f, 100f);
+            finale.vehicleApproach = approach ?? new Vector3(-120f, 60f, 100f);
             finale.vehicleTravelTime = 16f;
             finale.rescueVehicle = Helicopter(c, o + new Vector3(2f, 0.08f, 2f), 130f);
 
@@ -1030,7 +1211,7 @@ namespace L4D.EditorTools
         static Transform Helicopter(Ctx c, Vector3 pos, float yaw)
         {
             Transform h = Root(c.dyn, "RescueHelicopter", pos, yaw);
-            Part(h, PrimitiveType.Capsule, "Body", new Vector3(0f, 1.8f, 0f), new Vector3(2.4f, 3f, 2.2f), _f.heli, Quaternion.Euler(90f, 0f, 0f));
+            EnvMeshes.MakeHeliBody(Part(h, PrimitiveType.Capsule, "Body", new Vector3(0f, 1.8f, 0f), new Vector3(2.4f, 3f, 2.2f), _f.heli, Quaternion.Euler(90f, 0f, 0f)));
             Part(h, PrimitiveType.Sphere, "Cockpit", new Vector3(0f, 2f, 2.4f), new Vector3(2f, 1.5f, 2.1f), c.m.glass);
             Part(h, PrimitiveType.Cube, "TailBoom", new Vector3(0f, 2.3f, -5.4f), new Vector3(0.55f, 0.6f, 6f), _f.heli);
             Part(h, PrimitiveType.Cube, "TailFin", new Vector3(0f, 3.1f, -8.3f), new Vector3(0.15f, 1.6f, 1f), _f.heli);
@@ -1079,11 +1260,12 @@ namespace L4D.EditorTools
             go.GetComponent<Renderer>().sharedMaterial = _f.rock;
             go.AddComponent<MeshCollider>();
             go.isStatic = true;
+            EnvMeshes.MakeRock(go); // 콜라이더는 구 그대로, 보이는 메시만 울퉁불퉁한 바위로
         }
 
         static void RoadsideClutter(Ctx c, Transform props)
         {
-            (float x, float z, float yaw, bool alarm)[] cars =
+            (float x, float z, float yaw, bool alarm)[] cars = _fieldMap == 1 ? LoggingCars : _fieldMap == 2 ? DesertCars : new[]
             {
                 (-3.5f, -96f, 172f, false), (-8.5f, -56f, 195f, false), (2.5f, -18f, 8f, false), (13f, 44f, 12f, false), (7f, 76f, 160f, false),
                 (-38f, 4f, 95f, false), (-136f, 17f, 92f, false), (46f, 1.5f, 88f, false), (72f, -2.5f, 96f, true), (118f, -5f, 84f, false),
@@ -1093,7 +1275,7 @@ namespace L4D.EditorTools
             // 전봇대 (동서 도로 북쪽)
             foreach (Road r in _f.roads)
             {
-                if (r.dirt || r.pts[0].x > -10f) continue; // 동서 도로만 (첫 점이 서쪽 끝)
+                if (_fieldMap == 0 ? r.dirt || r.pts[0].x > -10f : !r.poles) continue; // 농촌 = 동서 도로만 (첫 점이 서쪽 끝), 새 맵 = 정한 도로
                 for (int i = 0; i < r.pts.Length - 1; i++)
                 {
                     Vector2 a = r.pts[i], b = r.pts[i + 1];
@@ -1112,11 +1294,12 @@ namespace L4D.EditorTools
             }
             int rocks = 0;
             float area = PlayHalf / 140f * (PlayHalf / 140f); // 넓어진 만큼 더 (배틀로얄)
-            for (int i = 0; i < 400 * area && rocks < 40 * area; i++)
+            float rockMul = _fieldMap == 1 ? 1.4f : _fieldMap == 2 ? 1.8f : 1f; // 산비탈 · 사막은 바위가 더 많다
+            for (int i = 0; i < 400 * area * rockMul && rocks < 40 * area * rockMul; i++)
             {
                 float x = Rand(-PlayHalf + 5f, PlayHalf - 5f), z = Rand(-PlayHalf + 5f, PlayHalf - 5f);
                 if (!FreeSpot(x, z, 3f)) continue;
-                Rock(props, x, z, Rand(0.8f, 2.4f));
+                Rock(props, x, z, Rand(0.8f, _fieldMap == 2 ? 3.2f : 2.4f));
                 rocks++;
             }
         }
@@ -1124,12 +1307,18 @@ namespace L4D.EditorTools
         // 나무: 숲 몇 군데 + 흩어진 나무 + 경계를 두르는 숲
         static void Nature(Ctx c, Transform parent)
         {
-            (float x, float z, float r, int n)[] forests =
+            if (_fieldMap == 2)
+            {
+                DesertNature(c, parent);
+                return;
+            }
+            // 침엽수 비율 (벌목장 = 소나무 숲)
+            float conifer = _fieldMap == 1 ? 0.85f : 0.45f, conifer2 = _fieldMap == 1 ? 0.8f : 0.3f, conifer3 = _fieldMap == 1 ? 0.9f : 0.6f;
+            (float x, float z, float r, int n)[] forests = _fieldMap == 1 ? LoggingForests : new[]
             {
                 (-105f, 72f, 28f, 46), (105f, 58f, 26f, 40), (-40f, -28f, 18f, 22), (100f, -114f, 22f, 26), (-112f, -116f, 22f, 26), (10f, 126f, 14f, 14),
                 (-60f, 60f, 16f, 16),
             };
-            if (_brOuter) forests = forests.Concat(OuterForests).ToArray();
             foreach (var fo in forests)
             {
                 int placed = 0;
@@ -1138,16 +1327,17 @@ namespace L4D.EditorTools
                     Vector2 q = Random2(fo.r);
                     float x = fo.x + q.x, z = fo.z + q.y;
                     if (!FreeSpot(x, z, 2.5f)) continue;
-                    Tree(parent, x, z, Rand(0.8f, 1.3f), _rng.NextDouble() < 0.45 ? 1 : 0);
+                    Tree(parent, x, z, Rand(0.8f, 1.3f), _rng.NextDouble() < conifer ? 1 : 0);
                     placed++;
                 }
             }
             float area = PlayHalf / 140f * (PlayHalf / 140f);
-            for (int i = 0, placed = 0; i < 300 * area && placed < 45 * area; i++)
+            float scatter = _fieldMap == 1 ? 2.2f : 1f;
+            for (int i = 0, placed = 0; i < 300 * area * scatter && placed < 45 * area * scatter; i++)
             {
                 float x = Rand(-PlayHalf + 8f, PlayHalf - 8f), z = Rand(-PlayHalf + 8f, PlayHalf - 8f);
                 if (!FreeSpot(x, z, 5f)) continue;
-                Tree(parent, x, z, Rand(0.8f, 1.4f), _rng.NextDouble() < 0.3 ? 1 : 0);
+                Tree(parent, x, z, Rand(0.8f, 1.4f), _rng.NextDouble() < conifer2 ? 1 : 0);
                 placed++;
             }
             // 경계 숲 (보이지 않는 벽 안팎으로 두 줄)
@@ -1159,8 +1349,9 @@ namespace L4D.EditorTools
                     float x = side < 2 ? t : (side == 2 ? band + jitter : -band - jitter);
                     float z = side < 2 ? (side == 0 ? band + jitter : -band - jitter) : t;
                     if (RoadDistance(x, z, out _, out Road road) < road.half + 2f) continue;
-                    Tree(parent, x, z, Rand(1f, 1.5f), _rng.NextDouble() < 0.6 ? 1 : 0);
+                    Tree(parent, x, z, Rand(1f, 1.5f), _rng.NextDouble() < conifer3 ? 1 : 0);
                 }
+            if (_fieldMap == 1) LoggingStumps(parent);
         }
 
         static Vector2 Random2(float r)
@@ -1183,6 +1374,14 @@ namespace L4D.EditorTools
             trunk.GetComponent<Renderer>().sharedMaterial = _f.trunk;
             trunk.isStatic = true;
             Material leaf = _rng.Next(3) switch { 0 => _f.leafA, 1 => _f.leafB, _ => _f.leafC };
+            if (EnvMeshes.Active)
+            {
+                // 줄기 원기둥은 콜라이더만 남기고, 줄기 + 수관을 합친 절차 메시 하나를 보인다 (나무 한 그루 = 렌더러 1개)
+                Object.DestroyImmediate(trunk.GetComponent<MeshRenderer>());
+                Object.DestroyImmediate(trunk.GetComponent<MeshFilter>());
+                EnvMeshes.MakeTree(root, kind, s, _f.trunk, leaf);
+                return;
+            }
             if (kind == 1)
             {
                 Part(root, PrimitiveType.Sphere, "Crown", new Vector3(0f, th * 0.8f, 0f), new Vector3(2.8f, 6f, 2.8f) * s, leaf).isStatic = true;

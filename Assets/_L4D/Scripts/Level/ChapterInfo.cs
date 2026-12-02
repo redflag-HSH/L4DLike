@@ -16,14 +16,22 @@ namespace L4D
         public string nextTitle;
         [Tooltip("피날레: 구조되면 캠페인 완료")]
         public bool isFinale;
+        [Tooltip("하드코어 탄약 규칙 (GameRules.ScarceAmmo): 주운 주무기 총은 예비탄 0 — 캠페인 전용, 모든 피어가 켠다")]
+        public bool scarceAmmo = true;
 
         public bool IsLastChapter => isFinale || chapter >= chapterCount;
 
-        void Awake() => I = this;
+        void Awake()
+        {
+            I = this;
+            GameRules.ScarceAmmo = scarceAmmo;
+        }
 
         void OnDestroy()
         {
-            if (I == this) I = null;
+            if (I != this) return;
+            I = null;
+            GameRules.ScarceAmmo = false;
         }
     }
 }

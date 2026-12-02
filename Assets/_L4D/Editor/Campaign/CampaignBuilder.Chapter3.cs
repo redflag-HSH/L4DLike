@@ -57,10 +57,10 @@ namespace L4D.EditorTools
             Block(s, "Office_Up", -12f, -16f, 12f, -1.7f, 3.45f, 6f, m.beige);
             Transform props = new GameObject("SR_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.huntingRifle, c.db.machete);
-            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.machete, c.db.pumpShotgun, c.db.fireAxe, c.db.baseballBat);
+            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
-            SaferoomGear(props, m, c.db, "Armor_Plate", "Belt_Sidearm");
+            SaferoomGear(props, m, c.db, "Armor_Plate", "Belt_Sidearm", "Backpack_Weapon");
 
             Guardrail(s, m, -20.3f, -16f, -20f, 30f);
             Guardrail(s, m, 20f, -16f, 20.3f, 30f);
@@ -125,13 +125,14 @@ namespace L4D.EditorTools
             Truck(s, m, new Vector3(-4f, 0f, 84f), 38f, m.rust);
             Box(s, "Bus", new Vector3(4f, 1.6f, 115f), new Vector3(2.8f, 3.2f, 11f), m.stripe, 8f);
             Box(s, "Ambulance", new Vector3(-9.2f, 1.2f, 86f), new Vector3(2.2f, 2.4f, 5f), m.saferoomWall, -6f);
+            KeyFactory.PlaceKey(s, KeyCatalog.Yellow, new Vector3(-11.1f, 0.02f, 85.2f), 60f); // 공사장 현장 사무소 열쇠 (구급차와 가드레일 사이)
             Deco(s, "AmbulanceStripe", -10.35f, 84f, -10.25f, 88f, 1f, 1.4f, m.carRed);
 
             // 경찰차 옆 무기 / 구급차 옆 아이템
             Car(s, m, new Vector3(9.8f, 0f, 69f), 0f);
-            WeaponTable(s, m, new Vector3(10.4f, 0f, 63f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun);
+            WeaponTable(s, m, new Vector3(10.4f, 0f, 63f), c.db.assaultRifle, c.db.fireAxe, c.db.huntingRifle, c.db.baseballBat);
             AmmoPile(s, m, new Vector3(10.2f, 0f, 58.5f));
-            ItemTable(s, m, new Vector3(-10.8f, 0f, 91f), ItemType.Pills, ItemType.Medkit);
+            ItemTable(s, m, new Vector3(-10.8f, 0f, 91f), new[] { ItemType.Pills, ItemType.Medkit, ItemType.Pills, ItemType.Medkit }, ThrowableType.Molotov);
 
             for (float z = 36f; z < 150f; z += 24f)
             {
@@ -185,7 +186,7 @@ namespace L4D.EditorTools
             Deco(s, "YardDirt", -66f, 120f, -28f, 178f, y + 0.005f, y + 0.02f, m.sand);
 
             Container(s, m, new Vector3(-61f, y, 128f), 0f, true, 2);
-            ItemTable(s, m, new Vector3(-57.6f, y, 130f), ItemType.Medkit, ItemType.Pills);
+            ItemTable(s, m, new Vector3(-57.6f, y, 130f), new[] { ItemType.Medkit, ItemType.Pills, ItemType.Medkit, ItemType.Pills }, ThrowableType.Bile, ThrowableType.Frag);
             AmmoPile(s, m, new Vector3(-57.8f, y, 125.5f));
             Box(s, "ExcavatorBody", new Vector3(-40f, y + 1.5f, 128f), new Vector3(3.2f, 2.2f, 4.2f), m.hazard, 30f);
             Box(s, "ExcavatorArm", new Vector3(-37.6f, y + 3.2f, 131f), new Vector3(0.6f, 0.6f, 5f), m.hazard, 30f, -30f);
@@ -194,6 +195,10 @@ namespace L4D.EditorTools
             Truck(s, m, new Vector3(-58f, y, 160f), 90f, m.concrete);
             Box(s, "Toilet1", new Vector3(-64.8f, y + 1.2f, 146f), new Vector3(1.2f, 2.4f, 1.2f), m.containerBlue);
             Box(s, "Toilet2", new Vector3(-64.8f, y + 1.2f, 148f), new Vector3(1.2f, 2.4f, 1.2f), m.containerBlue);
+            // 현장 사무소: 노란 열쇠로 잠김 (열쇠 = 고가도로 구급차 옆) — 헌팅 라이플·구급상자 둘·수류탄
+            KeyFactory.LockedRoom(s, c.dyn, "SiteOffice", -65.5f, 169f, -60.5f, 174f, KeyFactory.Side.East, 171f, 1.4f, KeyCatalog.Yellow, m.floor, m.beige, m.metal, y);
+            WeaponTable(s, m, new Vector3(-64.9f, y, 171.5f), c.db.huntingRifle);
+            ItemTable(s, m, new Vector3(-62.6f, y, 173f), new[] { ItemType.Medkit, ItemType.Medkit }, ThrowableType.Frag);
             Crates(s, m, new Vector3(-52f, y, 132f));
             Crates(s, m, new Vector3(-33f, y, 124f));
             for (int i = 0; i < 3; i++)
@@ -210,6 +215,9 @@ namespace L4D.EditorTools
                 new Vector3(7f, 0f, -6f), 40f, "크레인이 잔해를 끌어낼 때까지 버텨라! ({0}초)", "길이 열렸다! 북쪽으로!");
             Box(s, "ControlPost", new Vector3(-37f, y + 0.6f, 171f), new Vector3(0.3f, 1.2f, 0.3f), m.pole);
             PanicButton(s, m, new Vector3(-37f, y + 1.4f, 171f), -120f, "견인 크레인 가동", "크레인 소음에 호드가 몰려온다!", gate, 4);
+            // 거치 무기: 공사장 가운데 중기관총 (한 바퀴) + 북서쪽 자동 유탄발사기 (공사장 남쪽을 내려다봄)
+            Mounted(c, MountedType.HeavyMG, new Vector3(-44f, y, 162f), 180f, 180f);
+            Mounted(c, MountedType.Launcher, new Vector3(-54f, y, 172f), 160f, 90f);
 
             Hint(c.events, new Vector3(-33f, y + 1.5f, 141f), new Vector3(8f, 3f, 8f), "공사장 출구가 트럭 잔해로 막혔다. 견인 크레인을 가동하라");
         }

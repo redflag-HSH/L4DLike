@@ -27,6 +27,8 @@ namespace L4D
         public float Normalized => maxHealth > 0f ? Current / maxHealth : 0f;
 
         public event Action<DamageInfo> Damaged;
+        // 서버: 들어온 피해를 바꾼다 (잠든 좀비의 근접 즉사 등). 없으면 그대로
+        public Func<DamageInfo, float> ModifyDamage;
         public event Action<DamageInfo> Died;
 
         // 클라이언트는 쓰지 않고 스폰 시 서버 값을 받는다
@@ -39,7 +41,8 @@ namespace L4D
         public virtual void TakeDamage(in DamageInfo info)
         {
             if (!Auth || !IsAlive || info.amount <= 0f) return;
-            Current = Mathf.Max(0f, Current - info.amount);
+            float amount = ModifyDamage != null ? ModifyDamage(info) : info.amount;
+            Current = Mathf.Max(0f, Current - amount);
             Damaged?.Invoke(info);
             if (Current <= 0f) Die(info);
         }

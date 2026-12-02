@@ -45,10 +45,10 @@ namespace L4D.EditorTools
             Block(s, "SR_Upper", -18f, -16f, 18f, -1.7f, 3.45f, 8f, m.beige);
             Transform props = new GameObject("SR_Props").transform;
             props.SetParent(c.level, false);
-            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.pumpShotgun, c.db.assaultRifle, c.db.fireAxe);
-            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Pills, ItemType.Pills);
+            WeaponTable(props, m, new Vector3(-4.2f, 0f, -6.5f), c.db.smg, c.db.fireAxe, c.db.pumpShotgun, c.db.machete, c.db.baseballBat);
+            ItemTable(props, m, new Vector3(4.2f, 0f, -7f), ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
             AmmoPile(props, m, new Vector3(3.6f, 0f, -3.3f));
-            SaferoomGear(props, m, c.db, "Armor_Heavy", "Belt_Sidearm", "Backpack_Large");
+            SaferoomGear(props, m, c.db, "Armor_Heavy", "Belt_Sidearm", "Backpack_General");
 
             Building(s, m, "WarehouseW", -56f, -16f, -18f, 40f, 11f, m.containerBlue, -18f);
             Building(s, m, "WarehouseE", 18f, -16f, 56f, 40f, 9f, m.rust, 18f);
@@ -121,7 +121,8 @@ namespace L4D.EditorTools
                 Box(s, "YardPole", p + new Vector3(1.8f, 4f, 1.8f), new Vector3(0.25f, 8f, 0.25f), m.pole);
                 PointLight(s, "YardLight", p + new Vector3(1.8f, 7.6f, 1.8f), new Color(1f, 0.85f, 0.6f), 16f, 2.6f, p.x > 0f, p.x > 0f);
             }
-            ItemTable(s, m, new Vector3(-23f, 0f, 70f), ItemType.Pills);
+            ItemTable(s, m, new Vector3(-23f, 0f, 70f), new[] { ItemType.Pills, ItemType.Medkit, ItemType.Pills }, ThrowableType.Molotov, ThrowableType.PipeBomb);
+            KeyFactory.PlaceKey(s, KeyCatalog.Green, new Vector3(-23f, 0.02f, 72.1f), 30f); // 부두 창고 열쇠 (보급 테이블 북쪽 끝 바닥)
             Hint(c.events, new Vector3(0f, 1.5f, 46f), new Vector3(5f, 3f, 4f), "컨테이너 사이를 지나 북쪽 부두로!");
         }
 
@@ -151,8 +152,17 @@ namespace L4D.EditorTools
             Deco(office, "WindowN", -38f, 124.3f, -28f, 124.35f, 1.2f, 2.4f, m.windowLit);
             Box(office, "RadioDesk", new Vector3(-38.8f, 0.45f, 118f), new Vector3(1.4f, 0.9f, 3f), m.table);
             Box(office, "RadioSet", new Vector3(-39f, 1.15f, 118f), new Vector3(0.6f, 0.5f, 0.9f), m.metal);
-            WeaponTable(office, m, new Vector3(-33f, 0f, 123f), c.db.assaultRifle, c.db.huntingRifle, c.db.pumpShotgun);
-            ItemTable(office, m, new Vector3(-33f, 0f, 113f), ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills);
+            // 무기·의약품 테이블은 북·남 벽에 붙여 x 방향으로 (방 깊이 12m — z 방향이면 벽을 뚫고, 가운데 두면 문 → 무전기 길을 막는다)
+            Transform officeWeapons = new GameObject("WeaponRoot").transform;
+            officeWeapons.SetParent(office, false);
+            officeWeapons.localPosition = new Vector3(-33f, 0f, 123.2f);
+            officeWeapons.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            WeaponTable(officeWeapons, m, Vector3.zero, c.db.assaultRifle, c.db.machete, c.db.huntingRifle, c.db.fireAxe);
+            Transform officeItems = new GameObject("ItemRoot").transform;
+            officeItems.SetParent(office, false);
+            officeItems.localPosition = new Vector3(-33f, 0f, 112.8f);
+            officeItems.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            ItemTable(officeItems, m, Vector3.zero, new[] { ItemType.Medkit, ItemType.Medkit, ItemType.Medkit, ItemType.Pills, ItemType.Pills, ItemType.Pills }, ThrowableType.Bile, ThrowableType.Frag, ThrowableType.Smoke);
             AmmoPile(office, m, new Vector3(-28f, 0f, 122.5f));
             PointLight(office, "OfficeLight", new Vector3(-33f, h - 0.4f, 118f), new Color(1f, 0.86f, 0.62f), 11f, 2.6f);
 
@@ -164,7 +174,11 @@ namespace L4D.EditorTools
             Crates(s, m, new Vector3(2f, 0f, 142f));
             Crates(s, m, new Vector3(28f, 0f, 126f));
             Box(s, "Forklift", new Vector3(18f, 0.9f, 126f), new Vector3(1.4f, 1.8f, 2.4f), m.stripe, 110f);
-            Box(s, "Shed", new Vector3(32f, 1.6f, 115f), new Vector3(8f, 3.2f, 6f), m.containerGreen);
+            // 부두 창고: 초록 열쇠로 잠김 (열쇠 = 컨테이너 미로 통로 A 보급 테이블 옆) — 피날레 준비물 (소총·구급상자·투척물·탄약)
+            KeyFactory.LockedRoom(s, c.dyn, "PierShed", 28.3f, 112.3f, 35.7f, 117.7f, KeyFactory.Side.North, 32f, 1.4f, KeyCatalog.Green, m.floor, m.containerGreen, m.metal);
+            WeaponTable(s, m, new Vector3(28.9f, 0f, 114.6f), c.db.assaultRifle);
+            ItemTable(s, m, new Vector3(35.1f, 0f, 115f), new[] { ItemType.Medkit, ItemType.Medkit, ItemType.Pills }, ThrowableType.Frag, ThrowableType.Molotov);
+            AmmoPile(s, m, new Vector3(32f, 0f, 113.3f));
             for (int i = 0; i < 4; i++)
                 Lamp(s, m, new Vector3(-30f + i * 20f, 0f, 146.5f), i != 1, i == 2);
             Box(s, "Lighthouse", new Vector3(-50f, 8f, 160f), new Vector3(3f, 16f, 3f), m.saferoomWall);
@@ -206,6 +220,11 @@ namespace L4D.EditorTools
             var finaleRadio = radio.AddComponent<FinaleRadio>();
             finaleRadio.prompt = "무전기로 구조 요청";
             finaleRadio.finale = finale;
+
+            // 거치 무기 (피날레): 부두 서쪽 미니건 (한 바퀴) · 가운데 중기관총 · 동쪽 자동 유탄발사기 — 모두 컨테이너 야적장(남쪽)을 본다
+            Mounted(c, MountedType.Minigun, new Vector3(-18f, 0f, 134f), 180f, 180f);
+            Mounted(c, MountedType.HeavyMG, new Vector3(4f, 0f, 128f), 180f, 100f);
+            Mounted(c, MountedType.Launcher, new Vector3(24f, 0f, 132f), 200f, 90f);
 
             var zone = ZoneGet<RescueZone>(c.events, "RescueZone", new Vector3(37f, 1.5f, 146.5f), new Vector3(14f, 3f, 7f));
             zone.finale = finale;

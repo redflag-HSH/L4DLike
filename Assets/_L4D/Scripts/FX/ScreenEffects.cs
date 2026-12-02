@@ -40,11 +40,15 @@ namespace L4D
             _vig = Mathf.MoveTowards(_vig, vig, dt * 0.5f);
             _vigColor = Color.Lerp(_vigColor, vigColor, dt * 3f);
 
-            if (_color != null) _color.saturation.Override(_saturation);
+            // 인벤토리 화면 (Tab): 가장자리를 어둡게 + 채도 조금 (InventoryView.Amount 로 바로 — 열고 닫는 0.15초)
+            float inv = InventoryView.Amount;
+            // 모닥불 추위: 채도 빠짐 + 옅은 푸른 비네트 (HoldoutHUD.ColdAmount — 서리 자체는 동상 오버랩 FrostOverlay 가 그린다)
+            float cold = HoldoutHUD.ColdAmount;
+            if (_color != null) _color.saturation.Override(Mathf.Max(-100f, _saturation - 25f * inv - 35f * cold));
             if (_vignette != null)
             {
-                _vignette.intensity.Override(_vig);
-                _vignette.color.Override(_vigColor);
+                _vignette.intensity.Override(Mathf.Min(1f, _vig + 0.3f * inv + 0.12f * cold));
+                _vignette.color.Override(Color.Lerp(_vigColor, new Color(0.62f, 0.78f, 0.92f), cold * 0.5f));
             }
         }
     }

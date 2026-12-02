@@ -16,13 +16,18 @@ namespace L4D.EditorTools
     // 씬 빌드는 없는 파일만 합성한다 (전체 합성 ~13초). 레시피를 고쳤으면 메뉴 Build Sounds 로 전부 다시 합성.
     // 합성은 시드 고정이라 매번 같은 결과가 나오고, 내용이 바뀐 파일만 다시 쓴다 (재임포트 최소화).
     // 소리 모양은 SfxRecipes/MusicRecipes, 재생 규칙(음량·거리·동시 재생)은 여기 Assign 에서 정한다.
+    // Lumina SFX: Audio/Lumina/<이름>[_n].wav 가 있으면 그 이름은 합성하지 않고 그 파일을 쓴다
+    //   (Tools/Audio/lumina/render.mjs 가 map.json 대로 굽는다 — 녹음 기반 총성·착탄·폭발·발소리·문·기계음 등).
+    //   옛 합성 WAV 는 음량 기준으로 남겨 둔다(빌드엔 안 들어감). 매니페스트의 shortDb(옛 음량보다 모자란 만큼)는 SoundDef 음량으로 메꾼다.
     public static class AudioFactory
     {
         public const string AudioDir = Generated + "/Audio";
+        public const string LuminaDir = Root + "/Audio/Lumina";
         public const string BankPath = DataDir + "/SoundBank.asset";
 
         static readonly Dictionary<string, string[]> Paths = new Dictionary<string, string[]>();
         static readonly List<string> Written = new List<string>();
+        static readonly Dictionary<string, float> LuminaShort = new Dictionary<string, float>();
         static bool _force;
 
         [MenuItem("L4DLike/Build Sounds", priority = 21)]
@@ -41,6 +46,7 @@ namespace L4D.EditorTools
             _force = force;
             Paths.Clear();
             Written.Clear();
+            LoadLumina();
             GenerateAll();
             long synthMs = sw.ElapsedMilliseconds;
             ImportWritten();
@@ -60,7 +66,7 @@ namespace L4D.EditorTools
 
             int clips = 0;
             foreach (string[] p in Paths.Values) clips += p.Length;
-            Debug.Log($"[L4D] Sounds built: {clips} clips ({Written.Count} rewritten), synth {synthMs}ms, total {sw.ElapsedMilliseconds}ms");
+            Debug.Log($"[L4D] Sounds built: {clips} clips ({Written.Count} rewritten, Lumina {LuminaShort.Count} sounds), synth {synthMs}ms, total {sw.ElapsedMilliseconds}ms");
             return bank;
         }
 
@@ -68,6 +74,7 @@ namespace L4D.EditorTools
 
         static void Gen(string name, int variants, Func<Rng, int, float[]> gen)
         {
+            if (UseLumina(name)) return;
             var paths = new string[variants];
             for (int v = 0; v < variants; v++)
             {
@@ -82,6 +89,37 @@ namespace L4D.EditorTools
         }
 
         static void Gen(string name, Func<Rng, float[]> gen) => Gen(name, 1, (r, v) => gen(r));
+
+        // ---------------- Lumina ----------------
+
+        // levels.tsv (render.mjs 가 씀: 이름 TAB shortDb) — 옛 합성보다 모자란 음량. 파일 목록은 디스크에서 직접 (없어도 동작)
+        static void LoadLumina()
+        {
+            LuminaShort.Clear();
+            string levels = LuminaDir + "/levels.tsv";
+            if (!File.Exists(levels)) return;
+            foreach (string line in File.ReadAllLines(levels))
+            {
+                string[] f = line.Split('	');
+                if (f.Length >= 2 && float.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float db))
+                    LuminaShort[f[0]] = db;
+            }
+        }
+
+        // Lumina 파일이 있으면 그 경로들을 등록하고 true (합성 건너뜀)
+        static bool UseLumina(string name)
+        {
+            string one = $"{LuminaDir}/{name}.wav";
+            var paths = new List<string>();
+            if (File.Exists(one)) paths.Add(one);
+            else for (int v = 1; File.Exists($"{LuminaDir}/{name}_{v}.wav"); v++) paths.Add($"{LuminaDir}/{name}_{v}.wav");
+            if (paths.Count == 0) return false;
+            Paths[name] = paths.ToArray();
+            if (!LuminaShort.ContainsKey(name)) LuminaShort[name] = 0f;
+            return true;
+        }
+
+        static bool IsLumina(string name) => LuminaShort.ContainsKey(name) && Paths.ContainsKey(name);
 
         static void GenerateAll()
         {
@@ -99,6 +137,15 @@ namespace L4D.EditorTools
             Gen("Weapons/Shotgun_FireFar", 3, (r, v) => S.DistantShot(S.ShotgunFar, r));
             Gen("Weapons/Hunting_FireFar", 3, (r, v) => S.DistantShot(S.HuntingFar, r));
             Gen("Weapons/Vector_FireFar", 2, (r, v) => S.DistantShot(S.VectorFar, r));
+            // 거치 무기 (중기관총·미니건·자동 유탄발사기)
+            Gen("Weapons/HMG_Fire", 4, (r, v) => S.Gunshot(S.HeavyMg, r));
+            Gen("Weapons/HMG_FireFar", 3, (r, v) => S.DistantShot(S.HeavyMgFar, r));
+            Gen("Weapons/Minigun_Loop", S.MinigunLoop);
+            Gen("Weapons/Minigun_SpinUp", r => S.MinigunSpin(r, true));
+            Gen("Weapons/Minigun_SpinDown", r => S.MinigunSpin(r, false));
+            Gen("Weapons/Launcher_Fire", 3, (r, v) => S.LauncherFire(r));
+            Gen("Weapons/Mounted_Overheat", S.SteamHiss);
+            Gen("Weapons/Mounted_Clank", r => S.Rack(r, 1f));
             Gen("Weapons/Casing_Brass", 5, (r, v) => S.CasingBrass(r));
             Gen("Weapons/Casing_Shell", 3, (r, v) => S.CasingShell(r));
             Gen("Weapons/Pistol_MagOut", r => S.MagOut(r, 0f));
@@ -113,6 +160,10 @@ namespace L4D.EditorTools
             Gen("Weapons/Hunting_MagOut", r => S.MagOut(r, 1f));
             Gen("Weapons/Hunting_MagIn", r => S.MagIn(r, 1f));
             Gen("Weapons/Hunting_Rack", r => S.Rack(r, 1f));
+            // 장전 손잡이·슬라이드 당김 (Lumina 만 — 합성판 없음, 없으면 당길 때 무음)
+            UseLumina("Weapons/Pistol_SlidePull");
+            UseLumina("Weapons/SMG_ChargePull");
+            UseLumina("Weapons/Rifle_ChargePull");
             Gen("Weapons/Shotgun_Shell", 2, (r, v) => S.ShellInsert(r));
             Gen("Weapons/Shotgun_Pump", S.Pump);
             Gen("Weapons/DryFire", S.DryFire);
@@ -151,12 +202,25 @@ namespace L4D.EditorTools
             Gen("Items/PickupWeapon", S.PickupWeapon);
             Gen("Items/PickupAmmo", S.PickupAmmo);
             Gen("Items/PickupItem", S.PickupItem);
+            Gen("UI/ZipperOpen", 3, (r, v) => S.Zipper(r, v, true));
+            Gen("UI/ZipperClose", 3, (r, v) => S.Zipper(r, v, false));
             Gen("Items/FlashlightClick", S.FlashlightClick);
+            // 투척물
+            Gen("Throwables/GrenadePin", S.GrenadePin);
+            Gen("Throwables/LighterFlick", S.LighterFlick);
+            Gen("Throwables/GrenadeBounce", 3, (r, v) => S.GrenadeBounce(r));
+            Gen("Throwables/Explosion", 3, (r, v) => S.Explosion(r));
+            Gen("Throwables/PipeBeep", r => S.PipeBeep());
+            Gen("Throwables/SmokePop", S.SmokePop);
+            Gen("Throwables/GlassBreak", 2, (r, v) => S.GlassBreak(r));
+            Gen("Throwables/FireIgnite", S.FireIgnite);
 
             // 커먼 좀비
             Gen("Infected/Groan", 6, S.Groan);
             Gen("Infected/Snarl", 6, S.Snarl);
             Gen("Infected/Alert", 5, S.Alert);
+            Gen("Infected/Roar", 3, S.ZombieRoar);
+            Gen("Infected/SleepWarn", 3, S.ZombieSleepWarn);
             Gen("Infected/Attack", 3, (r, v) => S.ZombieAttack(r));
             Gen("Infected/HitSurvivor", 4, (r, v) => S.ZombieHit(r));
             Gen("Infected/Stagger", 4, (r, v) => S.Stagger(r));
@@ -191,14 +255,24 @@ namespace L4D.EditorTools
             Gen("World/CarAlarm", r => S.CarAlarm());
             Gen("World/DoorOpen", S.DoorOpen);
             Gen("World/DoorClose", S.DoorClose);
+            // 열쇠 기믹 (Lumina 만 — 합성판 없음): 잠긴 손잡이 덜컥 · 자물쇠 풀림 · 열쇠 줍기
+            UseLumina("World/DoorLocked");
+            UseLumina("World/DoorUnlock");
+            UseLumina("Items/PickupKey");
+            // 락픽 기믹 (Lumina 만): 더듬기 · 홈 통과 딸깍 · 실패 튕김
+            UseLumina("Items/LockpickFiddle");
+            UseLumina("Items/LockpickTick");
+            UseLumina("Items/LockpickSnap");
             Gen("World/ShutterMotor", S.ShutterMotor);
             Gen("World/ShutterStop", S.ShutterStop);
             Gen("World/HeliRotor", S.HeliRotor);
+            Gen("World/TrainLoop", S.TrainLoop);
             Gen("World/PanicButton", S.PanicButton);
             Gen("World/FireLoop", S.FireLoop);
             Gen("World/LampBuzz", S.LampBuzz);
             Gen("World/AlarmBell", S.AlarmBell);
             Gen("World/BoatHorn", S.BoatHorn);
+            UseLumina("World/BoatEngine");   // 합성판 없음 — 없으면 셔터 모터를 낮춰 쓴다 (Assign)
 
             // 음악 / 앰비언스
             Gen("Music/Ambience", M.Ambience);
@@ -284,6 +358,9 @@ namespace L4D.EditorTools
         static SoundDef Def(string name, float volume, float min, float max, int voices = 3, int priority = 128,
                             float pitchLow = 0.95f, float pitchHigh = 1.05f, float cooldown = 0f, bool steal = false, float spatial = 1f, string id = null)
         {
+            // Lumina 로 바꾼 소리가 옛 합성보다 작게 구워졌으면(리미터 한도) 그만큼 음량을 올린다 (1 까지)
+            if (LuminaShort.TryGetValue(name, out float shortDb) && shortDb > 0.05f)
+                volume = Mathf.Min(1f, volume * Mathf.Pow(10f, shortDb / 20f));
             return new SoundDef
             {
                 id = id ?? name.Substring(name.LastIndexOf('/') + 1),
@@ -331,12 +408,25 @@ namespace L4D.EditorTools
             b.pickupWeapon = Def("Items/PickupWeapon", 0.6f, 1f, 12f, 2, 100);
             b.pickupAmmo = Def("Items/PickupAmmo", 0.6f, 1f, 12f, 2, 100);
             b.pickupItem = Def("Items/PickupItem", 0.6f, 1f, 12f, 2, 100);
+            // 인벤토리 지퍼: 내 화면은 가깝게(local), 다른 사람에겐 그 캐릭터 자리에서 8m 까지
+            b.inventoryOpen = Def("UI/ZipperOpen", 0.55f, 1f, 8f, 2, 110, 0.94f, 1.06f, 0.1f);
+            b.inventoryClose = Def("UI/ZipperClose", 0.55f, 1f, 8f, 2, 110, 0.94f, 1.06f, 0.1f);
             b.flashlightClick = Def("Items/FlashlightClick", 0.45f, 1f, 10f, 3, 140, 0.95f, 1.05f);
+            b.grenadePin = Def("Throwables/GrenadePin", 0.6f, 1f, 12f, 2, 110, 0.95f, 1.05f);
+            b.lighterFlick = Def("Throwables/LighterFlick", 0.6f, 1f, 12f, 2, 110, 0.95f, 1.05f);
+            b.grenadeBounce = Def("Throwables/GrenadeBounce", 0.75f, 1.5f, 28f, 4, 90, 0.9f, 1.1f, 0.05f);
+            b.explosion = Def("Throwables/Explosion", 1f, 6f, 220f, 4, 10, 0.92f, 1.06f, 0f, true);
+            b.pipeBeep = Def("Throwables/PipeBeep", 0.55f, 2f, 45f, 6, 60, 1f, 1f, 0f, true);
+            b.smokePop = Def("Throwables/SmokePop", 0.75f, 2f, 40f, 3, 80);
+            b.glassBreak = Def("Throwables/GlassBreak", 0.85f, 2f, 40f, 3, 70, 0.92f, 1.08f);
+            b.fireIgnite = Def("Throwables/FireIgnite", 0.9f, 2f, 40f, 3, 70);
 
             // 좀비 목소리는 개체가 많아 동시 재생 수/쿨다운으로 합창을 제한한다
             b.zombieGroan = Def("Infected/Groan", 0.5f, 2f, 22f, 5, 180, 0.9f, 1.12f, 0.25f);
             b.zombieSnarl = Def("Infected/Snarl", 0.55f, 2f, 25f, 6, 170, 0.9f, 1.12f, 0.1f);
             b.zombieAlert = Def("Infected/Alert", 0.8f, 3f, 45f, 3, 100, 0.9f, 1.1f, 0.3f);
+            b.zombieRoar = Def("Infected/Roar", 1f, 5f, 70f, 2, 20, 0.93f, 1.05f, 0.5f); // 포효 = 호드 신호 — 멀리서도 들린다
+            b.zombieSleepWarn = Def("Infected/SleepWarn", 0.7f, 2f, 22f, 4, 150, 0.9f, 1.08f); // 잠든 좀비 경고 인식 — 가까이서만
             b.zombieAttack = Def("Infected/Attack", 0.65f, 1.5f, 18f, 4, 120, 0.9f, 1.1f, 0.05f);
             b.zombieHit = Def("Infected/HitSurvivor", 0.8f, 1f, 15f, 3, 60, 0.92f, 1.08f, 0.05f, true);
             b.zombieStagger = Def("Infected/Stagger", 0.55f, 1.5f, 18f, 4, 150, 0.9f, 1.12f, 0.04f);
@@ -370,6 +460,12 @@ namespace L4D.EditorTools
             b.carAlarm = Def("World/CarAlarm", 0.9f, 8f, 110f, 2, 5, 1f, 1f);
             b.doorOpen = Def("World/DoorOpen", 1f, 1.5f, 20f, 2, 80);
             b.doorClose = Def("World/DoorClose", 1f, 2f, 30f, 2, 80);
+            b.doorLocked = Def("World/DoorLocked", 0.9f, 1.5f, 18f, 2, 90, 0.95f, 1.05f, 0.25f);
+            b.doorUnlock = Def("World/DoorUnlock", 0.9f, 1.5f, 18f, 2, 80);
+            b.keyPickup = Def("Items/PickupKey", 0.8f, 1f, 12f, 2, 100);
+            b.lockpickFiddle = Def("Items/LockpickFiddle", 0.7f, 1f, 10f, 2, 120);
+            b.lockpickTick = Def("Items/LockpickTick", 0.8f, 1f, 6f, 3, 110, 0.95f, 1.08f);
+            b.lockpickSnap = Def("Items/LockpickSnap", 0.9f, 1.5f, 18f, 2, 90);
             b.shutterMotor = Def("World/ShutterMotor", 0.8f, 4f, 45f, 1, 30, 1f, 1f);
             b.shutterStop = Def("World/ShutterStop", 1f, 5f, 60f, 1, 30);
             b.panicButton = Def("World/PanicButton", 0.5f, 2f, 20f, 1, 40, 1f, 1f);
@@ -377,8 +473,11 @@ namespace L4D.EditorTools
             b.lampBuzz = Def("World/LampBuzz", 0.3f, 1f, 9f, 4, 220, 0.98f, 1.02f);
             b.alarmBell = Def("World/AlarmBell", 0.85f, 10f, 90f, 1, 5, 1f, 1f);
             b.boatHorn = Def("World/BoatHorn", 1f, 20f, 250f, 1, 5, 1f, 1f);
-            b.boatEngine = Def("World/ShutterMotor", 0.9f, 8f, 120f, 1, 20, 0.55f, 0.55f, 0f, false, 1f, "boatEngine");
+            b.boatEngine = IsLumina("World/BoatEngine")
+                ? Def("World/BoatEngine", 0.9f, 8f, 120f, 1, 20, 1f, 1f, 0f, false, 1f, "boatEngine")
+                : Def("World/ShutterMotor", 0.9f, 8f, 120f, 1, 20, 0.55f, 0.55f, 0f, false, 1f, "boatEngine");
             b.heliRotor = Def("World/HeliRotor", 1f, 15f, 260f, 1, 15, 1f, 1f);
+            b.trainLoop = Def("World/TrainLoop", 0.8f, 10f, 200f, 1, 15, 1f, 1f);
 
             b.ambience = Clip("Music/Ambience");
             b.heartbeat = Clip("Music/Heartbeat");
@@ -425,6 +524,7 @@ namespace L4D.EditorTools
                 fireFar = Far("Weapons/Pistol_FireFar", 0.085f, 300f, 25f, 70f, 4),
                 dryFire = dry, draw = drawLight,
                 reloadStart = Foley("Weapons/Pistol_MagOut"), reloadMid = Foley("Weapons/Pistol_MagIn"), reloadEnd = Foley("Weapons/Pistol_Rack"),
+                chargePull = LuminaFoley("Weapons/Pistol_SlidePull"),
             });
             SetWeapon(db.smg, new WeaponSounds
             {
@@ -432,6 +532,7 @@ namespace L4D.EditorTools
                 fireFar = Far("Weapons/SMG_FireFar", 0.075f, 300f, 25f, 70f, 6),
                 dryFire = dry, draw = drawLight,
                 reloadStart = Foley("Weapons/SMG_MagOut"), reloadMid = Foley("Weapons/SMG_MagIn"), reloadEnd = Foley("Weapons/SMG_Rack"),
+                chargePull = LuminaFoley("Weapons/SMG_ChargePull"),
             });
             SetWeapon(db.assaultRifle, new WeaponSounds
             {
@@ -439,6 +540,7 @@ namespace L4D.EditorTools
                 fireFar = Far("Weapons/Rifle_FireFar", 0.1f, 520f, 30f, 80f, 6),
                 dryFire = dry, draw = drawHeavy,
                 reloadStart = Foley("Weapons/Rifle_MagOut"), reloadMid = Foley("Weapons/Rifle_MagIn"), reloadEnd = Foley("Weapons/Rifle_Rack"),
+                chargePull = LuminaFoley("Weapons/Rifle_ChargePull"),
             });
             // 벡터: 소음기 총성 (작고 가깝게만 들림), 재장전은 SMG 소리
             SetWeapon(db.vector, new WeaponSounds
@@ -468,9 +570,39 @@ namespace L4D.EditorTools
             SetWeapon(db.fireAxe, new WeaponSounds { fire = Def("Weapons/Melee_SwingHeavy", 0.6f, 1f, 14f, 4, 100, 0.92f, 1.06f), draw = drawHeavy });
             SetWeapon(db.baseballBat, new WeaponSounds { fire = Def("Weapons/Melee_SwingMid", 0.6f, 1f, 14f, 4, 100, 0.92f, 1.06f), draw = drawHeavy });
             SetWeapon(db.machete, new WeaponSounds { fire = Def("Weapons/Melee_SwingLight", 0.55f, 1f, 12f, 4, 100, 0.92f, 1.08f), draw = drawLight });
+
+            // 거치 무기 (MountedGun): 루프·총열 회전·과열·붙잡기 소리
+            if (db.mounted != null && db.mounted.Length >= MountedGuns.Count)
+            {
+                SoundDef overheat = Def("Weapons/Mounted_Overheat", 0.7f, 2f, 30f, 3, 60);
+                SoundDef clank = Def("Weapons/Mounted_Clank", 0.75f, 1.5f, 18f, 3, 80, 0.85f, 0.95f);
+                SetWeapon(db.mounted[(int)MountedType.HeavyMG], new WeaponSounds
+                {
+                    fire = Def("Weapons/HMG_Fire", 0.9f, 8f, 180f, 6, 15, 0.96f, 1.04f, 0f, true),
+                    fireFar = Far("Weapons/HMG_FireFar", 0.13f, 750f, 30f, 90f, 5),
+                    overheat = overheat, mount = clank,
+                });
+                SoundDef loop = Def("Weapons/Minigun_Loop", 0.85f, 7f, 160f, 4, 10);
+                SetWeapon(db.mounted[(int)MountedType.Minigun], new WeaponSounds
+                {
+                    fireLoop = loop,
+                    fireFar = Far("Weapons/SMG_FireFar", 0.09f, 400f, 25f, 75f, 6),
+                    spinUp = Def("Weapons/Minigun_SpinUp", 0.7f, 3f, 40f, 3, 40),
+                    spinDown = Def("Weapons/Minigun_SpinDown", 0.7f, 3f, 40f, 3, 40),
+                    overheat = overheat, mount = clank,
+                });
+                SetWeapon(db.mounted[(int)MountedType.Launcher], new WeaponSounds
+                {
+                    fire = Def("Weapons/Launcher_Fire", 0.85f, 5f, 110f, 4, 20, 0.95f, 1.05f, 0f, true),
+                    fireFar = Far("Weapons/Shotgun_FireFar", 0.08f, 300f, 25f, 70f, 3),
+                    overheat = overheat, mount = clank,
+                });
+            }
         }
 
-        static SoundDef Foley(string name) => Def(name, 0.7f, 1f, 15f, 4, 90, 0.96f, 1.04f);
+        // 총기 조작음 (재장전·장전 손잡이·노리쇠): CoD 처럼 앞에 나오게 0.8, 다른 사람의 재장전도 18m 까지
+        static SoundDef Foley(string name) => Def(name, 0.8f, 1f, 18f, 4, 90, 0.96f, 1.04f);
+        static SoundDef LuminaFoley(string name) => IsLumina(name) ? Foley(name) : null;
 
         // 먼 총성 층: fadeFrom → fadeTo 사이에서 커지고(가까이에선 가까운 총성만), 기준 거리 reference 부터 (ref/거리)^0.75 로 천천히 줄며,
         //   max 의 75% 부터 0 으로. 가까운 총성보다 덜 중요(보이스가 모자라면 먼저 끊김), 가장 오래된 것을 끊어 연사에도 쌓이지 않게

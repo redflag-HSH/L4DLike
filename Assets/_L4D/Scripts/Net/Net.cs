@@ -116,10 +116,11 @@ namespace L4D
                     no.Despawn(false);
                     go.SetActive(false);
                 }
-                else no.Despawn(true);
+                else no.Despawn(true); // 풀 핸들러가 등록된 프리팹(커먼 좀비)은 NGO 가 InfectedPool.Release 로 돌려놓는다
                 return;
             }
-            Object.Destroy(go);
+            if (InfectedPool.Owns(go)) InfectedPool.Release(go); // 오프라인: 바로 풀로
+            else Object.Destroy(go);
         }
 
         public static float Rtt

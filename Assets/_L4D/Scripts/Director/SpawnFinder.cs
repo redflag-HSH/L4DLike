@@ -73,7 +73,7 @@ namespace L4D
                 if (InNoSpawnZone(pos)) continue;
                 float near = NearestSurvivorDistance(pos);
                 if (near < Mathf.Max(8f, minDist * 0.8f)) continue;
-                if (!Reachable(pos, anchor)) continue;
+                if (!Reachable(pos, anchor, kind == SpawnZoneKind.Special || kind == SpawnZoneKind.Tank ? NavAreas.Walk : NavMesh.AllAreas)) continue;
 
                 if (IsHidden(pos))
                 {
@@ -151,10 +151,16 @@ namespace L4D
             return Candidates[Candidates.Count - 1];
         }
 
-        static bool Reachable(Vector3 from, Vector3 to)
+        // mask: 커먼 = 이동 링크 포함 (AllAreas), 특수·탱크 = 걸어서 (NavAreas.Walk)
+        static bool Reachable(Vector3 from, Vector3 to, int mask)
         {
             if (!NavMesh.SamplePosition(to, out NavMeshHit target, 3f, NavMesh.AllAreas)) return false;
-            return NavMesh.CalculatePath(from, target.position, NavMesh.AllAreas, Path) && Path.status == NavMeshPathStatus.PathComplete;
+            if (!NavMesh.CalculatePath(from, target.position, mask, Path)) return false;
+            if (Path.status == NavMeshPathStatus.PathComplete) return true;
+            // 모닥불: 바리케이드에 막혀 끊긴 길도 된다 (좀비가 부수고 들어간다) — 끊긴 끝이 서 있는 바리케이드 앞
+            if (Path.status == NavMeshPathStatus.PathPartial && Barricade.All.Count > 0 && Path.corners.Length > 0)
+                return Barricade.Nearest(Path.corners[Path.corners.Length - 1], 3f) != null;
+            return false;
         }
     }
 }

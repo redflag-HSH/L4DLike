@@ -5,8 +5,8 @@ using UnityEngine.UI;
 
 namespace L4D
 {
-    // PVP 처치 피드 (배틀로얄·데스매치 공용): 모드 컨트롤러(서버)가 사망마다 Raise → 각 피어의 HUD 가 KillFeedView 로 그린다.
-    //   cause: 0 = 생존자 처치, 1 = 자기장, 2 = 감염자, 3 = 기타(자살·낙사 등)
+    // PVP 처치 피드 (데스매치·라운드전): 모드 컨트롤러(서버)가 사망마다 Raise → 각 피어의 HUD 가 KillFeedView 로 그린다.
+    //   cause: 0 = 생존자 처치, 1 = 환경(추위 등), 2 = 감염자, 3 = 기타(자살·낙사 등), 4 = 다운 (팀 라운드전 — 죽은 게 아님)
     public static class PvpFeed
     {
         public struct Kill
@@ -17,10 +17,39 @@ namespace L4D
 
         public static event Action<Kill> Killed;
 
+        // 처치 무기 번호: 투척물(폭발·불) 피해면 투척물, 아니면 처치자가 그때 든 무기 (-1 = 없음)
+        public static int WeaponCode(Survivor killer, in DamageInfo info)
+        {
+            int t = Throwables.FeedCode(info);
+            if (t >= 0) return t;
+            return killer != null && killer.Weapons != null && killer.Weapons.Current != null && GameDatabase.I != null
+                ? GameDatabase.I.IndexOf(killer.Weapons.Current.data) : -1;
+        }
+
+        // 피드에 쓸 무기 이름
+        public static string WeaponName(int code)
+        {
+            if (code >= Throwables.FeedBase) return Throwables.Name((ThrowableType)(code - Throwables.FeedBase));
+            WeaponData w = GameDatabase.I != null ? GameDatabase.I.WeaponAt(code) : null;
+            return w != null ? w.displayName : null;
+        }
+
         public static void Raise(int killer, int victim, int weapon, bool headshot, int cause, int alive) =>
             Killed?.Invoke(new Kill { killer = killer, victim = victim, weapon = weapon, headshot = headshot, cause = cause, alive = alive });
 
         // 화면에 보일 이름: 플레이어면 닉네임, 봇이면 캐릭터 이름 (봇)
+        // 살아 있는 생존자 수
+        public static int AliveCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (Survivor s in Survivor.All)
+                    if (s.IsAlive) n++;
+                return n;
+            }
+        }
+
         public static string NameOf(Survivor s) =>
             s == null ? "?" : s.IsBot ? $"{s.displayName}(봇)" : string.IsNullOrEmpty(s.PlayerName) ? s.displayName : s.PlayerName;
 
@@ -51,7 +80,7 @@ namespace L4D
         readonly List<Line> _lines = new List<Line>();
         readonly bool _aliveInToast;
 
-        // topRight = HUD 루트 오른쪽 위 기준 첫 줄 자리 / aliveInToast = 내 처치 알림에 "남은 생존자" (배틀로얄)
+        // topRight = HUD 루트 오른쪽 위 기준 첫 줄 자리 / aliveInToast = 내 처치 알림에 "남은 생존자"
         public KillFeedView(HUD hud, Vector2 topRight, int lines, bool aliveInToast)
         {
             _aliveInToast = aliveInToast;
@@ -81,17 +110,21 @@ namespace L4D
             Survivor victim = Survivor.BySlot(k.victim);
             string v = PvpFeed.Colored(victim);
             string line;
+            bool down = k.cause == 4;
+            string downTag = down ? "  <color=#ffb36b>다운</color>" : "";
             if (killer != null)
             {
-                WeaponData w = GameDatabase.I != null ? GameDatabase.I.WeaponAt(k.weapon) : null;
-                line = $"{PvpFeed.Colored(killer)}  ▸  {v}{(w != null ? $"  <color=#bbbbbb>[{w.displayName}{(k.headshot ? " · 헤드샷" : "")}]</color>" : "")}";
+                string w = PvpFeed.WeaponName(k.weapon);
+                line = $"{PvpFeed.Colored(killer)}  {(down ? "▹" : "▸")}  {v}{(w != null ? $"  <color=#bbbbbb>[{w}{(k.headshot ? " · 헤드샷" : "")}]</color>" : "")}{downTag}";
             }
-            else line = $"{v}  <color=#9fc8ff>— {(k.cause == 1 ? "자기장" : k.cause == 2 ? "감염자" : "사망")}</color>";
+            else line = down ? $"{v}{downTag}" : $"{v}  <color=#9fc8ff>— {(k.cause == 1 ? "추위" : k.cause == 2 ? "감염자" : "사망")}</color>";
             _lines.Insert(0, new Line { text = line, time = Time.time });
             if (_lines.Count > _texts.Length) _lines.RemoveAt(_lines.Count - 1);
 
             Survivor me = Survivor.Local;
-            if (me != null && killer == me && HUD.I != null)
+            if (me != null && killer == me && HUD.I != null && down)
+                HUD.I.Toast($"다운! {PvpFeed.NameOf(victim)} · 마무리하거나 소생을 막으세요", 2f);
+            else if (me != null && killer == me && HUD.I != null)
                 HUD.I.Toast(_aliveInToast ? $"처치! {PvpFeed.NameOf(victim)} · 남은 생존자 {k.alive}명" : $"처치! {PvpFeed.NameOf(victim)}{(k.headshot ? " (헤드샷)" : "")}", 2.5f);
         }
 

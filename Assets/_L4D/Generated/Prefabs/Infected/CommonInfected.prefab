@@ -1614,7 +1614,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::L4D.CommonInfected
   ShowTopMostFoldoutHeaderGroup: 1
-  runSpeed: 5.8
+  runSpeed: 6.3
   wanderSpeed: 1.1
   turnSpeed: 600
   sightRange: 18
@@ -1628,6 +1628,17 @@ MonoBehaviour:
   hearRange: {x: 1.2, y: 2.2, z: 4.5, w: 8}
   groupAlertRadius: 10
   homeRadius: 5
+  roarDuration: 1.8
+  sleepNoticeRange: {x: 2.5, y: 5, z: 8}
+  sleepWarnTime: 4
+  sleepWarnGrace: 1
+  sleepWarnRangeScale: 1.25
+  sleepNoiseScale: 0.5
+  lungeMinDistance: 2.2
+  lungeMaxDistance: 3.8
+  lungeSpeed: 9
+  lungeChance: 0.55
+  lungeCooldown: {x: 2.5, y: 5}
   attackRange: 1.25
   attackHitRange: 1.7
   attackWindup: 0.3
@@ -1722,6 +1733,10 @@ MonoBehaviour:
   crawlAttackL: {fileID: 7400000, guid: a3fdec93ed41fe741b03aacf0a647e0c, type: 2}
   crawlBite: {fileID: 7400000, guid: aed8db01a793f5a41813c38a24e28a25, type: 2}
   stagger: {fileID: 7400000, guid: faaa42a12be08514e8432c0753620879, type: 2}
+  roar: {fileID: 7400000, guid: 913591ee6c401ec4bbb8a82f3072680b, type: 2}
+  sleep: {fileID: 7400000, guid: 239b00614b04bac4ba7e8cd30af3cdc3, type: 2}
+  sleepWarn: {fileID: 7400000, guid: 8e71fb78c1704cd418155a2c44f59077, type: 2}
+  leap: {fileID: 7400000, guid: 13e561eedaaca8e48a36d55506801ea0, type: 2}
   flailAngle: 34
   flailFrequency: 2.6
   turnLean: 0.035

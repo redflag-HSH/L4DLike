@@ -86,6 +86,8 @@ namespace L4D
         public bool ScopeFadeSelf { get; set; } = true;
         public Vector3 ScopeEye { get; set; }
         public float ScopeSensitivity { get; set; } = 1f;
+        // 시야각 덮어쓰기 (0 = 없음, 조준 리그 블렌드만큼 — 락픽 견착 줌)
+        public float FovOverride { get; set; }
         // 마우스가 정한 조준 광선 (카메라 리그 위치·회전). 조준경 시점에선 카메라가 총을 따라가므로 transform 대신 이것으로 조준점을 잡는다
         public Vector3 LookPosition => _lookPos;
         public Quaternion LookRotation => _lookRot;
@@ -162,7 +164,7 @@ namespace L4D
             if (target == null) return;
             float dt = Time.deltaTime;
 
-            if (LookEnabled && (Cursor.lockState == CursorLockMode.Locked || GameInput.I.SimActive))
+            if (LookEnabled && !QuickChat.WheelOpen && (Cursor.lockState == CursorLockMode.Locked || GameInput.I.SimActive))
             {
                 // 설정: 감도 배율, Y축 반전 (가상 입력은 테스트 재현성을 위해 설정을 무시)
                 bool sim = GameInput.I.SimActive;
@@ -180,7 +182,7 @@ namespace L4D
             float dist = Mathf.Lerp(distance, otsDistance, _blend);
             float side = Mathf.Lerp(shoulder, otsShoulder, _blend);
             float up = Mathf.Lerp(height, otsHeight, _blend);
-            Cam.fieldOfView = Mathf.Lerp(fov, otsFov, _blend);
+            Cam.fieldOfView = Mathf.Lerp(fov, FovOverride > 0f ? FovOverride : otsFov, _blend);
 
             // 앵커: 수평은 즉시, 수직은 약간 스무딩
             Vector3 anchor = target.position;
@@ -212,6 +214,8 @@ namespace L4D
 
         static readonly Collider[] OccluderBuffer = new Collider[96];
         OcclusionFader _fader;
+        // 카메라를 가려 반투명 중인 캐릭터의 불투명도 (1 = 그대로)
+        public float OcclusionFade(Transform root) => _fader != null ? _fader.FadeOf(root) : 1f;
         public string OcclusionState => _fader != null ? _fader.Describe() : "none";
 
         void OnDestroy()

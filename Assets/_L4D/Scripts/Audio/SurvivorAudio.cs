@@ -84,6 +84,9 @@ namespace L4D
             }
         }
 
+        // 꾸미기 화면에서 고른 목소리 들어 보기 (짧은 신음)
+        public void PreviewVoice() => Speak(Voice?.hurt, true);
+
         // 목소리: 캐릭터별 음높이를 곱해 재생 (쿨다운으로 연속 신음 방지)
         void Speak(SoundDef def, bool force)
         {
